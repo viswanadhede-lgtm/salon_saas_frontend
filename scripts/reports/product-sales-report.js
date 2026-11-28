@@ -524,7 +524,7 @@ function updateKPIs() {
             isText:  true,
         });
         setCard(5, {
-            label:   'Category Sales Contribution',
+            label:   'Cat. Sales Contribution',
             value:   fmtRate(sharePct),
             subHtml: `Total POS: <strong style="color:#4f46e5;">${fmtINR(allStats.netRevenue)}</strong> ${subDot} Category: <strong style="color:#059669;">${fmtINR(catStats.netRevenue)}</strong>`,
             color:   ACCENT.purple,
