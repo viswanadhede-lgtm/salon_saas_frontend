@@ -1,7 +1,7 @@
 // scripts/reports/bookings-report.js
-// Single-page Bookings Report — frontend only (mock data until RPC is wired).
-// All filter logic, KPI computation, charts, table, pagination and CSV export
-// happen entirely in the browser from whatever row-data the RPC returns.
+// Single-page Bookings Report — backed by RPC public.get_bookings_report_data.
+// Status, Payment, Staff dropdowns & search filter table rows client-side.
+// Stat cards are pre-aggregated per Booking Status context in RPC Section 2.
 
 import { supabase } from '../../lib/supabase.js';
 
@@ -25,11 +25,19 @@ const PAY_STYLES = {
     refunded: { bg: '#fef3c7', color: '#b45309' },
 };
 
+const ACCENT = {
+    indigo: '#6366f1',
+    green:  '#10b981',
+    red:    '#ef4444',
+    amber:  '#f59e0b',
+    sky:    '#0ea5e9',
+};
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let allRows = [];          // Raw rows from RPC (or mock)
-let filteredRows = [];     // After status/payment/search filters
-let currentPage = 1;
+let statCardsData = {};    // Section 2 pre-aggregated stat cards from RPC
+let allRows       = [];    // Raw booking rows from RPC
+let filteredRows  = [];    // After status / payment / staff / search filters
+let currentPage   = 1;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getAppCtx() {
@@ -38,7 +46,9 @@ function getAppCtx() {
 
 function resolveCompanyId() {
     const c = localStorage.getItem('company_id');
-    return (c && c !== 'null' && c !== 'undefined' && c !== 'all') ? c : null;
+    if (c && c !== 'null' && c !== 'undefined' && c !== 'all') return c;
+    const ctx = getAppCtx();
+    return ctx.company?.company_id || ctx.company?.id || null;
 }
 
 function resolveBranchId() {
@@ -60,42 +70,76 @@ function setDefaultDates() {
     if (e && !e.value) e.value = toIso(lastDay);
 }
 
+function fmtN(n) {
+    return Number(n || 0).toLocaleString('en-IN');
+}
+
 function fmtINR(n) {
     const num = Number(n);
     if (isNaN(num)) return '₹0';
     return '₹' + Math.round(num).toLocaleString('en-IN');
 }
 
-function pct(num, den) {
-    if (!den || den <= 0) return '0%';
-    return ((num / den) * 100).toFixed(1) + '%';
+function fmtRate(n) {
+    const num = Number(n || 0);
+    return num === 0 ? '0%' : num.toFixed(1) + '%';
+}
+
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function normalizeStatus(raw) {
-    return (raw || '').toLowerCase().replace(/[\s_]/g, '-');
+    return (raw || '').toLowerCase().trim().replace(/[\s_]/g, '-');
+}
+
+function unwrapRpcResult(data) {
+    if (!data) return {};
+    let res = data;
+    if (typeof res === 'string') {
+        try { res = JSON.parse(res); } catch { /* ignore */ }
+    }
+    if (Array.isArray(res)) {
+        res = res[0] || {};
+    }
+    if (res && typeof res === 'object' && res.get_bookings_report_data) {
+        res = res.get_bookings_report_data;
+    }
+    if (typeof res === 'string') {
+        try { res = JSON.parse(res); } catch { /* ignore */ }
+    }
+    return (res && typeof res === 'object') ? res : {};
 }
 
 function statusPill(raw) {
     const key   = normalizeStatus(raw);
     const cfg   = STATUS_STYLES[key] || { bg: '#f1f5f9', color: '#475569' };
-    const label = key.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('-');
-    return `<span class="status-pill" style="background:${cfg.bg};color:${cfg.color};">${label}</span>`;
+    const label = key
+        ? key.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+        : '—';
+    return `<span class="status-pill" style="background:${cfg.bg};color:${cfg.color};">${escHtml(label)}</span>`;
 }
 
 function payPill(raw) {
     const key = (raw || '').toLowerCase().trim();
     const cfg = PAY_STYLES[key] || { bg: '#f1f5f9', color: '#475569' };
-    const lbl = key.charAt(0).toUpperCase() + key.slice(1) || '—';
-    return `<span class="pay-pill" style="background:${cfg.bg};color:${cfg.color};">${lbl}</span>`;
+    const lbl = key ? key.charAt(0).toUpperCase() + key.slice(1) : '—';
+    return `<span class="pay-pill" style="background:${cfg.bg};color:${cfg.color};">${escHtml(lbl)}</span>`;
 }
 
-function chipCell(str) {
+function chipCell(str, deduplicate = false) {
     if (!str || str === '-') return '<span style="color:#94a3b8;">—</span>';
-    const names = str.split(',').map(s => s.trim()).filter(Boolean);
+    let names = str.split(',').map(s => s.trim()).filter(Boolean);
+    if (deduplicate) names = [...new Set(names)];
     if (!names.length) return '<span style="color:#94a3b8;">—</span>';
-    const first = `<span class="chip">${names[0]}</span>`;
+    const first = `<span class="chip">${escHtml(names[0])}</span>`;
     if (names.length === 1) return first;
-    const rest  = names.slice(1).map(n => `<span class="chip">${n}</span>`).join('');
+    const rest  = names.slice(1).map(n => `<span class="chip">${escHtml(n)}</span>`).join('');
     const count = names.length - 1;
     return `<div class="chip-wrap">
         ${first}
@@ -105,96 +149,46 @@ function chipCell(str) {
     </div>`;
 }
 
-// ─── Staff Dropdown (built from row data) ─────────────────────────────────────
+// ─── Staff Dropdown (client-side, built from RPC row data) ───────────────────
 function populateStaffDropdown(rows) {
     const sel = document.getElementById('filterStaff');
     if (!sel) return;
     const names = new Set();
     rows.forEach(r => {
-        (r.staff || '').split(',').forEach(n => { const t = n.trim(); if (t && t !== '-') names.add(t); });
+        (r.staff || '').split(',').forEach(n => {
+            const t = n.trim();
+            if (t && t !== '-') names.add(t);
+        });
     });
     const existing = sel.value;
     sel.innerHTML = '<option value="all">All Staff</option>' +
-        [...names].sort().map(n => `<option value="${n}">${n}</option>`).join('');
+        [...names].sort().map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
     sel.value = (existing && existing !== 'all' && names.has(existing)) ? existing : 'all';
 }
 
-// ─── Fetch Data ───────────────────────────────────────────────────────────────
-// TODO: wire to real RPC get_bookings_report when backend is ready.
-// For now returns MOCK data so the frontend is fully usable.
+// ─── Fetch Data (RPC: public.get_bookings_report_data) ────────────────────────
 async function fetchData(companyId, branchId, startDate, endDate) {
-    // ── MOCK DATA ─────────────────────────────────────────────────────────────
-    // Replace this entire block with the real RPC call in the next phase:
-    //
-    //   const { data, error } = await supabase.rpc('get_bookings_report', {
-    //       p_company_id: companyId,
-    //       p_branch_id:  branchId,
-    //       p_start_date: startDate,
-    //       p_end_date:   endDate,
-    //   });
-    //   if (error) throw error;
-    //   return data?.bk_total?.rows || [];
-    //
-    // ─────────────────────────────────────────────────────────────────────────
-
-    const statuses = ['completed', 'completed', 'booked', 'booked', 'cancelled', 'no-show'];
-    const payments = ['paid', 'paid', 'unpaid', 'pending', 'paid', 'refunded'];
-    const services = ['Hair Cut', 'Head Massage', 'Facial, Cleanup', 'Manicure, Pedicure', 'Hair Colour, Hair Cut', 'Waxing'];
-    const staffs   = ['Priya S', 'Ravi K', 'Meena D', 'Ravi K, Priya S', 'Meena D'];
-    const customers= ['Ananya R', 'Karthik M', 'Divya P', 'Suresh N', 'Lakshmi V', 'Arun B', 'Sindhu J'];
-
-    const rows = [];
-    const start = new Date(startDate || '2026-11-01');
-    const end   = new Date(endDate   || '2026-11-28');
-    let d = new Date(start);
-    let id = 1;
-
-    while (d <= end) {
-        const count = Math.floor(Math.random() * 5);
-        for (let i = 0; i < count; i++) {
-            const st  = statuses[Math.floor(Math.random() * statuses.length)];
-            const pay = st === 'completed' ? 'paid'
-                      : st === 'booked'    ? (Math.random() > 0.5 ? 'unpaid' : 'pending')
-                      : st === 'cancelled' ? (Math.random() > 0.5 ? 'unpaid' : 'pending')
-                      : payments[Math.floor(Math.random() * payments.length)];
-            const amt = st === 'completed' ? (200 + Math.floor(Math.random() * 2300))
-                      : (100 + Math.floor(Math.random() * 1500));
-            const h   = 9 + Math.floor(Math.random() * 10);
-            const m   = [0, 15, 30, 45][Math.floor(Math.random() * 4)];
-            rows.push({
-                booking_id:     'bk-' + String(id++).padStart(4, '0'),
-                date:           d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-                time:           `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,
-                customer:       customers[Math.floor(Math.random() * customers.length)],
-                customer_id:    'cust-' + Math.floor(Math.random() * 100),
-                service:        services[Math.floor(Math.random() * services.length)],
-                staff:          staffs[Math.floor(Math.random() * staffs.length)],
-                amount:         amt,
-                discount:       Math.random() > 0.6 ? Math.floor(amt * (Math.random() * 0.3)) : 0,
-                status:         st,
-                payment_status: pay,
-                raw_date:       new Date(d),
-            });
-        }
-        d.setDate(d.getDate() + 1);
+    if (!companyId) {
+        throw new Error('Company context is missing. Please sign in again.');
     }
-    return rows;
+
+    const { data, error } = await supabase.rpc('get_bookings_report_data', {
+        p_company_id: companyId,
+        p_branch_id:  branchId  || null,
+        p_start_date: startDate || null,
+        p_end_date:   endDate   || null,
+    });
+
+    if (error) throw error;
+
+    const payload = unwrapRpcResult(data);
+    return {
+        statCards: payload.stat_cards || {},
+        rows:      Array.isArray(payload.rows) ? payload.rows : [],
+    };
 }
 
-// ─── KPI Computation ──────────────────────────────────────────────────────────
-// ─── Adaptive KPI Cards ───────────────────────────────────────────────────────
-// Cards change their label, value, sub-text and accent colour based on the
-// active status filter — so they're always meaningful, never show 0 / N/A.
-
-const ACCENT = {
-    indigo: '#6366f1',
-    green:  '#10b981',
-    red:    '#ef4444',
-    amber:  '#f59e0b',
-    sky:    '#0ea5e9',
-    purple: '#a855f7',
-};
-
+// ─── Adaptive KPI Cards (driven by RPC Section 2 stat_cards) ──────────────────
 function setCard(n, { label, value, sub, color }) {
     const lbl  = document.getElementById('kpiLabel' + n);
     const val  = document.getElementById('kpiVal'   + n);
@@ -207,104 +201,49 @@ function setCard(n, { label, value, sub, color }) {
     if (card) card.style.borderLeft = `3px solid ${color || ACCENT.indigo}`;
 }
 
-function updateKPIs(rows) {
-    const statusFilter = (document.getElementById('filterStatus')?.value || 'all').toLowerCase();
+function updateKPIs() {
+    const statusFilter = normalizeStatus(document.getElementById('filterStatus')?.value || 'all');
 
-    // Always compute from full allRows for rates; from filteredRows for counts/amounts
-    const totalAll   = allRows.length;
-    const totalFiltered = rows.length;
-
-    const sum = arr => arr.reduce((s, r) => s + Number(r.amount || 0), 0);
-    const avg = (total, count) => count > 0 ? total / count : 0;
-    const ratePct = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) + '%' : '0%';
-    const fmtN = n => Number(n || 0).toLocaleString('en-IN');
-    const fmtR = n => '₹' + Math.round(Number(n || 0)).toLocaleString('en-IN');
-
-    if (statusFilter === 'all') {
-        // ── All statuses ────────────────────────────────────────────────────
-        const completed = rows.filter(r => normalizeStatus(r.status) === 'completed');
-        const cancelled = rows.filter(r => normalizeStatus(r.status) === 'cancelled');
-        const noshow    = rows.filter(r => ['no-show','noshow','no_show'].includes(normalizeStatus(r.status)));
-        const revenue   = sum(completed.filter(r => (r.payment_status || '').toLowerCase() === 'paid'));
-
-        setCard(1, { label: 'Total Bookings',    value: fmtN(totalFiltered),  sub: 'in selected period',                   color: ACCENT.indigo });
-        setCard(2, { label: 'Completed',         value: fmtN(completed.length), sub: ratePct(completed.length, totalFiltered) + ' completion rate', color: ACCENT.green  });
-        setCard(3, { label: 'Cancelled',         value: fmtN(cancelled.length), sub: ratePct(cancelled.length, totalFiltered) + ' cancellation rate', color: ACCENT.red  });
-        setCard(4, { label: 'No-Shows',          value: fmtN(noshow.length),   sub: ratePct(noshow.length, totalFiltered) + ' no-show rate',      color: ACCENT.amber  });
-        setCard(5, { label: 'Revenue Collected', value: fmtR(revenue),         sub: 'from ' + fmtN(completed.length) + ' completed bookings',     color: ACCENT.sky    });
+    if (statusFilter === 'booked') {
+        const c = statCardsData.booked || {};
+        setCard(1, { label: 'Booked Appointments', value: fmtN(c.booked_appointments),    sub: 'in selected period',           color: ACCENT.sky    });
+        setCard(2, { label: 'Est. Total Value',    value: fmtINR(c.estimated_total_value),sub: 'expected booking revenue',     color: ACCENT.sky    });
+        setCard(3, { label: 'Avg Booking Value',   value: fmtINR(c.average_booking_value),sub: 'average per booking',          color: ACCENT.indigo });
+        setCard(4, { label: 'Booking Rate',        value: fmtRate(c.booking_rate),        sub: 'vs all bookings in period',    color: ACCENT.sky    });
+        setCard(5, { label: 'Action Needed',       value: fmtN(c.action_needed),          sub: 'confirm or complete bookings', color: ACCENT.amber  });
 
     } else if (statusFilter === 'completed') {
-        // ── Completed ───────────────────────────────────────────────────────
-        const paidRows  = rows.filter(r => (r.payment_status || '').toLowerCase() === 'paid');
-        const unpaid    = rows.filter(r => ['unpaid','pending'].includes((r.payment_status || '').toLowerCase()));
-        const revenue   = sum(paidRows);
-        const avgVal    = avg(revenue, paidRows.length);
-        const compRate  = ratePct(totalFiltered, totalAll);
-
-        setCard(1, { label: 'Completed Bookings', value: fmtN(totalFiltered),  sub: 'in selected period',                     color: ACCENT.green  });
-        setCard(2, { label: 'Revenue Collected',  value: fmtR(revenue),        sub: 'from ' + fmtN(paidRows.length) + ' paid bookings',         color: ACCENT.sky    });
-        setCard(3, { label: 'Avg per Booking',    value: fmtR(avgVal),         sub: 'average booking value',                   color: ACCENT.indigo });
-        setCard(4, { label: 'Completion Rate',    value: compRate,             sub: 'vs all bookings in period',               color: ACCENT.green  });
-        setCard(5, { label: 'Pending Payments',   value: fmtN(unpaid.length),  sub: fmtR(sum(unpaid)) + ' yet to collect',    color: ACCENT.amber  });
+        const c = statCardsData.completed || {};
+        setCard(1, { label: 'Completed Bookings', value: fmtN(c.completed_bookings),    sub: 'in selected period',                               color: ACCENT.green  });
+        setCard(2, { label: 'Revenue Collected',  value: fmtINR(c.revenue_collected),   sub: `from ${fmtN(c.completed_bookings)} paid bookings`, color: ACCENT.sky    });
+        setCard(3, { label: 'Avg per Booking',    value: fmtINR(c.avg_per_booking),     sub: 'average booking value',                            color: ACCENT.indigo });
+        setCard(4, { label: 'Completion Rate',    value: fmtRate(c.completion_rate),    sub: 'vs all bookings in period',                        color: ACCENT.green  });
+        setCard(5, { label: 'Pending Payments',   value: fmtN(c.pending_payments),      sub: `${fmtINR(c.pending_payments_amount)} yet to collect`, color: ACCENT.amber });
 
     } else if (statusFilter === 'cancelled') {
-        // ── Cancelled ───────────────────────────────────────────────────────
-        const lostAmt  = sum(rows);
-        const avgLost  = avg(lostAmt, totalFiltered);
-        const cancelRate = ratePct(totalFiltered, totalAll);
+        const c = statCardsData.cancelled || {};
+        setCard(1, { label: 'Cancelled Bookings',  value: fmtN(c.cancelled_bookings),    sub: 'in selected period',               color: ACCENT.red    });
+        setCard(2, { label: 'Est. Value Lost',     value: fmtINR(c.estimated_value_lost),sub: 'potential revenue missed',         color: ACCENT.red    });
+        setCard(3, { label: 'Avg Lost per Booking',value: fmtINR(c.avg_lost_per_booking),sub: 'average booking value',            color: ACCENT.amber  });
+        setCard(4, { label: 'Cancellation Rate',   value: fmtRate(c.cancellation_rate),  sub: 'vs all bookings in period',        color: ACCENT.red    });
+        setCard(5, { label: 'Recoverable',         value: fmtN(c.recoverable),           sub: 'consider follow-up / rescheduling',color: ACCENT.indigo });
 
-        setCard(1, { label: 'Cancelled Bookings', value: fmtN(totalFiltered), sub: 'in selected period',              color: ACCENT.red    });
-        setCard(2, { label: 'Est. Value Lost',     value: fmtR(lostAmt),      sub: 'potential revenue missed',        color: ACCENT.red    });
-        setCard(3, { label: 'Avg Lost per Booking',value: fmtR(avgLost),      sub: 'average booking value',           color: ACCENT.amber  });
-        setCard(4, { label: 'Cancellation Rate',   value: cancelRate,         sub: 'vs all bookings in period',       color: ACCENT.red    });
-        setCard(5, { label: 'Recoverable',         value: fmtN(totalFiltered),sub: 'consider follow-up / rescheduling', color: ACCENT.indigo });
-
-    } else if (statusFilter === 'no-show') {
-        // ── No-Show ─────────────────────────────────────────────────────────
-        const missedAmt  = sum(rows);
-        const avgMissed  = avg(missedAmt, totalFiltered);
-        const noShowRate = ratePct(totalFiltered, totalAll);
-
-        setCard(1, { label: 'No-Show Bookings',   value: fmtN(totalFiltered), sub: 'in selected period',              color: ACCENT.amber  });
-        setCard(2, { label: 'Est. Missed Revenue', value: fmtR(missedAmt),    sub: 'potential revenue not realised',  color: ACCENT.amber  });
-        setCard(3, { label: 'Avg Missed Value',    value: fmtR(avgMissed),    sub: 'per no-show appointment',         color: ACCENT.amber  });
-        setCard(4, { label: 'No-Show Rate',        value: noShowRate,         sub: 'vs all bookings in period',       color: ACCENT.red    });
-        setCard(5, { label: 'Follow-up Needed',    value: fmtN(totalFiltered),sub: 'consider reminder policy',        color: ACCENT.indigo });
-
-    } else if (statusFilter === 'refunded') {
-        // ── Refunded ────────────────────────────────────────────────────────
-        const refundAmt  = sum(rows);
-        const avgRefund  = avg(refundAmt, totalFiltered);
-        const refundRate = ratePct(totalFiltered, totalAll);
-
-        setCard(1, { label: 'Refunded Bookings', value: fmtN(totalFiltered), sub: 'in selected period',              color: ACCENT.purple });
-        setCard(2, { label: 'Amount Refunded',   value: fmtR(refundAmt),     sub: 'total refunded to customers',     color: ACCENT.purple });
-        setCard(3, { label: 'Avg Refund',        value: fmtR(avgRefund),     sub: 'per refunded booking',            color: ACCENT.purple });
-        setCard(4, { label: 'Refund Rate',       value: refundRate,          sub: 'vs all bookings in period',       color: ACCENT.red    });
-        setCard(5, { label: 'Revenue Impact',    value: '−' + fmtR(refundAmt), sub: 'deducted from collected revenue', color: ACCENT.red  });
-
-    } else if (statusFilter === 'booked') {
-        // ── Booked ──────────────────────────────────────────────────────────
-        const totalAmt  = sum(rows);
-        const avgAmt    = avg(totalAmt, totalFiltered);
-        const bookedRate = ratePct(totalFiltered, totalAll);
-
-        setCard(1, { label: 'Booked Appointments', value: fmtN(totalFiltered), sub: 'in selected period',          color: ACCENT.sky    });
-        setCard(2, { label: 'Est. Total Value',     value: fmtR(totalAmt),     sub: 'expected booking revenue',    color: ACCENT.sky    });
-        setCard(3, { label: 'Avg Booking Value',    value: fmtR(avgAmt),       sub: 'average per booking',         color: ACCENT.indigo });
-        setCard(4, { label: 'Booking Rate',         value: bookedRate,         sub: 'vs all bookings in period',   color: ACCENT.sky    });
-        setCard(5, { label: 'Action Needed',        value: fmtN(totalFiltered),sub: 'confirm or complete bookings',color: ACCENT.amber  });
+    } else if (statusFilter === 'no-show' || statusFilter === 'noshow') {
+        const c = statCardsData.no_show || {};
+        setCard(1, { label: 'No-Show Bookings',    value: fmtN(c.noshow_bookings),       sub: 'in selected period',              color: ACCENT.amber  });
+        setCard(2, { label: 'Est. Missed Revenue', value: fmtINR(c.est_missed_revenue),  sub: 'potential revenue not realised',  color: ACCENT.amber  });
+        setCard(3, { label: 'Avg Missed Value',    value: fmtINR(c.avg_missed_value),    sub: 'per no-show appointment',         color: ACCENT.amber  });
+        setCard(4, { label: 'No-Show Rate',        value: fmtRate(c.noshow_rate),        sub: 'vs all bookings in period',       color: ACCENT.red    });
+        setCard(5, { label: 'Follow-up Needed',    value: fmtN(c.follow_up_needed),      sub: 'consider reminder policy',        color: ACCENT.indigo });
 
     } else {
-        // ── Confirmed / Pending / Other ─────────────────────────────────────
-        const totalAmt = sum(rows);
-        const avgAmt   = avg(totalAmt, totalFiltered);
-
-        setCard(1, { label: 'Total Bookings',   value: fmtN(totalFiltered), sub: 'in selected period',          color: ACCENT.indigo });
-        setCard(2, { label: 'Est. Total Value', value: fmtR(totalAmt),      sub: 'expected booking revenue',    color: ACCENT.sky    });
-        setCard(3, { label: 'Avg Booking Value',value: fmtR(avgAmt),        sub: 'average per booking',         color: ACCENT.indigo });
-        setCard(4, { label: 'Action Needed',    value: fmtN(totalFiltered), sub: 'confirm or update status',    color: ACCENT.amber  });
-        setCard(5, { label: 'Conversion Target',value: fmtN(totalFiltered), sub: 'aim to complete all',         color: ACCENT.green  });
+        // ── All Statuses ────────────────────────────────────────────────────
+        const c = statCardsData.all || {};
+        setCard(1, { label: 'Total Bookings',    value: fmtN(c.total_bookings),      sub: 'in selected period',                                     color: ACCENT.indigo });
+        setCard(2, { label: 'Completed',         value: fmtN(c.completed_bookings),  sub: `${fmtRate(c.completion_rate)} completion rate`,          color: ACCENT.green  });
+        setCard(3, { label: 'Cancelled',         value: fmtN(c.cancelled_bookings),  sub: `${fmtRate(c.cancellation_rate)} cancellation rate`,      color: ACCENT.red    });
+        setCard(4, { label: 'No-Shows',          value: fmtN(c.noshow_bookings),     sub: `${fmtRate(c.noshow_rate)} no-show rate`,                 color: ACCENT.amber  });
+        setCard(5, { label: 'Revenue Collected', value: fmtINR(c.revenue_collected), sub: `from ${fmtN(c.completed_bookings)} completed bookings`,  color: ACCENT.sky    });
     }
 }
 
@@ -320,13 +259,11 @@ function renderTable(rows, page) {
     const end        = Math.min(start + PAGE_SIZE, total);
     const pageRows   = rows.slice(start, end);
 
-    // Badge
     const badge = document.getElementById('tableCountBadge');
     if (badge) badge.textContent = `${total.toLocaleString('en-IN')} booking${total !== 1 ? 's' : ''}`;
 
-    // Rows
     if (pageRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">
+        tbody.innerHTML = `<tr><td colspan="10" class="empty-state">
             <i data-feather="inbox"></i>
             No bookings match your filter criteria.
         </td></tr>`;
@@ -341,25 +278,32 @@ function renderTable(rows, page) {
         const custId   = (r.customer_id || '').replace(/'/g, "\\'");
         const custName = (r.customer || '—').replace(/'/g, "\\'");
         const custCell = r.customer
-            ? `<span class="customer-link" onclick="if(window.viewCustomerProfile) window.viewCustomerProfile('${custId}', '${custName}')">${r.customer}</span>`
+            ? `<span class="customer-link" onclick="if(window.viewCustomerProfile) window.viewCustomerProfile('${escHtml(custId)}', '${escHtml(custName)}')">${escHtml(r.customer)}</span>`
             : '<span style="color:#94a3b8;">—</span>';
 
+        const normStatus = normalizeStatus(r.status);
         const amtColor = {
             'completed': '#059669',
             'booked':    '#1d4ed8',
             'cancelled': '#dc2626',
             'no-show':   '#d97706',
-        }[normalizeStatus(r.status)] || '#0f172a';
+            'noshow':    '#d97706',
+        }[normStatus] || '#0f172a';
+
+        const discountVal = Number(r.discount || 0);
+        const discountHtml = discountVal > 0
+            ? '−' + fmtINR(discountVal)
+            : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
 
         return `<tr>
-            <td><strong style="color:#0f172a;font-size:0.85rem;">${r.date || '—'}</strong></td>
-            <td style="color:#64748b;font-size:0.84rem;">${r.time || '—'}</td>
+            <td><strong style="color:#0f172a;font-size:0.85rem;">${escHtml(r.date || '—')}</strong></td>
+            <td style="color:#64748b;font-size:0.84rem;">${escHtml(r.time || '—')}</td>
             <td>${custCell}</td>
             <td style="max-width:200px;">${chipCell(r.service)}</td>
-            <td style="max-width:170px;">${chipCell(r.staff)}</td>
+            <td style="max-width:170px;">${chipCell(r.staff, true)}</td>
             <td style="font-weight:700;color:${amtColor};">${fmtINR(r.amount)}</td>
-            <td style="color:#ef4444;font-weight:600;">${r.discount > 0 ? '−' + fmtINR(r.discount) : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>'}</td>
-            <td style="font-weight:700;color:${amtColor};">${fmtINR((r.amount || 0) - (r.discount || 0))}</td>
+            <td style="color:#ef4444;font-weight:600;">${discountHtml}</td>
+            <td style="font-weight:700;color:${amtColor};">${fmtINR(r.final_amount)}</td>
             <td>${payPill(r.payment_status)}</td>
             <td style="text-align:center;">${statusPill(r.status)}</td>
         </tr>`;
@@ -367,7 +311,6 @@ function renderTable(rows, page) {
 
     if (typeof feather !== 'undefined') feather.replace();
 
-    // Pagination info
     const info = document.getElementById('paginationInfo');
     if (info) info.textContent = `Showing ${start + 1}–${end} of ${total.toLocaleString('en-IN')} bookings`;
 
@@ -400,37 +343,33 @@ function renderPagination(total, page, totalPages) {
     if (next) next.onclick = () => renderTable(filteredRows, currentPage + 1);
 }
 
-// ─── Client-side filter (status, payment, staff, search) ─────────────────────
+// ─── Client-side Filter (status, payment, staff, search) ─────────────────────
 function applyClientFilters() {
-    const statusSel  = document.getElementById('filterStatus');
-    const paymentSel = document.getElementById('filterPayment');
-    const staffSel   = document.getElementById('filterStaff');
+    const statusVal  = document.getElementById('filterStatus')?.value  || 'all';
+    const paymentVal = document.getElementById('filterPayment')?.value || 'all';
+    const staffVal   = document.getElementById('filterStaff')?.value   || 'all';
     const search     = (document.getElementById('tableSearch')?.value || '').toLowerCase().trim();
-
-    const statusVal  = statusSel?.value  || 'all';
-    const paymentVal = paymentSel?.value || 'all';
-    const staffVal   = staffSel?.value   || 'all';
 
     filteredRows = allRows.filter(r => {
         const st  = normalizeStatus(r.status);
         const pay = (r.payment_status || '').toLowerCase().trim();
 
-        // Status filter
         if (statusVal !== 'all') {
-            const sv = statusVal.toLowerCase().replace(/[\s_]/g, '-');
-            if (st !== sv) return false;
+            const sv = normalizeStatus(statusVal);
+            if (sv === 'no-show') {
+                if (!['no-show', 'noshow'].includes(st)) return false;
+            } else if (st !== sv) {
+                return false;
+            }
         }
 
-        // Payment filter
         if (paymentVal !== 'all' && pay !== paymentVal) return false;
 
-        // Staff filter
         if (staffVal !== 'all') {
             const staffNames = (r.staff || '').split(',').map(s => s.trim());
             if (!staffNames.includes(staffVal)) return false;
         }
 
-        // Search
         if (search) {
             const haystack = [r.customer, r.service, r.staff, r.date, r.status, r.payment_status]
                 .map(x => (x || '').toLowerCase()).join(' ');
@@ -440,7 +379,7 @@ function applyClientFilters() {
         return true;
     });
 
-    updateKPIs(filteredRows);
+    updateKPIs();
     renderTable(filteredRows, 1);
 }
 
@@ -450,16 +389,16 @@ function exportCSV() {
     const headers = ['Date', 'Time', 'Customer', 'Service', 'Staff', 'Amount', 'Discount', 'Final Amount', 'Payment Status', 'Booking Status'];
     const lines   = [headers.join(',')];
     filteredRows.forEach(r => {
-        const discount   = r.discount || 0;
-        const finalAmt   = (r.amount || 0) - discount;
+        const discountVal = Number(r.discount || 0);
+        const finalAmt    = Number(r.final_amount ?? 0);
         lines.push([
             `"${r.date || ''}"`,
             `"${r.time || ''}"`,
             `"${(r.customer || '').replace(/"/g,'""')}"`,
             `"${(r.service || '').replace(/"/g,'""')}"`,
             `"${(r.staff || '').replace(/"/g,'""')}"`,
-            `"${r.amount || 0}"`,
-            `"${discount}"`,
+            `"${Number(r.amount || 0)}"`,
+            `"${discountVal > 0 ? discountVal : 'N/A'}"`,
             `"${finalAmt}"`,
             `"${r.payment_status || ''}"`,
             `"${r.status || ''}"`,
@@ -479,16 +418,15 @@ function exportCSV() {
     URL.revokeObjectURL(url);
 }
 
-// ─── Load Data (fetch + render) ───────────────────────────────────────────────
+// ─── Load Data (fetch from RPC + render) ─────────────────────────────────────
 async function loadData() {
-    const companyId  = resolveCompanyId();
-    const startDate  = document.getElementById('filterStartDate')?.value || '2000-01-01';
-    const endDate    = document.getElementById('filterEndDate')?.value   || '2099-12-31';
-    const branchId   = resolveBranchId();
+    const companyId = resolveCompanyId();
+    const startDate = document.getElementById('filterStartDate')?.value || '2000-01-01';
+    const endDate   = document.getElementById('filterEndDate')?.value   || '2099-12-31';
+    const branchId  = resolveBranchId();
 
-    // Show loading state
     const tbody = document.getElementById('tableBody');
-    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:#6366f1;">
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="empty-state" style="color:#6366f1;">
         Loading bookings…
     </td></tr>`;
 
@@ -497,12 +435,17 @@ async function loadData() {
     });
 
     try {
-        allRows = await fetchData(companyId, branchId, startDate, endDate);
+        const result = await fetchData(companyId, branchId, startDate, endDate);
+        statCardsData = result.statCards || {};
+        allRows       = result.rows || [];
         populateStaffDropdown(allRows);
         applyClientFilters();
     } catch (err) {
         console.error('[bookings-report] loadData error:', err);
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:#ef4444;">
+        statCardsData = {};
+        allRows       = [];
+        filteredRows  = [];
+        if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="empty-state" style="color:#ef4444;">
             Failed to load data. Please try again.
         </td></tr>`;
     }
@@ -512,30 +455,24 @@ async function loadData() {
 document.addEventListener('DOMContentLoaded', async () => {
     setDefaultDates();
 
-    // Wire Apply
     const btnApply = document.getElementById('btnApplyFilters');
     if (btnApply) btnApply.onclick = loadData;
 
-    // Reload automatically when global header branch changes
     window.addEventListener('branchChanged', loadData);
 
-    // Wire search (live filter on client rows)
     const searchInput = document.getElementById('tableSearch');
     if (searchInput) searchInput.oninput = applyClientFilters;
 
-    // Wire status/payment/staff dropdowns (client-side re-filter, no refetch)
     ['filterStatus','filterPayment','filterStaff'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.onchange = applyClientFilters;
     });
 
-    // Wire toolbar export & print
     const btnExport = document.getElementById('btnExportCSV2');
     if (btnExport) btnExport.onclick = exportCSV;
 
     const btnPrint = document.getElementById('btnPrint2');
     if (btnPrint) btnPrint.onclick = () => window.print();
 
-    // Initial load
     await loadData();
 });
