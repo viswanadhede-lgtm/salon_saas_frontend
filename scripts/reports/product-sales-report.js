@@ -310,7 +310,7 @@ async function fetchData(companyId, branchId, startDate, endDate) {
 }
 
 // ─── Adaptive KPI Cards (driven by Category filter) ───────────────────────────
-function setCard(n, { label, value, sub = '', subHtml = '', color, isText = false }) {
+function setCard(n, { label, value, sub, color, isText = false }) {
     const lbl  = document.getElementById('kpiLabel' + n);
     const val  = document.getElementById('kpiVal'   + n);
     const sub_ = document.getElementById('kpiSub'   + n);
@@ -320,10 +320,7 @@ function setCard(n, { label, value, sub = '', subHtml = '', color, isText = fals
         val.style.color = color || '#0f172a';
         val.classList.toggle('kpi-value-text', Boolean(isText));
     }
-    if (sub_) {
-        if (subHtml) sub_.innerHTML = subHtml;
-        else sub_.textContent = sub;
-    }
+    if (sub_) sub_.textContent = sub;
 
     const card = val?.closest('.kpi-card');
     if (card) card.style.borderLeft = `3px solid ${color || ACCENT.indigo}`;
@@ -438,8 +435,6 @@ function updateKPIs() {
     const selectedCat = document.getElementById('filterCategory')?.value || 'all';
     const allStats    = summarizeRows(allRows);
 
-    const subDot = '<span style="color:#cbd5e1;">•</span>';
-
     if (selectedCat === 'all') {
         const uniqueProducts = getUniqueProductsCount(allRows);
         const deductions     = allStats.totalDisc + allStats.totalRefunds;
@@ -447,40 +442,36 @@ function updateKPIs() {
         const topProd        = getTopProductInRows(allRows);
 
         setCard(1, {
-            label:   'Net Product Sales',
-            value:   fmtINR(allStats.netRevenue),
-            subHtml: `Gross sales: <strong style="color:#0f172a;">${fmtINR(allStats.grossAmount)}</strong>`,
-            color:   ACCENT.green,
+            label: 'Net Product Sales',
+            value: fmtINR(allStats.netRevenue),
+            sub:   `Gross sales: ${fmtINR(allStats.grossAmount)}`,
+            color: ACCENT.green,
         });
         setCard(2, {
-            label:   'Units Sold',
-            value:   fmtN(allStats.netUnits),
-            subHtml: `<strong style="color:#0284c7;">${fmtN(uniqueProducts)}</strong> unique product${uniqueProducts !== 1 ? 's' : ''}`,
-            color:   ACCENT.sky,
+            label: 'Units Sold',
+            value: fmtN(allStats.netUnits),
+            sub:   `${fmtN(uniqueProducts)} unique product${uniqueProducts !== 1 ? 's' : ''}`,
+            color: ACCENT.sky,
         });
         setCard(3, {
-            label:   'Discounts & Refunds',
-            value:   fmtINR(deductions),
-            subHtml: `<span style="color:#d97706;font-weight:700;">Disc: ${fmtINR(allStats.totalDisc)}</span> ${subDot} <span style="color:#dc2626;font-weight:700;">Ref: ${fmtINR(allStats.totalRefunds)}</span>`,
-            color:   ACCENT.red,
+            label: 'Discounts & Refunds',
+            value: fmtINR(deductions),
+            sub:   `Disc: ${fmtINR(allStats.totalDisc)} • Ref: ${fmtINR(allStats.totalRefunds)}`,
+            color: ACCENT.red,
         });
         setCard(4, {
-            label:   'Top Selling Category',
-            value:   topCat.topName,
-            subHtml: topCat.topUnits > 0
-                ? `<span style="color:#4f46e5;font-weight:700;">${fmtN(topCat.topUnits)} units sold</span> ${subDot} <span style="color:#059669;font-weight:700;">${fmtINR(topCat.topRev)} revenue</span>`
-                : `<span style="color:#64748b;">0 units sold</span> ${subDot} <span style="color:#64748b;">₹0 revenue</span>`,
-            color:   ACCENT.purple,
-            isText:  true,
+            label: 'Top Selling Category',
+            value: topCat.topName,
+            sub:   topCat.topUnits > 0 ? `${fmtN(topCat.topUnits)} units sold • ${fmtINR(topCat.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            color: ACCENT.purple,
+            isText: true,
         });
         setCard(5, {
-            label:   'Top Selling Product',
-            value:   topProd.topName,
-            subHtml: topProd.topUnits > 0
-                ? `<span style="color:#4f46e5;font-weight:700;">${fmtN(topProd.topUnits)} units sold</span> ${subDot} <span style="color:#059669;font-weight:700;">${fmtINR(topProd.topRev)} revenue</span>`
-                : `<span style="color:#64748b;">0 units sold</span> ${subDot} <span style="color:#64748b;">₹0 revenue</span>`,
-            color:   ACCENT.amber,
-            isText:  true,
+            label: 'Top Selling Product',
+            value: topProd.topName,
+            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            color: ACCENT.amber,
+            isText: true,
         });
     } else {
         const catRows  = allRows.filter(r =>
@@ -497,37 +488,35 @@ function updateKPIs() {
             : 0;
 
         setCard(1, {
-            label:   'Category Net Sales',
-            value:   fmtINR(catStats.netRevenue),
-            subHtml: `Gross sales: <strong style="color:#0f172a;">${fmtINR(catStats.grossAmount)}</strong>`,
-            color:   ACCENT.green,
+            label: 'Category Net Sales',
+            value: fmtINR(catStats.netRevenue),
+            sub:   `Gross sales: ${fmtINR(catStats.grossAmount)}`,
+            color: ACCENT.green,
         });
         setCard(2, {
-            label:   'Units Sold',
-            value:   fmtN(catStats.netUnits),
-            subHtml: `<strong style="color:#0284c7;">${fmtN(catUnique)}</strong> unique product${catUnique !== 1 ? 's' : ''} sold`,
-            color:   ACCENT.sky,
+            label: 'Units Sold',
+            value: fmtN(catStats.netUnits),
+            sub:   `${fmtN(catUnique)} unique product${catUnique !== 1 ? 's' : ''} sold`,
+            color: ACCENT.sky,
         });
         setCard(3, {
-            label:   'Discounts & Refunds',
-            value:   fmtINR(catDeductions),
-            subHtml: `<span style="color:#d97706;font-weight:700;">Disc: ${fmtINR(catStats.totalDisc)}</span> ${subDot} <span style="color:#dc2626;font-weight:700;">Ref: ${fmtINR(catStats.totalRefunds)}</span>`,
-            color:   ACCENT.red,
+            label: 'Discounts & Refunds',
+            value: fmtINR(catDeductions),
+            sub:   `Disc: ${fmtINR(catStats.totalDisc)} • Ref: ${fmtINR(catStats.totalRefunds)}`,
+            color: ACCENT.red,
         });
         setCard(4, {
-            label:   'Top Selling Product',
-            value:   topProd.topName,
-            subHtml: topProd.topUnits > 0
-                ? `<span style="color:#4f46e5;font-weight:700;">${fmtN(topProd.topUnits)} units sold</span> ${subDot} <span style="color:#059669;font-weight:700;">${fmtINR(topProd.topRev)} revenue</span>`
-                : `<span style="color:#64748b;">0 units sold</span> ${subDot} <span style="color:#64748b;">₹0 revenue</span>`,
-            color:   ACCENT.amber,
-            isText:  true,
+            label: 'Top Selling Product',
+            value: topProd.topName,
+            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            color: ACCENT.amber,
+            isText: true,
         });
         setCard(5, {
-            label:   'Category Sales Contribution',
-            value:   fmtRate(sharePct),
-            subHtml: `Total POS: <strong style="color:#4f46e5;">${fmtINR(allStats.netRevenue)}</strong> ${subDot} Category: <strong style="color:#059669;">${fmtINR(catStats.netRevenue)}</strong>`,
-            color:   ACCENT.purple,
+            label: 'Category Sales Contribution',
+            value: fmtRate(sharePct),
+            sub:   `Total POS: ${fmtINR(allStats.netRevenue)} • Category: ${fmtINR(catStats.netRevenue)}`,
+            color: ACCENT.purple,
         });
     }
 }
