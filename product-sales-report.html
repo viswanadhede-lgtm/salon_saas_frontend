@@ -302,11 +302,11 @@
             background: #fff;
             border-radius: 14px;
             border: 1px solid #e2e8f0;
-            padding: 1.1rem 1.25rem;
+            padding: 1rem 1.1rem;
             box-shadow: 0 1px 3px rgba(0,0,0,0.02);
             display: flex;
             flex-direction: column;
-            gap: 2px;
+            gap: 4px;
             position: relative;
             overflow: hidden;
             transition: box-shadow 0.2s;
@@ -316,32 +316,40 @@
         .kpi-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
 
         .kpi-label {
-            font-size: 0.775rem;
+            font-size: 0.74rem;
             font-weight: 600;
             color: #64748b;
             text-transform: uppercase;
             letter-spacing: 0.04em;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .kpi-value {
-            font-size: 1.9rem;
+            font-size: 1.75rem;
             font-weight: 800;
             color: #0f172a;
-            line-height: 1.15;
+            height: 2.35rem;
+            line-height: 2.35rem;
             letter-spacing: -0.02em;
-            word-break: break-word;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .kpi-value.kpi-value-text {
-            font-size: 1.4rem;
-            line-height: 1.25;
+            font-size: 1.25rem;
+            line-height: 2.35rem;
         }
 
         .kpi-sub {
-            font-size: 0.75rem;
+            font-size: 0.73rem;
             color: #94a3b8;
             font-weight: 500;
-            margin-top: 4px;
+            line-height: 1.35;
+            margin-top: 2px;
         }
 
         /* ── Data Table ──────────────────────────────────────────────── */

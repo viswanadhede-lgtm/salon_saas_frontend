@@ -314,9 +314,13 @@ function setCard(n, { label, value, sub, color, isText = false }) {
     const lbl  = document.getElementById('kpiLabel' + n);
     const val  = document.getElementById('kpiVal'   + n);
     const sub_ = document.getElementById('kpiSub'   + n);
-    if (lbl)  lbl.textContent  = label;
+    if (lbl) {
+        lbl.textContent = label;
+        lbl.title       = label || '';
+    }
     if (val) {
         val.textContent = value;
+        val.title       = isText ? String(value || '') : '';
         val.style.color = color || '#0f172a';
         val.classList.toggle('kpi-value-text', Boolean(isText));
     }
