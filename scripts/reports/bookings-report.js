@@ -495,20 +495,28 @@ function syncDateSelectWidth() {
     const selectedOpt = sel.options[sel.selectedIndex];
     if (!selectedOpt) return;
 
-    const ghostWrap = document.createElement('span');
-    ghostWrap.className = 'filter-pill date-filter-pill';
-    ghostWrap.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;padding:0;';
-    const ghostSel = document.createElement('select');
-    const ghostOpt = document.createElement('option');
-    ghostOpt.textContent = selectedOpt.textContent;
-    ghostSel.appendChild(ghostOpt);
-    ghostWrap.appendChild(ghostSel);
-    document.body.appendChild(ghostWrap);
+    // For Custom Date Range, let the browser auto-size naturally (longest option = full date range)
+    if (sel.value === 'custom') {
+        sel.style.width = '';
+        return;
+    }
 
-    const measuredWidth = Math.ceil(ghostSel.getBoundingClientRect().width) + 2;
-    document.body.removeChild(ghostWrap);
+    // For compact presets (Today / Last 7 Days / Last 30 Days), hug only the active label
+    const cs = window.getComputedStyle(sel);
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;white-space:nowrap;pointer-events:none;';
+    probe.style.fontFamily    = cs.fontFamily;
+    probe.style.fontSize      = cs.fontSize;
+    probe.style.fontWeight    = cs.fontWeight;
+    probe.style.letterSpacing = cs.letterSpacing;
+    probe.textContent         = selectedOpt.textContent;
+    document.body.appendChild(probe);
 
-    sel.style.width = `${measuredWidth}px`;
+    const textWidth = Math.ceil(probe.getBoundingClientRect().width);
+    document.body.removeChild(probe);
+
+    // Text + 10px breathing space + ~24px native dropdown chevron
+    sel.style.width = `${textWidth + 34}px`;
 }
 
 function initDateFilterControls() {
