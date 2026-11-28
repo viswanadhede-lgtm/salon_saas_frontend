@@ -318,7 +318,7 @@ function setCard(n, { label, value, sub, color, isText = false }) {
     if (val) {
         val.textContent = value;
         val.style.color = color || '#0f172a';
-        val.classList.toggle('kpi-value-text', Boolean(isText && String(value || '').length > 12));
+        val.classList.toggle('kpi-value-text', Boolean(isText));
     }
     if (sub_) sub_.textContent = sub;
 
@@ -354,27 +354,78 @@ function summarizeRows(rows) {
     };
 }
 
-function getTopProductInRows(rows) {
-    const counts = new Map();
-    const rev    = new Map();
+function getUniqueProductsCount(rows) {
+    const names = new Set();
     rows.forEach(r => {
         if ((r.payment_status || '').toLowerCase() !== 'paid') return;
         const prods = Array.isArray(r.products) ? r.products : [];
-        const perUnit = prods.length ? Math.max(1, Math.round(Number(r.qty || 1) / prods.length)) : 1;
-        const perRev  = prods.length ? Number(r.final_amount || 0) / prods.length : 0;
         prods.forEach(p => {
-            counts.set(p, (counts.get(p) || 0) + perUnit);
-            rev.set(p, (rev.get(p) || 0) + perRev);
+            const t = String(p || '').trim();
+            if (t) names.add(t.toLowerCase());
         });
     });
-    let topName = '—';
+    return names.size;
+}
+
+function getTopCategoryInRows(rows) {
+    const unitsMap = new Map();
+    const revMap   = new Map();
+
+    rows.forEach(r => {
+        const isRefund = (r.payment_status || '').toLowerCase() === 'refunded';
+        const sign     = isRefund ? -1 : 1;
+        const cats     = [...new Set(Array.isArray(r.categories) ? r.categories : [])].filter(Boolean);
+        if (!cats.length) return;
+        const perUnits = (Number(r.qty || 0) * sign) / cats.length;
+        const perRev   = (Number(r.final_amount || 0) * sign) / cats.length;
+        cats.forEach(c => {
+            unitsMap.set(c, (unitsMap.get(c) || 0) + perUnits);
+            revMap.set(c, (revMap.get(c) || 0) + perRev);
+        });
+    });
+
+    let topName  = '—';
     let topUnits = 0;
-    let topRev = 0;
-    counts.forEach((u, name) => {
-        if (u > topUnits || (u === topUnits && (rev.get(name) || 0) > topRev)) {
-            topName = name;
-            topUnits = u;
-            topRev = rev.get(name) || 0;
+    let topRev   = 0;
+    unitsMap.forEach((u, name) => {
+        const netU = Math.max(0, Math.round(u));
+        const netR = Math.max(0, revMap.get(name) || 0);
+        if (netU > topUnits || (netU === topUnits && netR > topRev)) {
+            topName  = name;
+            topUnits = netU;
+            topRev   = netR;
+        }
+    });
+    return { topName, topUnits, topRev };
+}
+
+function getTopProductInRows(rows) {
+    const unitsMap = new Map();
+    const revMap   = new Map();
+
+    rows.forEach(r => {
+        const isRefund = (r.payment_status || '').toLowerCase() === 'refunded';
+        const sign     = isRefund ? -1 : 1;
+        const prods    = Array.isArray(r.products) ? r.products : [];
+        if (!prods.length) return;
+        const perUnit  = (Number(r.qty || 1) * sign) / prods.length;
+        const perRev   = (Number(r.final_amount || 0) * sign) / prods.length;
+        prods.forEach(p => {
+            unitsMap.set(p, (unitsMap.get(p) || 0) + perUnit);
+            revMap.set(p, (revMap.get(p) || 0) + perRev);
+        });
+    });
+
+    let topName  = '—';
+    let topUnits = 0;
+    let topRev   = 0;
+    unitsMap.forEach((u, name) => {
+        const netU = Math.max(0, Math.round(u));
+        const netR = Math.max(0, revMap.get(name) || 0);
+        if (netU > topUnits || (netU === topUnits && netR > topRev)) {
+            topName  = name;
+            topUnits = netU;
+            topRev   = netR;
         }
     });
     return { topName, topUnits, topRev };
@@ -385,36 +436,42 @@ function updateKPIs() {
     const allStats    = summarizeRows(allRows);
 
     if (selectedCat === 'all') {
-        const deductions = allStats.totalDisc + allStats.totalRefunds;
+        const uniqueProducts = getUniqueProductsCount(allRows);
+        const deductions     = allStats.totalDisc + allStats.totalRefunds;
+        const topCat         = getTopCategoryInRows(allRows);
+        const topProd        = getTopProductInRows(allRows);
+
         setCard(1, {
-            label: 'Total Sales',
-            value: fmtN(allStats.totalBills),
-            sub:   `${fmtN(allStats.paidCount)} paid • ${fmtN(allStats.refundCount)} refunded`,
-            color: ACCENT.indigo,
+            label: 'Net Product Sales',
+            value: fmtINR(allStats.netRevenue),
+            sub:   `Gross sales: ${fmtINR(allStats.grossAmount)}`,
+            color: ACCENT.green,
         });
         setCard(2, {
             label: 'Units Sold',
             value: fmtN(allStats.netUnits),
-            sub:   `${fmtN(allStats.grossUnits)} gross • −${fmtN(allStats.returnedUnits)} returned`,
+            sub:   `${fmtN(uniqueProducts)} unique product${uniqueProducts !== 1 ? 's' : ''}`,
             color: ACCENT.sky,
         });
         setCard(3, {
-            label: 'Gross Amount',
-            value: fmtINR(allStats.grossAmount),
-            sub:   'before discounts & refunds',
-            color: ACCENT.indigo,
-        });
-        setCard(4, {
             label: 'Discounts & Refunds',
             value: fmtINR(deductions),
-            sub:   `${fmtINR(allStats.totalDisc)} disc • ${fmtINR(allStats.totalRefunds)} ref`,
+            sub:   `Disc: ${fmtINR(allStats.totalDisc)} • Ref: ${fmtINR(allStats.totalRefunds)}`,
             color: ACCENT.red,
         });
+        setCard(4, {
+            label: 'Top Selling Category',
+            value: topCat.topName,
+            sub:   topCat.topUnits > 0 ? `${fmtN(topCat.topUnits)} units sold • ${fmtINR(topCat.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            color: ACCENT.purple,
+            isText: true,
+        });
         setCard(5, {
-            label: 'Net Revenue',
-            value: fmtINR(allStats.netRevenue),
-            sub:   `from ${fmtN(allStats.paidCount)} paid bills`,
-            color: ACCENT.green,
+            label: 'Top Selling Product',
+            value: topProd.topName,
+            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            color: ACCENT.amber,
+            isText: true,
         });
     } else {
         const catRows  = allRows.filter(r =>
@@ -422,45 +479,44 @@ function updateKPIs() {
                 c => c.toLowerCase() === selectedCat.toLowerCase()
             )
         );
-        const catStats = summarizeRows(catRows);
-        const sharePct = allStats.netRevenue > 0
+        const catStats      = summarizeRows(catRows);
+        const catUnique     = getUniqueProductsCount(catRows);
+        const catDeductions = catStats.totalDisc + catStats.totalRefunds;
+        const topProd       = getTopProductInRows(catRows);
+        const sharePct      = allStats.netRevenue > 0
             ? (catStats.netRevenue / allStats.netRevenue) * 100
             : 0;
-        const avgBill  = catStats.paidCount > 0
-            ? catStats.netRevenue / catStats.paidCount
-            : 0;
-        const topProd  = getTopProductInRows(catRows);
 
         setCard(1, {
-            label: `${selectedCat} Bills`,
-            value: fmtN(catStats.totalBills),
-            sub:   `${fmtN(catStats.paidCount)} paid • ${fmtN(catStats.refundCount)} refunded`,
-            color: ACCENT.indigo,
+            label: 'Category Net Sales',
+            value: fmtINR(catStats.netRevenue),
+            sub:   `Gross sales: ${fmtINR(catStats.grossAmount)}`,
+            color: ACCENT.green,
         });
         setCard(2, {
             label: 'Units Sold',
             value: fmtN(catStats.netUnits),
-            sub:   `${fmtN(catStats.grossUnits)} gross • −${fmtN(catStats.returnedUnits)} returned`,
+            sub:   `${fmtN(catUnique)} unique product${catUnique !== 1 ? 's' : ''} sold`,
             color: ACCENT.sky,
         });
         setCard(3, {
-            label: 'Category Share',
-            value: fmtRate(sharePct),
-            sub:   `of ${fmtINR(allStats.netRevenue)} total net sales`,
-            color: ACCENT.purple,
+            label: 'Discounts & Refunds',
+            value: fmtINR(catDeductions),
+            sub:   `Disc: ${fmtINR(catStats.totalDisc)} • Ref: ${fmtINR(catStats.totalRefunds)}`,
+            color: ACCENT.red,
         });
         setCard(4, {
-            label: 'Top Product',
+            label: 'Top Selling Product',
             value: topProd.topName,
-            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units • ${fmtINR(topProd.topRev)}` : 'no paid units in period',
+            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
             color: ACCENT.amber,
             isText: true,
         });
         setCard(5, {
-            label: 'Net Revenue',
-            value: fmtINR(catStats.netRevenue),
-            sub:   `avg ${fmtINR(avgBill)} / paid bill`,
-            color: ACCENT.green,
+            label: 'Category Sales Contribution',
+            value: fmtRate(sharePct),
+            sub:   `Total POS: ${fmtINR(allStats.netRevenue)} • Category: ${fmtINR(catStats.netRevenue)}`,
+            color: ACCENT.purple,
         });
     }
 }
