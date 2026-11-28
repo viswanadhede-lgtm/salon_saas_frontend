@@ -489,6 +489,28 @@ async function loadData() {
 }
 
 // ─── Date Filter & Custom Popover Controller ──────────────────────────────────
+function syncDateSelectWidth() {
+    const sel = document.getElementById('filterDateRange');
+    if (!sel) return;
+    const selectedOpt = sel.options[sel.selectedIndex];
+    if (!selectedOpt) return;
+
+    const ghostWrap = document.createElement('span');
+    ghostWrap.className = 'filter-pill date-filter-pill';
+    ghostWrap.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;padding:0;';
+    const ghostSel = document.createElement('select');
+    const ghostOpt = document.createElement('option');
+    ghostOpt.textContent = selectedOpt.textContent;
+    ghostSel.appendChild(ghostOpt);
+    ghostWrap.appendChild(ghostSel);
+    document.body.appendChild(ghostWrap);
+
+    const measuredWidth = Math.ceil(ghostSel.getBoundingClientRect().width) + 2;
+    document.body.removeChild(ghostWrap);
+
+    sel.style.width = `${measuredWidth}px`;
+}
+
 function initDateFilterControls() {
     const dateSelect   = document.getElementById('filterDateRange');
     const customOption = document.getElementById('customDateOption');
@@ -502,6 +524,11 @@ function initDateFilterControls() {
     const closeBtn     = document.getElementById('brCustomDateClose');
 
     if (!dateSelect || !popover) return;
+
+    syncDateSelectWidth();
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(syncDateSelectWidth);
+    }
 
     function openPopover() {
         const range = getDateRange(activeDatePreset);
@@ -521,10 +548,12 @@ function initDateFilterControls() {
         } else if (appliedCustomStart && appliedCustomEnd) {
             syncDateInputs(appliedCustomStart, appliedCustomEnd);
         }
+        syncDateSelectWidth();
     }
 
     dateSelect.addEventListener('change', () => {
         if (dateSelect.value === 'custom') {
+            syncDateSelectWidth();
             openPopover();
         } else {
             activeDatePreset = dateSelect.value;
@@ -533,6 +562,7 @@ function initDateFilterControls() {
             if (customOption) customOption.textContent = 'Custom Date Range';
             const range = getDateRange(activeDatePreset);
             syncDateInputs(range.start, range.end);
+            syncDateSelectWidth();
             closePopover(false);
             loadData();
         }
@@ -571,6 +601,7 @@ function initDateFilterControls() {
             if (customOption) {
                 customOption.textContent = `${fmtShortDate(s)} → ${fmtShortDate(eDate)}`;
             }
+            syncDateSelectWidth();
             closePopover(false);
             loadData();
         });
@@ -586,6 +617,7 @@ function initDateFilterControls() {
             if (customOption) customOption.textContent = 'Custom Date Range';
             const range = getDateRange('today');
             syncDateInputs(range.start, range.end);
+            syncDateSelectWidth();
             closePopover(false);
             loadData();
         });
