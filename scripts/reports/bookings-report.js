@@ -34,10 +34,15 @@ const ACCENT = {
 };
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let statCardsData = {};    // Section 2 pre-aggregated stat cards from RPC
-let allRows       = [];    // Raw booking rows from RPC
-let filteredRows  = [];    // After status / payment / staff / search filters
-let currentPage   = 1;
+let statCardsData      = {};    // Section 2 pre-aggregated stat cards from RPC
+let allRows            = [];    // Raw booking rows from RPC
+let filteredRows       = [];    // After status / payment / staff / search filters
+let currentPage        = 1;
+let activeDatePreset   = 'today';
+let appliedCustomStart = '';
+let appliedCustomEnd   = '';
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getAppCtx() {
@@ -60,14 +65,48 @@ function toIso(d) {
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
 }
 
-function setDefaultDates() {
-    const now      = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    const lastDay  = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+function fmtShortDate(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || '';
+    const [y, m, d] = isoStr.split('-');
+    return `${d} ${MONTHS_SHORT[Number(m) - 1] || m} ${y}`;
+}
+
+function getDateRange(preset) {
+    const now   = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (preset === '7days') {
+        const from = new Date(today);
+        from.setDate(today.getDate() - 6);
+        return { start: toIso(from), end: toIso(today) };
+    }
+    if (preset === '30days') {
+        const from = new Date(today);
+        from.setDate(today.getDate() - 29);
+        return { start: toIso(from), end: toIso(today) };
+    }
+    if (preset === 'custom') {
+        const s = appliedCustomStart || document.getElementById('filterStartDate')?.value || '';
+        const e = appliedCustomEnd   || document.getElementById('filterEndDate')?.value   || '';
+        if (s && e) {
+            return s <= e ? { start: s, end: e } : { start: e, end: s };
+        }
+    }
+    // Default: today
+    return { start: toIso(today), end: toIso(today) };
+}
+
+function syncDateInputs(start, end) {
     const s = document.getElementById('filterStartDate');
     const e = document.getElementById('filterEndDate');
-    if (s && !s.value) s.value = toIso(firstDay);
-    if (e && !e.value) e.value = toIso(lastDay);
+    if (s) s.value = start;
+    if (e) e.value = end;
+}
+
+function setDefaultDates() {
+    activeDatePreset = 'today';
+    const { start, end } = getDateRange('today');
+    syncDateInputs(start, end);
 }
 
 function fmtN(n) {
@@ -409,9 +448,8 @@ function exportCSV() {
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    const s = document.getElementById('filterStartDate')?.value || 'all';
-    const e = document.getElementById('filterEndDate')?.value   || 'all';
-    a.download = `Bookings_Report_${s}_to_${e}.csv`;
+    const { start: s, end: e } = getDateRange(activeDatePreset);
+    a.download = `Bookings_Report_${s || 'all'}_to_${e || 'all'}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -421,8 +459,7 @@ function exportCSV() {
 // ─── Load Data (fetch from RPC + render) ─────────────────────────────────────
 async function loadData() {
     const companyId = resolveCompanyId();
-    const startDate = document.getElementById('filterStartDate')?.value || '2000-01-01';
-    const endDate   = document.getElementById('filterEndDate')?.value   || '2099-12-31';
+    const { start: startDate, end: endDate } = getDateRange(activeDatePreset);
     const branchId  = resolveBranchId();
 
     const tbody = document.getElementById('tableBody');
@@ -451,14 +488,133 @@ async function loadData() {
     }
 }
 
+// ─── Date Filter & Custom Popover Controller ──────────────────────────────────
+function initDateFilterControls() {
+    const dateSelect   = document.getElementById('filterDateRange');
+    const customOption = document.getElementById('customDateOption');
+    const popover      = document.getElementById('brCustomDatePopover');
+    const controlGroup = document.getElementById('dateControlGroup');
+    const btnDateIcon  = document.getElementById('btnDateIcon');
+    const startInput   = document.getElementById('filterStartDate');
+    const endInput     = document.getElementById('filterEndDate');
+    const applyBtn     = document.getElementById('brCustomDateApply');
+    const resetBtn     = document.getElementById('brCustomDateReset');
+    const closeBtn     = document.getElementById('brCustomDateClose');
+
+    if (!dateSelect || !popover) return;
+
+    function openPopover() {
+        const range = getDateRange(activeDatePreset);
+        syncDateInputs(range.start, range.end);
+        popover.style.display = 'block';
+        if (typeof feather !== 'undefined') feather.replace();
+    }
+
+    function closePopover(revert) {
+        popover.style.display = 'none';
+        if (!revert) return;
+
+        if (activeDatePreset !== 'custom') {
+            dateSelect.value = activeDatePreset;
+            const range = getDateRange(activeDatePreset);
+            syncDateInputs(range.start, range.end);
+        } else if (appliedCustomStart && appliedCustomEnd) {
+            syncDateInputs(appliedCustomStart, appliedCustomEnd);
+        }
+    }
+
+    dateSelect.addEventListener('change', () => {
+        if (dateSelect.value === 'custom') {
+            openPopover();
+        } else {
+            activeDatePreset = dateSelect.value;
+            appliedCustomStart = '';
+            appliedCustomEnd   = '';
+            if (customOption) customOption.textContent = 'Custom Date Range';
+            const range = getDateRange(activeDatePreset);
+            syncDateInputs(range.start, range.end);
+            closePopover(false);
+            loadData();
+        }
+    });
+
+    if (btnDateIcon) {
+        btnDateIcon.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (popover.style.display === 'block') {
+                closePopover(true);
+            } else {
+                openPopover();
+            }
+        });
+    }
+
+    if (applyBtn) {
+        applyBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            let s = startInput?.value?.trim() || '';
+            let eDate = endInput?.value?.trim() || '';
+            if (!s || !eDate) {
+                alert('Please select both From and To dates.');
+                return;
+            }
+            if (s > eDate) {
+                [s, eDate] = [eDate, s];
+            }
+            activeDatePreset   = 'custom';
+            appliedCustomStart = s;
+            appliedCustomEnd   = eDate;
+            syncDateInputs(s, eDate);
+
+            dateSelect.value = 'custom';
+            if (customOption) {
+                customOption.textContent = `${fmtShortDate(s)} → ${fmtShortDate(eDate)}`;
+            }
+            closePopover(false);
+            loadData();
+        });
+    }
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            activeDatePreset   = 'today';
+            appliedCustomStart = '';
+            appliedCustomEnd   = '';
+            dateSelect.value   = 'today';
+            if (customOption) customOption.textContent = 'Custom Date Range';
+            const range = getDateRange('today');
+            syncDateInputs(range.start, range.end);
+            closePopover(false);
+            loadData();
+        });
+    }
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closePopover(true);
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (popover.style.display === 'block' && controlGroup && !controlGroup.contains(e.target)) {
+            closePopover(true);
+        }
+    });
+}
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
     setDefaultDates();
+    initDateFilterControls();
 
     const btnApply = document.getElementById('btnApplyFilters');
     if (btnApply) btnApply.onclick = loadData;
 
     window.addEventListener('branchChanged', loadData);
+    window.addEventListener('branch:changed', loadData);
 
     const searchInput = document.getElementById('tableSearch');
     if (searchInput) searchInput.oninput = applyClientFilters;

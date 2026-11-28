@@ -39,64 +39,194 @@
             max-width: 100%;
         }
 
-        /* ── Date Range Card ──────────────────────────────────────────── */
-        .date-range-card {
+        /* ── Date Filter Pill + Custom Popover ────────────────────────── */
+        .date-control-group {
+            position: relative;
+            display: inline-block;
+        }
+
+        .date-filter-pill {
+            cursor: default;
+        }
+
+        .date-filter-pill select {
+            max-width: 245px;
+        }
+
+        .date-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            background: transparent;
+            padding: 2px;
+            margin: 0;
+            cursor: pointer;
+            border-radius: 5px;
+            color: #6366f1;
+            transition: background 0.15s ease;
+        }
+
+        .date-icon-btn:hover {
+            background: #eef2ff;
+        }
+
+        .date-icon-btn svg, .date-icon-btn i {
+            width: 14px;
+            height: 14px;
+            color: #6366f1;
+            flex-shrink: 0;
+        }
+
+        .br-custom-date-popover {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            width: 280px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+            padding: 14px;
+            z-index: 1000;
+            animation: brPopSlide 0.15s ease-out;
+        }
+
+        @keyframes brPopSlide {
+            from { opacity: 0; transform: translateY(-4px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .br-popover-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 12px;
+        }
+
+        .br-popover-title {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            height: 38px;
-            padding: 0 12px;
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .br-popover-title svg, .br-popover-title i {
+            width: 14px;
+            height: 14px;
+            color: #6366f1;
+        }
+
+        .br-popover-close {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 1.2rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 5px;
             transition: all 0.15s ease;
-            white-space: nowrap;
         }
 
-        .date-range-card:hover {
+        .br-popover-close:hover {
+            color: #0f172a;
+            background: #f1f5f9;
+        }
+
+        .br-popover-body {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .br-date-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .br-date-field label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .br-date-input {
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            color: #0f172a;
             background: #f8fafc;
-            border-color: #94a3b8;
+            box-sizing: border-box;
+            outline: none;
+            font-family: inherit;
+            transition: all 0.15s ease;
         }
 
-        .date-range-card:focus-within {
+        .br-date-input:focus {
+            background: #ffffff;
             border-color: #6366f1;
             box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
         }
 
-
-        .date-range-input {
-            border: none;
-            background: transparent;
-            font-weight: 600;
-            font-size: 0.83rem;
-            font-family: inherit;
-            color: #0f172a;
-            outline: none;
-            cursor: pointer;
-            padding: 0;
-            width: 108px;
+        .br-popover-footer {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            padding-top: 10px;
+            border-top: 1px solid #f1f5f9;
         }
 
-        .date-range-input::-webkit-calendar-picker-indicator {
-            opacity: 0.35;
-            cursor: pointer;
-            margin-left: 2px;
-        }
-
-        .date-range-sep {
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: #94a3b8;
-            padding: 0 1px;
-            user-select: none;
-        }
-
-        .filter-bar-label {
+        .br-btn-reset {
+            padding: 0 13px;
+            height: 34px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
             font-size: 0.8rem;
             font-weight: 600;
-            color: #64748b;
-            white-space: nowrap;
+            color: #475569;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s ease;
+        }
+
+        .br-btn-reset:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .br-btn-apply {
+            padding: 0 16px;
+            height: 34px;
+            background: #4f46e5;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #ffffff;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 1px 3px rgba(79, 70, 229, 0.25);
+            transition: background 0.15s ease;
+        }
+
+        .br-btn-apply:hover {
+            background: #4338ca;
         }
 
         .filter-pill {
@@ -512,6 +642,7 @@
         @media (max-width: 768px) {
             .kpi-row { grid-template-columns: repeat(2, 1fr); }
             .filters-group { gap: 6px; }
+            .br-custom-date-popover { width: min(280px, calc(100vw - 2rem)); }
         }
 
         @media (max-width: 540px) {
@@ -556,11 +687,43 @@
 
                 <!-- ── Filter Pills + Apply ───────────────────────────────── -->
                 <div class="filters-group">
-                    <!-- Date Range Card -->
-                    <div class="date-range-card">
-                        <input type="date" id="filterStartDate" class="date-range-input" title="From date">
-                        <span class="date-range-sep">→</span>
-                        <input type="date" id="filterEndDate" class="date-range-input" title="To date">
+                    <!-- Date Range Dropdown + Custom Date Popover -->
+                    <div class="date-control-group" id="dateControlGroup">
+                        <div class="filter-pill date-filter-pill" id="dateFilterPill" title="Date Range">
+                            <button type="button" class="date-icon-btn" id="btnDateIcon" title="Pick or edit custom dates" aria-label="Custom date range">
+                                <i data-feather="calendar"></i>
+                            </button>
+                            <select id="filterDateRange" aria-label="Select Date Range">
+                                <option value="today" selected>Today</option>
+                                <option value="7days">Last 7 Days</option>
+                                <option value="30days">Last 30 Days</option>
+                                <option value="custom" id="customDateOption">Custom Date Range</option>
+                            </select>
+                        </div>
+
+                        <div class="br-custom-date-popover" id="brCustomDatePopover" style="display: none;">
+                            <div class="br-popover-header">
+                                <div class="br-popover-title">
+                                    <i data-feather="calendar"></i>
+                                    <span>Custom Date Range</span>
+                                </div>
+                                <button type="button" class="br-popover-close" id="brCustomDateClose" aria-label="Close">&times;</button>
+                            </div>
+                            <div class="br-popover-body">
+                                <div class="br-date-field">
+                                    <label for="filterStartDate">From Date</label>
+                                    <input type="date" id="filterStartDate" class="br-date-input">
+                                </div>
+                                <div class="br-date-field">
+                                    <label for="filterEndDate">To Date</label>
+                                    <input type="date" id="filterEndDate" class="br-date-input">
+                                </div>
+                            </div>
+                            <div class="br-popover-footer">
+                                <button type="button" class="br-btn-reset" id="brCustomDateReset">Reset</button>
+                                <button type="button" class="br-btn-apply" id="brCustomDateApply">Apply</button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Status -->
