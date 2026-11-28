@@ -278,11 +278,12 @@ function updateKPIs() {
     } else {
         // ── All Statuses ────────────────────────────────────────────────────
         const c = statCardsData.all || {};
-        setCard(1, { label: 'Total Bookings',    value: fmtN(c.total_bookings),      sub: 'in selected period',                                     color: ACCENT.indigo });
-        setCard(2, { label: 'Completed',         value: fmtN(c.completed_bookings),  sub: `${fmtRate(c.completion_rate)} completion rate`,          color: ACCENT.green  });
-        setCard(3, { label: 'Cancelled',         value: fmtN(c.cancelled_bookings),  sub: `${fmtRate(c.cancellation_rate)} cancellation rate`,      color: ACCENT.red    });
-        setCard(4, { label: 'No-Shows',          value: fmtN(c.noshow_bookings),     sub: `${fmtRate(c.noshow_rate)} no-show rate`,                 color: ACCENT.amber  });
-        setCard(5, { label: 'Revenue Collected', value: fmtINR(c.revenue_collected), sub: `from ${fmtN(c.completed_bookings)} completed bookings`,  color: ACCENT.sky    });
+        const b = statCardsData.booked || {};
+        setCard(1, { label: 'Total Bookings', value: fmtN(c.total_bookings),      sub: 'in selected period',                              color: ACCENT.indigo });
+        setCard(2, { label: 'Completed',      value: fmtN(c.completed_bookings),  sub: `${fmtRate(c.completion_rate)} completion rate`,   color: ACCENT.green  });
+        setCard(3, { label: 'Booked',         value: fmtN(b.booked_appointments), sub: `${fmtRate(b.booking_rate)} booking rate`,         color: ACCENT.sky    });
+        setCard(4, { label: 'Cancelled',      value: fmtN(c.cancelled_bookings),  sub: `${fmtRate(c.cancellation_rate)} cancellation rate`,color: ACCENT.red   });
+        setCard(5, { label: 'No-Shows',       value: fmtN(c.noshow_bookings),     sub: `${fmtRate(c.noshow_rate)} no-show rate`,          color: ACCENT.amber  });
     }
 }
 
