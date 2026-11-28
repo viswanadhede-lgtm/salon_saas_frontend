@@ -513,9 +513,9 @@ function updateKPIs() {
             isText: true,
         });
         setCard(5, {
-            label: 'Category Sales Contribution',
+            label: 'Cat. Sales Contribution',
             value: fmtRate(sharePct),
-            sub:   `Total POS: ${fmtINR(allStats.netRevenue)} • Category: ${fmtINR(catStats.netRevenue)}`,
+            sub:   `Total POS: ${fmtINR(allStats.netRevenue)} • Cat Sales: ${fmtINR(catStats.netRevenue)}`,
             color: ACCENT.purple,
         });
     }
