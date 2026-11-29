@@ -1,7 +1,7 @@
 // scripts/reports/product-sales-report.js
-// Single-page Product Sales Report — Phase 1 Frontend UI Design.
+// Single-page Product Sales Report — Phase 2 RPC Integration.
 // Live categories are fetched client-side from app.product_categories.
-// Transaction rows currently use mock data for UI review until Phase 2 RPC integration.
+// Transaction rows and KPI cards are driven by get_product_sales_report_data RPC.
 
 import { supabase } from '../../lib/supabase.js';
 
@@ -32,8 +32,9 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let liveCategories     = [];    // Fetched from app.product_categories
-let allRows            = [];    // Rows for active period (mock until Phase 2 RPC)
+let allRows            = [];    // All rows from RPC for the active period
 let filteredRows       = [];    // After category / status / staff / search filters
+let rpcPayload         = null;  // Full RPC response (stat_cards + rows)
 let currentPage        = 1;
 let activeDatePreset   = 'today';
 let appliedCustomStart = '';
@@ -110,6 +111,7 @@ function fmtN(n) {
 function fmtINR(n) {
     const num = Number(n);
     if (isNaN(num)) return '₹0';
+    if (num < 0) return '\u2212\u20B9' + Math.round(-num).toLocaleString('en-IN');
     return '₹' + Math.round(num).toLocaleString('en-IN');
 }
 
@@ -217,96 +219,24 @@ function populateStaffDropdown(rows) {
     sel.value = (existing && existing !== 'all' && names.has(existing)) ? existing : 'all';
 }
 
-// ─── Fetch Data (Phase 1 Mock Data for UI Preview) ────────────────────────────
+// ─── Fetch Data (Phase 2 — Live RPC) ─────────────────────────────────────────
 async function fetchData(companyId, branchId, startDate, endDate) {
-    // ── PHASE 1 MOCK DATA (Frontend UI design preview) ───────────────────────
-    // Phase 2 will wire this cleanly to the new hardened backend RPC.
-    const catPool = liveCategories.length ? liveCategories : ['Hair care', 'skin care', 'Nail care'];
-    const catalogByCat = {
-        'Hair care': [
-            { name: 'Set Wet', price: 199 },
-            { name: 'Firm Hold', price: 288 },
-            { name: 'Argan Serum', price: 650 },
-        ],
-        'skin care': [
-            { name: 'Fox tale', price: 249 },
-            { name: 'skin care combo', price: 399 },
-            { name: 'Hydra Sunscreen', price: 499 },
-        ],
-        'Nail care': [
-            { name: 'Cuticle Oil', price: 320 },
-            { name: 'Gel Top Coat', price: 450 },
-        ],
-    };
+    if (!companyId) throw new Error('company_id is required');
 
-    const staffs    = ['Test 1', 'Shankar', 'viswanadh', 'Meena D', 'Priya S'];
-    const customers = ['Savitri', 'sireesha viswanadh', 'Shiva', 'Ananya R', 'Karthik M', 'Walk-in'];
-    const methods   = ['cash', 'upi', 'upi', 'card'];
-    const discNames = [
-        { type: 'membership', name: 'Diamond', pct: 0.05 },
-        { type: 'coupon',     name: 'SAVE10',  pct: 0.10 },
-        { type: 'manual',     name: 'Loyalty', pct: 0.15 },
-    ];
+    const { data, error } = await supabase.rpc('get_product_sales_report_data', {
+        p_company_id: companyId,
+        p_branch_id:  branchId  || null,
+        p_start_date: startDate || null,
+        p_end_date:   endDate   || null,
+    });
 
-    const rows  = [];
-    const start = new Date((startDate || toIso(new Date())) + 'T00:00:00');
-    const end   = new Date((endDate   || toIso(new Date())) + 'T00:00:00');
-    let d       = new Date(start);
-    let idx     = 1;
+    if (error) throw error;
 
-    while (d <= end) {
-        const dayIso  = toIso(d);
-        const dayFmt  = fmtShortDate(dayIso);
-        const count   = dayIso === endDate ? Math.max(2, Math.floor(Math.random() * 4)) : Math.floor(Math.random() * 3);
+    // Cache the full payload for KPI reads (avoids re-fetching on filter change)
+    rpcPayload = data || { stat_cards: { all: {}, by_category: [] }, rows: [] };
 
-        for (let i = 0; i < count; i++) {
-            const cat      = catPool[(idx + i) % catPool.length];
-            const pool     = catalogByCat[cat] || [{ name: `${cat} Item`, price: 299 }];
-            const item1    = pool[Math.floor(Math.random() * pool.length)];
-            const multi    = Math.random() > 0.7 && pool.length > 1;
-            const item2    = multi ? pool.find(p => p.name !== item1.name) : null;
-            const prodList = item2 ? [item1.name, item2.name] : [item1.name];
-            const catList  = item2 ? [cat, cat] : [cat];
-
-            const qty      = (item2 ? 2 : 1) + (Math.random() > 0.75 ? 1 : 0);
-            const gross    = item2
-                ? item1.price + item2.price + (qty > 2 ? item1.price * (qty - 2) : 0)
-                : item1.price * qty;
-            const isRefund = idx % 7 === 0;
-            const hasDisc  = !isRefund && Math.random() > 0.55;
-            const discCfg  = hasDisc ? discNames[idx % discNames.length] : null;
-            const discAmt  = discCfg ? Math.round(gross * discCfg.pct) : 0;
-            const finalAmt = Math.max(0, gross - discAmt);
-
-            const hh = 10 + Math.floor(Math.random() * 10);
-            const mm = [0, 15, 30, 45][Math.floor(Math.random() * 4)];
-            const ampm = hh >= 12 ? 'PM' : 'AM';
-            const dh   = hh > 12 ? hh - 12 : hh;
-            const time = `${String(dh).padStart(2, '0')}:${String(mm).padStart(2, '0')} ${ampm}`;
-
-            rows.push({
-                sale_id:        `sale-${String(idx++).padStart(4, '0')}`,
-                date:           dayFmt,
-                raw_date:       dayIso,
-                time,
-                customer:       customers[Math.floor(Math.random() * customers.length)],
-                customer_id:    '',
-                products:       prodList,
-                categories:     catList,
-                staff:          staffs[Math.floor(Math.random() * staffs.length)],
-                qty,
-                amount:         gross,
-                discount:       discAmt,
-                discount_name:  discCfg ? discCfg.name : '',
-                final_amount:   finalAmt,
-                payment_method: methods[Math.floor(Math.random() * methods.length)],
-                payment_status: isRefund ? 'refunded' : 'paid',
-            });
-        }
-        d.setDate(d.getDate() + 1);
-    }
-
-    return rows.sort((a, b) => (b.raw_date || '').localeCompare(a.raw_date || ''));
+    // Rows come pre-sorted descending by created_at from the RPC
+    return Array.isArray(rpcPayload.rows) ? rpcPayload.rows : [];
 }
 
 // ─── Adaptive KPI Cards (driven by Category filter) ───────────────────────────
@@ -437,89 +367,116 @@ function getTopProductInRows(rows) {
 
 function updateKPIs() {
     const selectedCat = document.getElementById('filterCategory')?.value || 'all';
-    const allStats    = summarizeRows(allRows);
+
+    // Pull pre-computed stat_cards from the last RPC response.
+    // KPIs are date+category driven only (staff/status/search only filter the table).
+    const payload    = rpcPayload || { stat_cards: { all: {}, by_category: [] }, rows: [] };
+    const allStats   = payload.stat_cards?.all || {};
+    const byCatArray = Array.isArray(payload.stat_cards?.by_category)
+        ? payload.stat_cards.by_category
+        : [];
 
     if (selectedCat === 'all') {
-        const uniqueProducts = getUniqueProductsCount(allRows);
-        const deductions     = allStats.totalDisc + allStats.totalRefunds;
-        const topCat         = getTopCategoryInRows(allRows);
-        const topProd        = getTopProductInRows(allRows);
+        const netSales      = Number(allStats.net_sales          || 0);
+        const grossSales    = Number(allStats.gross_sales         || 0);
+        const unitsSold     = Number(allStats.units_sold          || 0);
+        const uniqueProds   = Number(allStats.unique_products     || 0);
+        const discAndRef    = Number(allStats.discounts_and_refunds || 0);
+        const discGiven     = Number(allStats.discounts_given     || 0);
+        const refGiven      = Number(allStats.refunds_given       || 0);
+        const topCatName    = allStats.top_category_name    || '—';
+        const topCatUnits   = Number(allStats.top_category_units   || 0);
+        const topCatRev     = Number(allStats.top_category_revenue || 0);
+        const topProdName   = allStats.top_product_name    || '—';
+        const topProdUnits  = Number(allStats.top_product_units   || 0);
+        const topProdRev    = Number(allStats.top_product_revenue  || 0);
 
         setCard(1, {
             label: 'Net Product Sales',
-            value: fmtINR(allStats.netRevenue),
-            sub:   `Gross sales: ${fmtINR(allStats.grossAmount)}`,
-            color: ACCENT.green,
+            value: fmtINR(netSales),
+            sub:   `Gross sales: ${fmtINR(grossSales)}`,
+            color: netSales < 0 ? ACCENT.red : ACCENT.green,
         });
         setCard(2, {
             label: 'Units Sold',
-            value: fmtN(allStats.netUnits),
-            sub:   `${fmtN(uniqueProducts)} unique product${uniqueProducts !== 1 ? 's' : ''}`,
+            value: fmtN(unitsSold),
+            sub:   `${fmtN(uniqueProds)} unique product${uniqueProds !== 1 ? 's' : ''}`,
             color: ACCENT.sky,
         });
         setCard(3, {
             label: 'Discounts & Refunds',
-            value: fmtINR(deductions),
-            sub:   `Disc: ${fmtINR(allStats.totalDisc)} • Ref: ${fmtINR(allStats.totalRefunds)}`,
+            value: fmtINR(discAndRef),
+            sub:   `Disc: ${fmtINR(discGiven)} • Ref: ${fmtINR(refGiven)}`,
             color: ACCENT.red,
         });
         setCard(4, {
             label: 'Top Selling Category',
-            value: topCat.topName,
-            sub:   topCat.topUnits > 0 ? `${fmtN(topCat.topUnits)} units sold • ${fmtINR(topCat.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            value: topCatName,
+            sub:   topCatUnits > 0
+                ? `${fmtN(topCatUnits)} units sold • ${fmtINR(topCatRev)} revenue`
+                : '0 units sold • ₹0 revenue',
             color: ACCENT.purple,
             isText: true,
         });
         setCard(5, {
             label: 'Top Selling Product',
-            value: topProd.topName,
-            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            value: topProdName,
+            sub:   topProdUnits > 0
+                ? `${fmtN(topProdUnits)} units sold • ${fmtINR(topProdRev)} revenue`
+                : '0 units sold • ₹0 revenue',
             color: ACCENT.amber,
             isText: true,
         });
     } else {
-        const catRows  = allRows.filter(r =>
-            (Array.isArray(r.categories) ? r.categories : []).some(
-                c => c.toLowerCase() === selectedCat.toLowerCase()
-            )
-        );
-        const catStats      = summarizeRows(catRows);
-        const catUnique     = getUniqueProductsCount(catRows);
-        const catDeductions = catStats.totalDisc + catStats.totalRefunds;
-        const topProd       = getTopProductInRows(catRows);
-        const sharePct      = allStats.netRevenue > 0
-            ? (catStats.netRevenue / allStats.netRevenue) * 100
-            : 0;
+        // Find matching category from RPC by_category array (case-insensitive)
+        const catData = byCatArray.find(
+            c => (c.category_name || '').toLowerCase() === selectedCat.toLowerCase()
+        ) || {};
+
+        const catNetSales    = Number(catData.net_sales           || 0);
+        const catGrossSales  = Number(catData.gross_sales         || 0);
+        const catUnitsSold   = Number(catData.units_sold          || 0);
+        const catUnique      = Number(catData.unique_products_sold || 0);
+        const catDiscAndRef  = Number(catData.deductions          || 0);
+        const catDiscGiven   = Number(catData.discounts_given     || 0);
+        const catRefGiven    = Number(catData.refunds_given       || 0);
+        const catContrib     = Number(catData.contribution_pct    || 0);
+        const totalNetSales  = Number(catData.total_pos_net_sales || allStats.net_sales || 0);
+        const topProdName    = catData.top_product_name  || '—';
+        const topProdUnits   = Number(catData.top_product_units   || 0);
+        const topProdRev     = Number(catData.top_product_revenue || 0);
 
         setCard(1, {
             label: 'Category Net Sales',
-            value: fmtINR(catStats.netRevenue),
-            sub:   `Gross sales: ${fmtINR(catStats.grossAmount)}`,
-            color: ACCENT.green,
+            value: fmtINR(catNetSales),
+            sub:   `Gross sales: ${fmtINR(catGrossSales)}`,
+            color: catNetSales < 0 ? ACCENT.red : ACCENT.green,
         });
         setCard(2, {
             label: 'Units Sold',
-            value: fmtN(catStats.netUnits),
+            value: fmtN(catUnitsSold),
             sub:   `${fmtN(catUnique)} unique product${catUnique !== 1 ? 's' : ''} sold`,
             color: ACCENT.sky,
         });
         setCard(3, {
             label: 'Discounts & Refunds',
-            value: fmtINR(catDeductions),
-            sub:   `Disc: ${fmtINR(catStats.totalDisc)} • Ref: ${fmtINR(catStats.totalRefunds)}`,
+            value: fmtINR(catDiscAndRef),
+            sub:   `Disc: ${fmtINR(catDiscGiven)} • Ref: ${fmtINR(catRefGiven)}`,
             color: ACCENT.red,
         });
         setCard(4, {
             label: 'Top Selling Product',
-            value: topProd.topName,
-            sub:   topProd.topUnits > 0 ? `${fmtN(topProd.topUnits)} units sold • ${fmtINR(topProd.topRev)} revenue` : '0 units sold • ₹0 revenue',
+            value: topProdName,
+            sub:   topProdUnits > 0
+                ? `${fmtN(topProdUnits)} units sold • ${fmtINR(topProdRev)} revenue`
+                : '0 units sold • ₹0 revenue',
             color: ACCENT.amber,
             isText: true,
         });
         setCard(5, {
             label: 'Cat. Sales Contribution',
-            value: fmtRate(sharePct),
-            sub:   `Total POS: ${fmtINR(allStats.netRevenue)} • Cat Sales: ${fmtINR(catStats.netRevenue)}`,
+            value: fmtRate(catContrib),
+            sub:   `Total POS: ${fmtINR(totalNetSales)} • Cat Sales: ${fmtINR(catNetSales)}`,
             color: ACCENT.purple,
         });
     }
@@ -719,6 +676,7 @@ async function loadData() {
         console.error('[product-sales-report] loadData error:', err);
         allRows      = [];
         filteredRows = [];
+        rpcPayload   = null;
         if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="empty-state" style="color:#ef4444;">
             Failed to load data. Please try again.
         </td></tr>`;
