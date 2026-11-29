@@ -470,9 +470,9 @@ function renderTable(rows, page) {
             <td style="color:#64748b;white-space:nowrap;">${escHtml(r.expiry_date || '—')}</td>
             <td style="font-weight:600;color:#0f172a;">${fmtINR(r.price)}</td>
             <td style="color:#ef4444;font-weight:600;">${discountHtml}</td>
+            <td style="font-weight:700;color:${amtColor};">${fmtINR(r.final_amount)}</td>
             <td>${paymentBadge}</td>
             <td>${statusBadge}</td>
-            <td style="font-weight:700;color:${amtColor};">${fmtINR(r.final_amount)}</td>
         </tr>`;
     }).join('');
 
@@ -544,7 +544,7 @@ function applyClientFilters() {
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 function exportCSV() {
     if (!filteredRows.length) { alert('No membership purchases to export.'); return; }
-    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Payment Status','Status','Final Amount'];
+    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Final Amount','Payment Status','Status'];
     const lines   = [headers.join(',')];
     filteredRows.forEach(r => {
         const discountVal = Number(r.discount || 0);
@@ -556,9 +556,9 @@ function exportCSV() {
             `"${r.expiry_date || ''}"`,
             `"${Number(r.price || 0)}"`,
             `"${discountVal > 0 ? discountVal : 'N/A'}"`,
+            `"${Number(r.final_amount ?? 0)}"`,
             `"${r.payment_status || 'paid'}"`,
             `"${r.status || ''}"`,
-            `"${Number(r.final_amount ?? 0)}"`,
         ].join(','));
     });
 
