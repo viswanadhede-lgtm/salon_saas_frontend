@@ -1,7 +1,7 @@
 // scripts/reports/membership-report.js
-// Single-page Membership Report — Phase 1 Frontend UI Design.
-// Live plans are fetched client-side from app.memberships.
-// Transaction rows currently use mock data for UI review until Phase 2 RPC integration.
+// Single-page Membership Report — Phase 2 Live RPC Integration.
+// Plans and staff dropdowns load from app.memberships / app.staff (no status filter).
+// KPI stat cards (Group A + Group B) and table rows are driven by get_membership_report_data RPC.
 
 import { supabase } from '../../lib/supabase.js';
 
@@ -42,22 +42,11 @@ const ACCENT = {
 
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-// Mock plans used for Phase 1 dropdown + data generation
-const MOCK_PLANS = [
-    { name: 'Diamond', price: 5000, duration: 6 },
-    { name: 'Gold',    price: 3000, duration: 3 },
-    { name: 'Silver',  price: 1500, duration: 1 },
-];
-
-// Mock staff used for Phase 1 data generation
-const MOCK_STAFF = [
-    'Preethi', 'Kavitha', 'Ravi Kumar', 'Sundar', 'Meena', 'Anbu',
-];
-
 // ─── State ────────────────────────────────────────────────────────────────────
-let livePlans          = [];   // Fetched from app.memberships
-let allRows            = [];   // All rows for active period (mock until Phase 2)
-let filteredRows       = [];   // After plan / status / search filters
+let livePlans          = [];   // Catalog metadata fetched from app.memberships
+let rpcPayload         = null; // Full RPC response (period + stat_cards + rows)
+let allRows            = [];   // All rows from RPC for active period
+let filteredRows       = [];   // After plan / staff / payment_status / status / search filters
 let currentPage        = 1;
 let activeDatePreset   = 'today';
 let appliedCustomStart = '';
@@ -150,7 +139,7 @@ function escHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-// ─── Live Plans Dropdown (client-side from app.memberships) ───────────────────
+// ─── Live Plans Dropdown (client-side from app.memberships, no status filter) ──
 async function loadPlansDropdown() {
     const sel       = document.getElementById('filterPlan');
     const companyId = resolveCompanyId();
@@ -161,7 +150,7 @@ async function loadPlansDropdown() {
     try {
         let query = supabase.schema('app')
             .from('memberships')
-            .select('membership_id, name, duration, price')
+            .select('membership_id, plan_name, duration, price')
             .eq('company_id', companyId);  // no status filter — show all plans
 
         if (branchId) query = query.eq('branch_id', branchId);
@@ -169,20 +158,20 @@ async function loadPlansDropdown() {
         const { data, error } = await query;
         if (error) throw error;
 
-        const plans = (data || []).filter(p => p.name).sort((a, b) => a.name.localeCompare(b.name));
+        const plans = (data || [])
+            .filter(p => (p.plan_name || '').trim())
+            .sort((a, b) => a.plan_name.localeCompare(b.plan_name));
         livePlans = plans;
 
+        const uniqueNames = [...new Set(plans.map(p => p.plan_name.trim()))].sort((a, b) => a.localeCompare(b));
         sel.innerHTML = '<option value="all">All Plans</option>' +
-            plans.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('');
+            uniqueNames.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
 
-        const names = new Set(plans.map(p => p.name));
-        sel.value = (existing !== 'all' && names.has(existing)) ? existing : 'all';
+        sel.value = (existing !== 'all' && uniqueNames.includes(existing)) ? existing : 'all';
     } catch (err) {
         console.warn('[membership-report] Failed to load memberships plans:', err);
-        // Phase 1 fallback: populate from mock
-        livePlans = MOCK_PLANS;
-        sel.innerHTML = '<option value="all">All Plans</option>' +
-            MOCK_PLANS.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('');
+        livePlans = [];
+        sel.innerHTML = '<option value="all">All Plans</option>';
     }
 }
 
@@ -205,10 +194,9 @@ async function loadStaffDropdown() {
         const { data, error } = await query;
         if (error) throw error;
 
-        const names = (data || [])
-            .map(s => s.staff_name)
-            .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b));
+        const names = [...new Set(
+            (data || []).map(s => (s.staff_name || '').trim()).filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b));
 
         sel.innerHTML = '<option value="all">All Staff</option>' +
             names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
@@ -216,133 +204,65 @@ async function loadStaffDropdown() {
         sel.value = (existing !== 'all' && names.includes(existing)) ? existing : 'all';
     } catch (err) {
         console.warn('[membership-report] Failed to load staff:', err);
-        // Phase 1 fallback: populate from mock names
-        const names = MOCK_STAFF.slice().sort();
-        sel.innerHTML = '<option value="all">All Staff</option>' +
-            names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+        sel.innerHTML = '<option value="all">All Staff</option>';
     }
 }
 
-// ─── Fetch Data (Phase 1 Mock Data for UI Preview) ────────────────────────────
+// ─── Fetch Data (Phase 2 — Live RPC) ─────────────────────────────────────────
 async function fetchData(companyId, branchId, startDate, endDate) {
-    // ── PHASE 1 MOCK DATA (Frontend UI design preview) ───────────────────────
-    // Phase 2 will wire this cleanly to the new hardened backend RPC.
+    if (!companyId) throw new Error('company_id is required');
 
-    const plans    = livePlans.length ? livePlans : MOCK_PLANS;
-    const customers = [
-        'Priya Sharma', 'Rahul Mehta', 'Ananya Roy', 'Vikram Joshi',
-        'Deepika Sen', 'Rohan Nambiar', 'Sunita Menon', 'Arjun Das',
-        'Megha Rao', 'Karthik M', 'Walk-in',
-    ];
-
-    const rows  = [];
-    const start = new Date((startDate || toIso(new Date())) + 'T00:00:00');
-    const end   = new Date((endDate   || toIso(new Date())) + 'T00:00:00');
-    let d       = new Date(start);
-    let idx     = 1;
-    const todayIso = toIso(new Date());
-
-    while (d <= end) {
-        const dayIso = toIso(d);
-        const count  = dayIso === endDate
-            ? Math.max(1, Math.floor(Math.random() * 4))
-            : Math.floor(Math.random() * 3);
-
-        for (let i = 0; i < count; i++) {
-            const plan       = plans[(idx + i) % plans.length];
-            const hasDisc    = Math.random() > 0.6;
-            const discPct    = hasDisc ? [0.10, 0.15, 0.20][Math.floor(Math.random() * 3)] : 0;
-            const discount   = hasDisc ? Math.round(plan.price * discPct) : 0;
-            const finalAmt   = plan.price - discount;
-            const duration   = plan.duration || 1;
-
-            // Calculate expiry
-            const purchaseDt = new Date(dayIso);
-            const expiryDt   = new Date(purchaseDt);
-            expiryDt.setMonth(expiryDt.getMonth() + duration);
-            const expiryIso  = toIso(expiryDt);
-
-            // Determine membership lifecycle status
-            let status;
-            const r = Math.random();
-            if      (r < 0.08)                       status = 'refunded';
-            else if (r < 0.14)                       status = 'cancelled';
-            else if (expiryIso < todayIso)            status = 'expired';
-            else                                      status = 'active';
-
-            // Derive payment_status from membership status
-            const payment_status = status === 'refunded'
-                ? 'refunded'
-                : (Math.random() < 0.08 ? 'unpaid' : 'paid');
-
-            rows.push({
-                purchase_id:   `PUR-${String(idx++).padStart(4, '0')}`,
-                purchase_date: fmtShortDate(dayIso),
-                raw_date:      dayIso,
-                customer:      customers[Math.floor(Math.random() * customers.length)],
-                customer_id:   '',
-                plan_name:     plan.name,
-                duration,
-                expiry_date:   fmtShortDate(expiryIso),
-                price:         plan.price,
-                discount,
-                final_amount:  finalAmt,
-                status,
-                payment_status,
-                staff:         MOCK_STAFF[Math.floor(Math.random() * MOCK_STAFF.length)],
-            });
-        }
-        d.setDate(d.getDate() + 1);
-    }
-
-    return rows.sort((a, b) => (b.raw_date || '').localeCompare(a.raw_date || ''));
-}
-
-// ─── KPI Helpers ──────────────────────────────────────────────────────────────
-function summarizeRows(rows) {
-    const nonRefunded = rows.filter(r => r.status !== 'refunded');
-    const refunded    = rows.filter(r => r.status === 'refunded');
-
-    const gross        = nonRefunded.reduce((s, r) => s + Number(r.price        || 0), 0);
-    const totalDisc    = nonRefunded.reduce((s, r) => s + Number(r.discount     || 0), 0);
-    const totalRefunds = refunded.reduce(   (s, r) => s + Number(r.final_amount || 0), 0);
-    const net          = gross - totalDisc - totalRefunds;
-    const deductions   = totalDisc + totalRefunds;
-
-    const active    = rows.filter(r => r.status === 'active').length;
-    const expired   = rows.filter(r => r.status === 'expired').length;
-    const cancelled = rows.filter(r => r.status === 'cancelled').length;
-    const total     = rows.length;
-    const avgValue  = total > 0 ? net / total : 0;
-
-    return { gross, totalDisc, totalRefunds, net, deductions, active, expired, cancelled, total, avgValue };
-}
-
-function getTopPlan(rows) {
-    const countMap   = {};
-    const revenueMap = {};
-
-    rows.forEach(r => {
-        const p = r.plan_name || '—';
-        countMap[p]   = (countMap[p]   || 0) + 1;
-        revenueMap[p] = (revenueMap[p] || 0) + (r.status !== 'refunded' ? Number(r.final_amount || 0) : 0);
+    const { data, error } = await supabase.rpc('get_membership_report_data', {
+        p_company_id: companyId,
+        p_branch_id:  branchId  || null,
+        p_start_date: startDate || null,
+        p_end_date:   endDate   || null,
     });
 
-    let topName  = '—';
-    let topCount = 0;
-    let topRev   = 0;
-    Object.entries(countMap).forEach(([name, count]) => {
-        const rev = revenueMap[name] || 0;
-        if (count > topCount || (count === topCount && rev > topRev)) {
-            topName  = name;
-            topCount = count;
-            topRev   = rev;
-        }
-    });
-    return { topName, topCount, topRev };
+    if (error) throw error;
+
+    rpcPayload = data || { stat_cards: { all: {}, by_plan: [] }, rows: [] };
+    return Array.isArray(rpcPayload.rows) ? rpcPayload.rows : [];
 }
 
-// ─── Adaptive KPI Cards (driven by Plan filter) ───────────────────────────────
+// ─── Adaptive KPI Cards (driven by RPC Group A / Group B) ─────────────────────
+function resolvePlanStats(byPlanArray, selectedPlan) {
+    const matches = byPlanArray.filter(
+        p => (p.plan_name || '').trim().toLowerCase() === selectedPlan.trim().toLowerCase()
+    );
+    if (!matches.length) return null;
+    if (matches.length === 1) return matches[0];
+
+    // If multiple plan IDs share a plan_name, merge cleanly across them
+    const totalSales = Number(matches[0].total_membership_sales || 0);
+    const merged = matches.reduce((acc, p) => {
+        acc.plan_gross_revenue    += Number(p.plan_gross_revenue    || 0);
+        acc.discounts_given       += Number(p.discounts_given       || 0);
+        acc.refunds_given         += Number(p.refunds_given         || 0);
+        acc.active_members        += Number(p.active_members        || 0);
+        acc.expired_members       += Number(p.expired_members       || 0);
+        acc.cancelled_members     += Number(p.cancelled_members     || 0);
+        return acc;
+    }, {
+        duration:                 matches[0].duration,
+        catalog_price:            matches[0].catalog_price,
+        effective_per_month:      matches[0].effective_per_month,
+        plan_gross_revenue:       0,
+        discounts_given:          0,
+        refunds_given:            0,
+        active_members:           0,
+        expired_members:          0,
+        cancelled_members:        0,
+        total_membership_sales:   totalSales,
+    });
+    merged.discounts_and_refunds = merged.discounts_given + merged.refunds_given;
+    merged.plan_net_revenue      = merged.plan_gross_revenue - merged.discounts_given - merged.refunds_given;
+    merged.sales_contribution_pct = (totalSales > 0 && merged.plan_net_revenue > 0)
+        ? (merged.plan_net_revenue / totalSales) * 100
+        : 0;
+    return merged;
+}
+
 function setCard(n, { label, value, sub, color, isText = false }) {
     const lbl  = document.getElementById('kpiLabel' + n);
     const val  = document.getElementById('kpiVal'   + n);
@@ -361,75 +281,95 @@ function setCard(n, { label, value, sub, color, isText = false }) {
 
 function updateKPIs() {
     const selectedPlan = document.getElementById('filterPlan')?.value || 'all';
-    const allStats     = summarizeRows(allRows);
+    const payload      = rpcPayload || { stat_cards: { all: {}, by_plan: [] }, rows: [] };
+    const allStats     = payload.stat_cards?.all || {};
+    const byPlanArray  = Array.isArray(payload.stat_cards?.by_plan) ? payload.stat_cards.by_plan : [];
 
     if (selectedPlan === 'all') {
-        const topPlan = getTopPlan(allRows);
+        // Group A: Plan = All Plans
+        const netRev      = Number(allStats.net_membership_revenue || 0);
+        const grossRev    = Number(allStats.gross_revenue          || 0);
+        const active      = Number(allStats.active_members         || 0);
+        const expired     = Number(allStats.expired_members        || 0);
+        const cancelled   = Number(allStats.cancelled_members      || 0);
+        const discAndRef  = Number(allStats.discounts_and_refunds  || 0);
+        const discGiven   = Number(allStats.discounts_given        || 0);
+        const refGiven    = Number(allStats.refunds_given          || 0);
+        const topName     = allStats.top_plan_name || '—';
+        const topCount    = Number(allStats.top_plan_purchases     || 0);
+        const topRev      = Number(allStats.top_plan_revenue       || 0);
+        const avgVal      = Number(allStats.avg_plan_value         || 0);
+        const totalPurch  = Number(allStats.total_purchases        || 0);
 
         setCard(1, {
             label: 'Net Membership Revenue',
-            value: fmtINR(allStats.net),
-            sub:   `Gross: ${fmtINR(allStats.gross)}`,
-            color: allStats.net < 0 ? ACCENT.red : ACCENT.green,
+            value: fmtINR(netRev),
+            sub:   `Gross: ${fmtINR(grossRev)}`,
+            color: netRev < 0 ? ACCENT.red : ACCENT.green,
         });
         setCard(2, {
             label: 'Active Members',
-            value: fmtN(allStats.active),
-            sub:   `${fmtN(allStats.expired)} expired • ${fmtN(allStats.cancelled)} cancelled`,
+            value: fmtN(active),
+            sub:   `${fmtN(expired)} expired • ${fmtN(cancelled)} cancelled`,
             color: ACCENT.sky,
         });
         setCard(3, {
             label: 'Discounts & Refunds',
-            value: fmtINR(allStats.deductions),
-            sub:   `Disc: ${fmtINR(allStats.totalDisc)} • Ref: ${fmtINR(allStats.totalRefunds)}`,
+            value: fmtINR(discAndRef),
+            sub:   `Disc: ${fmtINR(discGiven)} • Ref: ${fmtINR(refGiven)}`,
             color: ACCENT.red,
         });
         setCard(4, {
             label: 'Top Selling Plan',
-            value: topPlan.topName,
-            sub:   topPlan.topCount > 0
-                ? `${fmtN(topPlan.topCount)} purchases • ${fmtINR(topPlan.topRev)} revenue`
+            value: topName,
+            sub:   topCount > 0
+                ? `${fmtN(topCount)} purchase${topCount !== 1 ? 's' : ''} • ${fmtINR(topRev)} revenue`
                 : '0 purchases • ₹0 revenue',
             color: ACCENT.purple,
             isText: true,
         });
         setCard(5, {
             label: 'Avg Plan Value',
-            value: fmtINR(allStats.avgValue),
-            sub:   `Across ${fmtN(allStats.total)} purchase${allStats.total !== 1 ? 's' : ''}`,
+            value: fmtINR(avgVal),
+            sub:   `Across ${fmtN(totalPurch)} purchase${totalPurch !== 1 ? 's' : ''}`,
             color: ACCENT.amber,
         });
     } else {
-        // Specific plan selected
-        const planRows  = allRows.filter(r => (r.plan_name || '').toLowerCase() === selectedPlan.toLowerCase());
-        const planStats = summarizeRows(planRows);
+        // Group B: Plan = Selected Plan
+        const planData    = resolvePlanStats(byPlanArray, selectedPlan) || {};
+        const planNet     = Number(planData.plan_net_revenue       || 0);
+        const planGross   = Number(planData.plan_gross_revenue     || 0);
+        const active      = Number(planData.active_members         || 0);
+        const expired     = Number(planData.expired_members        || 0);
+        const cancelled   = Number(planData.cancelled_members      || 0);
+        const discAndRef  = Number(planData.discounts_and_refunds  || 0);
+        const discGiven   = Number(planData.discounts_given        || 0);
+        const refGiven    = Number(planData.refunds_given          || 0);
+        const totalNet    = Number(planData.total_membership_sales ?? allStats.net_membership_revenue ?? 0);
+        const contribPct  = Number(planData.sales_contribution_pct || 0);
 
-        // Get plan duration from live plans or mock
-        const planMeta    = [...livePlans, ...MOCK_PLANS].find(p => p.name.toLowerCase() === selectedPlan.toLowerCase());
-        const planDuration = planMeta ? `${planMeta.duration} Month${planMeta.duration !== 1 ? 's' : ''}` : '—';
-        const perMonth     = planMeta && planMeta.duration > 0
-            ? Math.round((planMeta.price || 0) / planMeta.duration)
-            : 0;
-
-        const totalNet  = allStats.net;
-        const contribPct = totalNet > 0 ? (planStats.net / totalNet) * 100 : 0;
+        // Card 4: Prefer duration & effective/month from RPC; fall back to catalog metadata when 0 sales in period
+        const catalogMeta  = livePlans.find(p => (p.plan_name || '').trim().toLowerCase() === selectedPlan.trim().toLowerCase());
+        const durationNum  = Number(planData.duration || catalogMeta?.duration || 0);
+        const perMonth     = Number(planData.effective_per_month || (durationNum > 0 && catalogMeta?.price ? Number(catalogMeta.price) / durationNum : 0));
+        const planDuration = durationNum > 0 ? `${durationNum} Month${durationNum !== 1 ? 's' : ''}` : '—';
 
         setCard(1, {
             label: 'Plan Net Revenue',
-            value: fmtINR(planStats.net),
-            sub:   `Gross: ${fmtINR(planStats.gross)}`,
-            color: planStats.net < 0 ? ACCENT.red : ACCENT.green,
+            value: fmtINR(planNet),
+            sub:   `Gross: ${fmtINR(planGross)}`,
+            color: planNet < 0 ? ACCENT.red : ACCENT.green,
         });
         setCard(2, {
             label: 'Active Members',
-            value: fmtN(planStats.active),
-            sub:   `${fmtN(planStats.expired)} expired • ${fmtN(planStats.cancelled)} cancelled`,
+            value: fmtN(active),
+            sub:   `${fmtN(expired)} expired • ${fmtN(cancelled)} cancelled`,
             color: ACCENT.sky,
         });
         setCard(3, {
             label: 'Discounts & Refunds',
-            value: fmtINR(planStats.deductions),
-            sub:   `Disc: ${fmtINR(planStats.totalDisc)} • Ref: ${fmtINR(planStats.totalRefunds)}`,
+            value: fmtINR(discAndRef),
+            sub:   `Disc: ${fmtINR(discGiven)} • Ref: ${fmtINR(refGiven)}`,
             color: ACCENT.red,
         });
         setCard(4, {
@@ -442,7 +382,7 @@ function updateKPIs() {
         setCard(5, {
             label: 'Sales Contribution',
             value: fmtRate(contribPct),
-            sub:   `Total: ${fmtINR(totalNet)} • Plan: ${fmtINR(planStats.net)}`,
+            sub:   `Total: ${fmtINR(totalNet)} • Plan: ${fmtINR(planNet)}`,
             color: ACCENT.amber,
         });
     }
@@ -489,20 +429,26 @@ function renderTable(rows, page) {
             : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
 
         // Payment status badge
-        const pKey  = (r.payment_status || 'paid').toLowerCase();
-        const pStyle = PAYMENT_STATUS_STYLE[pKey] || PAYMENT_STATUS_STYLE.paid;
+        const pKey   = (r.payment_status || '').toLowerCase().trim();
+        const pStyle = PAYMENT_STATUS_STYLE[pKey] || {
+            bg: '#f1f5f9', color: '#475569',
+            label: pKey ? pKey.charAt(0).toUpperCase() + pKey.slice(1) : '—',
+        };
         const paymentBadge = `<span style="
             display:inline-block;padding:3px 10px;border-radius:20px;
             font-size:0.72rem;font-weight:700;white-space:nowrap;
-            background:${pStyle.bg};color:${pStyle.color};">${pStyle.label}</span>`;
+            background:${pStyle.bg};color:${pStyle.color};">${escHtml(pStyle.label)}</span>`;
 
         // Membership status badge
-        const mKey   = (r.status || 'active').toLowerCase();
-        const mStyle = MEMBERSHIP_STATUS_STYLE[mKey] || MEMBERSHIP_STATUS_STYLE.active;
+        const mKey   = (r.status || '').toLowerCase().trim();
+        const mStyle = MEMBERSHIP_STATUS_STYLE[mKey] || {
+            bg: '#f1f5f9', color: '#475569',
+            label: mKey ? mKey.charAt(0).toUpperCase() + mKey.slice(1) : '—',
+        };
         const statusBadge = `<span style="
             display:inline-block;padding:3px 10px;border-radius:20px;
             font-size:0.72rem;font-weight:700;white-space:nowrap;
-            background:${mStyle.bg};color:${mStyle.color};">${mStyle.label}</span>`;
+            background:${mStyle.bg};color:${mStyle.color};">${escHtml(mStyle.label)}</span>`;
 
         return `<tr>
             <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(r.purchase_date || '—')}</strong></td>
@@ -604,13 +550,13 @@ function exportCSV() {
             `"${r.purchase_date || ''}"`,
             `"${(r.customer || '').replace(/"/g, '""')}"`,
             `"${(r.plan_name || '').replace(/"/g, '""')}"`,
-            `"${r.duration ? r.duration + ' Months' : ''}"`,
+            `"${r.duration ? r.duration + ' Month' + (r.duration !== 1 ? 's' : '') : ''}"`,
             `"${r.expiry_date || ''}"`,
             `"${Number(r.price || 0)}"`,
             `"${discountVal > 0 ? discountVal : 'N/A'}"`,
             `"${Number(r.final_amount ?? 0)}"`,
             `"${(r.staff || '').replace(/"/g, '""')}"`,
-            `"${r.payment_status || 'paid'}"`,
+            `"${r.payment_status || ''}"`,
             `"${r.status || ''}"`,
         ].join(','));
     });
@@ -647,8 +593,15 @@ async function loadData() {
         applyClientFilters();
     } catch (err) {
         console.error('[membership-report] loadData error:', err);
+        rpcPayload   = { stat_cards: { all: {}, by_plan: [] }, rows: [] };
         allRows      = [];
         filteredRows = [];
+        updateKPIs();
+        const badge = document.getElementById('tableCountBadge');
+        if (badge) badge.textContent = '0 purchases';
+        const info = document.getElementById('paginationInfo');
+        if (info) info.textContent = 'Showing 0 purchases';
+        renderPagination(0, 1, 1);
         if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="empty-state" style="color:#ef4444;">
             Failed to load data. Please try again.
         </td></tr>`;
