@@ -27,6 +27,16 @@ import { supabase } from '../../lib/supabase.js';
 const PAGE_SIZE    = 20;
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+// Same 6-color semantic palette used across Membership / Product Sales / Bookings reports
+const ACCENT = {
+  indigo: '#6366f1',
+  green:  '#10b981',
+  red:    '#ef4444',
+  amber:  '#f59e0b',
+  sky:    '#0ea5e9',
+  purple: '#8b5cf6',
+};
+
 let rpcPayload         = null;   // full RPC response cache
 let allRows            = [];     // rows from RPC for current filters
 let filteredRows       = [];     // after client-side search
@@ -235,27 +245,55 @@ async function loadData() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// UPDATE KPI CARDS — reads directly from RPC stat_cards
+// UPDATE KPI CARDS — reads directly from RPC stat_cards + applies ACCENT colors
 // ─────────────────────────────────────────────────────────────────────────────
+function setCard(n, { label, value, sub, color, isText = false }) {
+  const lbl  = document.getElementById(`kpiLabel${n}`);
+  const val  = document.getElementById(`kpiVal${n}`);
+  const sub_ = document.getElementById(`kpiSub${n}`);
+  if (lbl) {
+    lbl.textContent = label;
+    lbl.title       = label || '';
+  }
+  if (val) {
+    val.textContent = value;
+    val.title       = isText ? String(value || '') : '';
+    val.style.color = color || '#0f172a';
+    val.classList.toggle('kpi-value-text', Boolean(isText));
+    // Auto-fit longer text labels (e.g. "Membership Discounts") cleanly without truncation
+    val.style.fontSize = (isText && String(value || '').length > 15) ? '1.08rem' : '';
+  }
+  if (sub_) sub_.textContent = sub;
+
+  const card = val?.closest('.kpi-card');
+  if (card) card.style.borderLeft = `3px solid ${color || ACCENT.indigo}`;
+}
+
 function updateKPIs(payload) {
   const sc       = payload?.stat_cards || {};
   const source   = payload?.source || null;
   const isGroupB = payload?.group === 'B';
 
-  // ── Card 1: Net / Gross Discounts ──────────────────────────────────────────
-  const c1 = sc.card1 || {};
-  document.getElementById('kpiLabel1').textContent = 'Net Discounts Given';
-  document.getElementById('kpiVal1').textContent   = fmt(c1.net_discount_amount);
-  document.getElementById('kpiSub1').textContent   = `Gross: ${fmt(c1.gross_discount_amount)}`;
+  // ── Card 1: Net / Gross Discounts (Green, or Red if negative) ──────────────
+  const c1      = sc.card1 || {};
+  const netDisc = Number(c1.net_discount_amount || 0);
+  setCard(1, {
+    label: 'Net Discounts Given',
+    value: fmt(netDisc),
+    sub:   `Gross: ${fmt(c1.gross_discount_amount)}`,
+    color: netDisc < 0 ? ACCENT.red : ACCENT.green,
+  });
 
-  // ── Card 2: Reversals ──────────────────────────────────────────────────────
+  // ── Card 2: Reversals (Red) ───────────────────────────────────────────────
   const c2 = sc.card2 || {};
-  document.getElementById('kpiLabel2').textContent = 'Discounts Reversed';
-  document.getElementById('kpiVal2').textContent   = c2.reversals_count ?? 0;
-  document.getElementById('kpiVal2').classList.remove('kpi-value-text');
-  document.getElementById('kpiSub2').textContent   = `Total reversed: ${fmt(c2.reversals_amount)}`;
+  setCard(2, {
+    label: 'Discounts Reversed',
+    value: c2.reversals_count ?? 0,
+    sub:   `Total reversed: ${fmt(c2.reversals_amount)}`,
+    color: ACCENT.red,
+  });
 
-  // ── Card 3: Adaptive ───────────────────────────────────────────────────────
+  // ── Card 3: Adaptive Top Source / Top Item (Purple) ───────────────────────
   const c3 = sc.card3 || {};
   let card3Label = 'Highest Discount Source';
   if (isGroupB) {
@@ -264,29 +302,34 @@ function updateKPIs(payload) {
                : 'Top Membership Plan';
   }
   const topCount = c3.top_count ?? 0;
-  document.getElementById('kpiLabel3').textContent = card3Label;
-  document.getElementById('kpiVal3').textContent   = c3.top_label || '—';
-  document.getElementById('kpiVal3').classList.add('kpi-value-text');
-  document.getElementById('kpiSub3').textContent   =
-    `${fmt(c3.top_total)} total • ${topCount} discount${topCount !== 1 ? 's' : ''}`;
+  setCard(3, {
+    label:  card3Label,
+    value:  c3.top_label || '—',
+    sub:    `${fmt(c3.top_total)} total • ${topCount} discount${topCount !== 1 ? 's' : ''}`,
+    color:  ACCENT.purple,
+    isText: true,
+  });
 
-  // ── Card 4: Average Discount ───────────────────────────────────────────────
-  const c4 = sc.card4 || {};
+  // ── Card 4: Average Discount (Amber) ──────────────────────────────────────
+  const c4         = sc.card4 || {};
   const totalCount = c4.total_count ?? 0;
-  document.getElementById('kpiLabel4').textContent = 'Avg Discount Given';
-  document.getElementById('kpiVal4').textContent   = fmt(c4.avg_discount);
-  document.getElementById('kpiVal4').classList.remove('kpi-value-text');
-  document.getElementById('kpiSub4').textContent   =
-    `Gross ${fmt(c4.gross_amount)} ÷ ${totalCount} discount${totalCount !== 1 ? 's' : ''}`;
+  setCard(4, {
+    label: 'Avg Discount Given',
+    value: fmt(c4.avg_discount),
+    sub:   `Gross ${fmt(c4.gross_amount)} ÷ ${totalCount} discount${totalCount !== 1 ? 's' : ''}`,
+    color: ACCENT.amber,
+  });
 
-  // ── Card 5: Top Staff ──────────────────────────────────────────────────────
-  const c5 = sc.card5 || {};
+  // ── Card 5: Top Staff (Sky) ───────────────────────────────────────────────
+  const c5         = sc.card5 || {};
   const staffCount = c5.staff_count ?? 0;
-  document.getElementById('kpiLabel5').textContent = 'Top Staff (Discounts)';
-  document.getElementById('kpiVal5').textContent   = c5.staff_name || '—';
-  document.getElementById('kpiVal5').classList.add('kpi-value-text');
-  document.getElementById('kpiSub5').textContent   =
-    `${staffCount} discount${staffCount !== 1 ? 's' : ''} • ${fmt(c5.staff_total)} total`;
+  setCard(5, {
+    label:  'Top Staff (Discounts)',
+    value:  c5.staff_name || '—',
+    sub:    `${staffCount} discount${staffCount !== 1 ? 's' : ''} • ${fmt(c5.staff_total)} total`,
+    color:  ACCENT.sky,
+    isText: true,
+  });
 }
 
 function clearKPIs() {
