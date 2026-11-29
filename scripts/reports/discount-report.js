@@ -19,23 +19,23 @@
 // ─────────────────────────────────────────────────────────────────────────────
 const MOCK_DISCOUNTS = [
   // Applied — Membership
-  { id: '1', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  used_at: '2026-11-29', staff_name: 'Priya Sharma' },
-  { id: '2', discount_name: 'Gold',         discount_type: 'membership', discount_amount: 29.90, reversal_amount: 0,     status: 'applied',  used_at: '2026-11-28', staff_name: 'Ravi Kumar' },
-  { id: '3', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  used_at: '2026-11-27', staff_name: 'Priya Sharma' },
+  { id: '1', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-29', staff_name: 'Priya Sharma' },
+  { id: '2', discount_name: 'Gold',         discount_type: 'membership', discount_amount: 29.90, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-28', staff_name: 'Ravi Kumar' },
+  { id: '3', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-27', staff_name: 'Priya Sharma' },
   // Reversed — Membership
-  { id: '4', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 19.95, status: 'reversed', used_at: '2026-11-26', staff_name: 'Ravi Kumar' },
+  { id: '4', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 19.95, status: 'reversed', created_at: '2026-11-26', staff_name: 'Ravi Kumar' },
   // Applied — Offer
-  { id: '5', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,   status: 'applied',  used_at: '2026-11-25', staff_name: 'Ananya Singh' },
-  { id: '6', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,   status: 'applied',  used_at: '2026-11-24', staff_name: 'Priya Sharma' },
-  { id: '7', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00, reversal_amount: 0,    status: 'applied',  used_at: '2026-11-23', staff_name: 'Ravi Kumar' },
+  { id: '5', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,    status: 'applied',  created_at: '2026-11-25', staff_name: 'Ananya Singh' },
+  { id: '6', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,    status: 'applied',  created_at: '2026-11-24', staff_name: 'Priya Sharma' },
+  { id: '7', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-23', staff_name: 'Ravi Kumar' },
   // Reversed — Offer
-  { id: '8', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00, reversal_amount: 75.00, status: 'reversed', used_at: '2026-11-22', staff_name: 'Ananya Singh' },
+  { id: '8', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00,  reversal_amount: 75.00, status: 'reversed', created_at: '2026-11-22', staff_name: 'Ananya Singh' },
   // Applied — Coupon
-  { id: '9',  discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00, reversal_amount: 0,    status: 'applied',  used_at: '2026-11-21', staff_name: 'Priya Sharma' },
-  { id: '10', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00, reversal_amount: 0,    status: 'applied',  used_at: '2026-11-20', staff_name: 'Ravi Kumar' },
-  { id: '11', discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00, reversal_amount: 0,    status: 'applied',  used_at: '2026-11-19', staff_name: 'Ananya Singh' },
+  { id: '9',  discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-21', staff_name: 'Priya Sharma' },
+  { id: '10', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-20', staff_name: 'Ravi Kumar' },
+  { id: '11', discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-19', staff_name: 'Ananya Singh' },
   // Reversed — Coupon
-  { id: '12', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00, reversal_amount: 50.00, status: 'reversed', used_at: '2026-11-18', staff_name: 'Ravi Kumar' },
+  { id: '12', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00,  reversal_amount: 50.00, status: 'reversed', created_at: '2026-11-18', staff_name: 'Ravi Kumar' },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ function loadData() {
   const { start, end } = dateRangeBounds();
 
   allRows = MOCK_DISCOUNTS.filter(row => {
-    const d = new Date(row.used_at);
+    const d = new Date(row.created_at);
     if (start && d < start) return false;
     if (end   && d > end)   return false;
     return true;
@@ -275,21 +275,21 @@ function renderTable() {
   const slice = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   tbody.innerHTML = slice.map(row => {
-    const isReversed = row.status === 'reversed';
-    const revCell    = isReversed
+    const finalDisc  = Number(row.discount_amount || 0) - Number(row.reversal_amount || 0);
+    const revCell    = Number(row.reversal_amount) > 0
       ? `<span style="color:#b91c1c;font-weight:600;">${fmt(row.reversal_amount)}</span>`
       : `<span style="color:#94a3b8;">—</span>`;
-    const badge = isReversed
+    const statusBadge = row.status === 'reversed'
       ? `<span class="badge badge-reversed">Reversed</span>`
       : `<span class="badge badge-applied">Applied</span>`;
 
     return `<tr>
-      <td>${fmtDate(row.used_at)}</td>
-      <td style="font-weight:600;">${row.discount_name || '—'}</td>
+      <td>${fmtDate(row.created_at)}</td>
       <td class="col-source">${sourceLabel(row.discount_type)}</td>
       <td style="font-weight:600;">${fmt(row.discount_amount)}</td>
       <td>${revCell}</td>
-      <td>${badge}</td>
+      <td style="font-weight:700;color:${finalDisc < 0 ? '#b91c1c' : '#0f172a'};">${fmt(finalDisc)}</td>
+      <td>${statusBadge}</td>
       <td>${row.staff_name || '—'}</td>
     </tr>`;
   }).join('');
@@ -325,13 +325,13 @@ function renderPagination(pages) {
 // ─────────────────────────────────────────────────────────────────────────────
 function exportCSV() {
   if (!filteredRows.length) { showToast('No data to export.', 'error'); return; }
-  const cols = ['Date', 'Discount Name', 'Source', 'Gross Discount', 'Reversal Amount', 'Status', 'Staff'];
+  const cols = ['Date', 'Discount Type', 'Discount Amount', 'Reversal Amount', 'Final Discount', 'Status', 'Staff'];
   const rows = filteredRows.map(r => [
-    r.used_at,
-    `"${(r.discount_name || '').replace(/"/g, '""')}"`,
+    r.created_at,
     sourceLabel(r.discount_type),
     Number(r.discount_amount || 0).toFixed(2),
     Number(r.reversal_amount || 0).toFixed(2),
+    (Number(r.discount_amount || 0) - Number(r.reversal_amount || 0)).toFixed(2),
     r.status,
     `"${(r.staff_name || '').replace(/"/g, '""')}"`,
   ].join(','));
