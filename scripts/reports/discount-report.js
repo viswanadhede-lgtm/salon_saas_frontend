@@ -1,56 +1,42 @@
 /**
- * discount-report.js — Discount Usages Report (Phase 1: Mock Data + Live Staff)
+ * discount-report.js — Discount Usages Report (Phase 2: Live RPC)
  *
- * Phase 1: Table/KPI data is from MOCK_DISCOUNTS array.
- *          Staff dropdown loads live from app.staff (no status filter).
- * Phase 2: Replace loadData() with live supabase.rpc('get_discount_report_data', ...) call.
+ * Data source : public.get_discount_report_data (Supabase RPC)
+ * Table       : app.discount_usages
+ * Staff       : app.staff (live dropdown, all staff irrespective of status)
  *
- * Logic:
- *  - applied row  : status='applied',  reversal_amount=0  → discount given = discount_amount
- *  - reversed row : status='reversed', reversal_amount>0  → discount given = discount_amount,
- *                                                            reversed amount = reversal_amount
- *                   (both columns store absolute values — no arithmetic needed)
+ * RPC Groups:
+ *   Group A — p_source = NULL/'all'                    → all discount sources combined
+ *   Group B — p_source = 'offer'|'coupon'|'membership' → one source filtered
  *
- * date filter column : created_at (cast to date)
- * source values      : 'offer' | 'coupon' | 'membership'
+ * Row logic:
+ *   applied row  : status='applied',  reversal_amount=0  → discount given = discount_amount
+ *   reversed row : status='reversed', reversal_amount>0  → discount given = discount_amount,
+ *                                                          reversed = reversal_amount
+ *                  (both are absolute values in the DB — no subtraction needed by JS)
+ *   final_discount (per row) = discount_amount - reversal_amount (computed by RPC)
+ *
+ * Date filter column: (created_at AT TIME ZONE 'Asia/Kolkata')::date inside the RPC
  */
 
 import { supabase } from '../../lib/supabase.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MOCK DATA
+// CONSTANTS & STATE
 // ─────────────────────────────────────────────────────────────────────────────
-const MOCK_DISCOUNTS = [
-  // Applied — Membership
-  { id: '1', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-29', staff_name: 'Priya Sharma' },
-  { id: '2', discount_name: 'Gold',         discount_type: 'membership', discount_amount: 29.90, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-28', staff_name: 'Ravi Kumar' },
-  { id: '3', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 0,     status: 'applied',  created_at: '2026-11-27', staff_name: 'Priya Sharma' },
-  // Reversed — Membership
-  { id: '4', discount_name: 'Diamond',      discount_type: 'membership', discount_amount: 44.85, reversal_amount: 19.95, status: 'reversed', created_at: '2026-11-26', staff_name: 'Ravi Kumar' },
-  // Applied — Offer
-  { id: '5', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,    status: 'applied',  created_at: '2026-11-25', staff_name: 'Ananya Singh' },
-  { id: '6', discount_name: 'Diwali Sale',  discount_type: 'offer',      discount_amount: 150.00, reversal_amount: 0,    status: 'applied',  created_at: '2026-11-24', staff_name: 'Priya Sharma' },
-  { id: '7', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-23', staff_name: 'Ravi Kumar' },
-  // Reversed — Offer
-  { id: '8', discount_name: 'Weekend Deal', discount_type: 'offer',      discount_amount: 75.00,  reversal_amount: 75.00, status: 'reversed', created_at: '2026-11-22', staff_name: 'Ananya Singh' },
-  // Applied — Coupon
-  { id: '9',  discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-21', staff_name: 'Priya Sharma' },
-  { id: '10', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-20', staff_name: 'Ravi Kumar' },
-  { id: '11', discount_name: 'SAVE20',      discount_type: 'coupon',     discount_amount: 60.00,  reversal_amount: 0,    status: 'applied',  created_at: '2026-11-19', staff_name: 'Ananya Singh' },
-  // Reversed — Coupon
-  { id: '12', discount_name: 'FIRST50',     discount_type: 'coupon',     discount_amount: 50.00,  reversal_amount: 50.00, status: 'reversed', created_at: '2026-11-18', staff_name: 'Ravi Kumar' },
-];
+const PAGE_SIZE    = 20;
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+let rpcPayload         = null;   // full RPC response cache
+let allRows            = [];     // rows from RPC for current filters
+let filteredRows       = [];     // after client-side search
+let currentPage        = 1;
+let activeDatePreset   = 'today';
+let appliedCustomStart = '';
+let appliedCustomEnd   = '';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STATE
-// ─────────────────────────────────────────────────────────────────────────────
-let allRows       = [];   // full dataset after date filter
-let filteredRows  = [];   // after source / staff / status filters + search
-let currentPage   = 1;
-const PAGE_SIZE   = 20;
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HELPERS
+// CONTEXT HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 function getAppCtx() {
   try { return JSON.parse(localStorage.getItem('appContext') || '{}'); } catch { return {}; }
@@ -77,73 +63,82 @@ function escHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// FORMAT HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
 function fmt(n) {
   return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function fmtShortDate(isoStr) {
+  if (!isoStr) return '—';
+  const str = String(isoStr).split('T')[0];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return String(isoStr);
+  const [y, m, d] = str.split('-');
+  return `${d} ${MONTHS_SHORT[Number(m) - 1] || m} ${y}`;
+}
+
 function fmtDate(d) {
-  if (!d) return '—';
-  const dt = new Date(d);
-  return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return fmtShortDate(d);
 }
 
 function sourceLabel(type) {
-  if (type === 'offer')      return 'Offer';
-  if (type === 'coupon')     return 'Coupon Code';
-  if (type === 'membership') return 'Membership';
+  const t = (type || '').toLowerCase().trim();
+  if (t === 'offer')      return 'Offer';
+  if (t === 'coupon')     return 'Coupon Code';
+  if (t === 'membership') return 'Membership';
   return type || '—';
-}
-
-function dateRangeBounds() {
-  const sel = document.getElementById('filterDateRange').value;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (sel === 'today') {
-    return { start: today, end: today };
-  }
-  if (sel === '7days') {
-    const s = new Date(today); s.setDate(s.getDate() - 6);
-    return { start: s, end: today };
-  }
-  if (sel === '30days') {
-    const s = new Date(today); s.setDate(s.getDate() - 29);
-    return { start: s, end: today };
-  }
-  if (sel === 'custom') {
-    const sv = document.getElementById('filterStartDate').value;
-    const ev = document.getElementById('filterEndDate').value;
-    return {
-      start: sv ? new Date(sv) : null,
-      end:   ev ? new Date(ev) : null,
-    };
-  }
-  return { start: null, end: null };
 }
 
 function showToast(msg, type = 'info') {
   const t = document.getElementById('toastNotification');
   if (!t) return;
   t.textContent = msg;
-  t.className = `toast-notification toast-${type} show`;
+  t.style.backgroundColor = type === 'error' ? '#b91c1c' : '#0f172a';
+  t.className = 'toast-notification show';
   setTimeout(() => t.classList.remove('show'), 3200);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LOAD DATA (Phase 1 — mock)
+// DATE RANGE HELPERS (matches membership-report.js parity)
 // ─────────────────────────────────────────────────────────────────────────────
-function loadData() {
-  const { start, end } = dateRangeBounds();
+function toIso(d) {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
 
-  allRows = MOCK_DISCOUNTS.filter(row => {
-    const d = new Date(row.created_at);
-    if (start && d < start) return false;
-    if (end   && d > end)   return false;
-    return true;
-  });
+function getDateRange(preset) {
+  const now   = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-  populateStaffDropdown(allRows);
-  populateStaffDropdown(allRows);
-  applyFilters();
+  if (preset === '7days') {
+    const from = new Date(today);
+    from.setDate(today.getDate() - 6);
+    return { start: toIso(from), end: toIso(today) };
+  }
+  if (preset === '30days') {
+    const from = new Date(today);
+    from.setDate(today.getDate() - 29);
+    return { start: toIso(from), end: toIso(today) };
+  }
+  if (preset === 'custom') {
+    const s = appliedCustomStart || document.getElementById('filterStartDate')?.value || '';
+    const e = appliedCustomEnd   || document.getElementById('filterEndDate')?.value   || '';
+    if (s && e) return s <= e ? { start: s, end: e } : { start: e, end: s };
+  }
+  return { start: toIso(today), end: toIso(today) };
+}
+
+function syncDateInputs(start, end) {
+  const s = document.getElementById('filterStartDate');
+  const e = document.getElementById('filterEndDate');
+  if (s) s.value = start;
+  if (e) e.value = end;
+}
+
+function setDefaultDates() {
+  activeDatePreset = 'today';
+  const { start, end } = getDateRange('today');
+  syncDateInputs(start, end);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -182,180 +177,233 @@ async function loadStaffDropdown() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// APPLY FILTERS
+// LOAD DATA — calls RPC with all current filter values
 // ─────────────────────────────────────────────────────────────────────────────
-function applyFilters() {
-  const source = document.getElementById('filterSource').value;
-  const staff  = document.getElementById('filterStaff').value;
-  const status = document.getElementById('filterStatus').value;
-  const search = (document.getElementById('tableSearch').value || '').trim().toLowerCase();
+async function loadData() {
+  const companyId = resolveCompanyId();
+  const branchId  = resolveBranchId();
 
-  filteredRows = allRows.filter(row => {
-    if (source !== 'all' && row.discount_type !== source) return false;
-    if (staff  !== 'all' && row.staff_name    !== staff)  return false;
-    if (status !== 'all' && row.status        !== status) return false;
-    if (search) {
-      const hay = `${row.discount_name} ${row.staff_name}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-
-  // Toggle Source column visibility
-  const table = document.getElementById('discountTable');
-  if (source !== 'all') {
-    table.classList.add('source-hidden');
-  } else {
-    table.classList.remove('source-hidden');
+  if (!companyId) {
+    showToast('Company context not found. Please reload.', 'error');
+    return;
   }
 
-  currentPage = 1;
-  updateKPIs(source);
-  renderTable();
+  const { start, end } = getDateRange(activeDatePreset);
+  const source     = document.getElementById('filterSource')?.value || 'all';
+  const staffName  = document.getElementById('filterStaff')?.value  || 'all';
+  const status     = document.getElementById('filterStatus')?.value || 'all';
+
+  // Loading state
+  const tbody = document.getElementById('tableBody');
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state" style="color:#e11d48;">Loading discount data…</td></tr>`;
+  }
+  ['1','2','3','4','5'].forEach(i => {
+    const el = document.getElementById(`kpiVal${i}`);
+    if (el) el.textContent = '…';
+  });
+
+  try {
+    const { data, error } = await supabase.rpc('get_discount_report_data', {
+      p_company_id:  companyId,
+      p_branch_id:   branchId  || null,
+      p_start_date:  start,
+      p_end_date:    end,
+      p_source:      (source    === 'all' ? null : source)    || null,
+      p_staff_name:  (staffName === 'all' ? null : staffName) || null,
+      p_status:      (status    === 'all' ? null : status)    || null,
+    });
+
+    if (error) throw error;
+
+    rpcPayload  = data;
+    allRows     = data?.rows || [];
+    currentPage = 1;
+
+    updateKPIs(data);
+    applySearch();
+
+  } catch (err) {
+    console.error('[discount-report] RPC error:', err);
+    showToast('Failed to load discount data. Please try again.', 'error');
+    rpcPayload   = null;
+    allRows      = [];
+    filteredRows = [];
+    clearKPIs();
+    renderTable({ isError: true });
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// UPDATE KPI CARDS
+// UPDATE KPI CARDS — reads directly from RPC stat_cards
 // ─────────────────────────────────────────────────────────────────────────────
-function updateKPIs(source) {
-  const rows = filteredRows;
+function updateKPIs(payload) {
+  const sc       = payload?.stat_cards || {};
+  const source   = payload?.source || null;
+  const isGroupB = payload?.group === 'B';
 
-  // ── Card 1: Net / Gross Discounts ──────────────────────────────────────
-  const grossDisc    = rows.reduce((s, r) => s + Number(r.discount_amount   || 0), 0);
-  const totalRev     = rows.reduce((s, r) => s + Number(r.reversal_amount   || 0), 0);
-  const netDisc      = grossDisc - totalRev;
-
+  // ── Card 1: Net / Gross Discounts ──────────────────────────────────────────
+  const c1 = sc.card1 || {};
   document.getElementById('kpiLabel1').textContent = 'Net Discounts Given';
-  document.getElementById('kpiVal1').textContent   = fmt(netDisc);
-  document.getElementById('kpiSub1').textContent   = `Gross: ${fmt(grossDisc)}`;
+  document.getElementById('kpiVal1').textContent   = fmt(c1.net_discount_amount);
+  document.getElementById('kpiSub1').textContent   = `Gross: ${fmt(c1.gross_discount_amount)}`;
 
-  // ── Card 2: Reversals ─────────────────────────────────────────────────
-  const reversedRows  = rows.filter(r => r.status === 'reversed');
-  const reversedCount = reversedRows.length;
-  const reversedAmt   = reversedRows.reduce((s, r) => s + Number(r.reversal_amount || 0), 0);
-
+  // ── Card 2: Reversals ──────────────────────────────────────────────────────
+  const c2 = sc.card2 || {};
   document.getElementById('kpiLabel2').textContent = 'Discounts Reversed';
-  document.getElementById('kpiVal2').textContent   = reversedCount;
-  document.getElementById('kpiSub2').textContent   = `Total reversed: ${fmt(reversedAmt)}`;
+  document.getElementById('kpiVal2').textContent   = c2.reversals_count ?? 0;
+  document.getElementById('kpiVal2').classList.remove('kpi-value-text');
+  document.getElementById('kpiSub2').textContent   = `Total reversed: ${fmt(c2.reversals_amount)}`;
 
-  // ── Card 3: Adaptive ─────────────────────────────────────────────────
-  if (source === 'all') {
-    // "Highest Discount Source" — by total discount_amount
-    const bySource = {};
-    rows.forEach(r => {
-      const k = r.discount_type || 'unknown';
-      if (!bySource[k]) bySource[k] = { total: 0, count: 0 };
-      bySource[k].total += Number(r.discount_amount || 0);
-      bySource[k].count += 1;
-    });
-    const topSrc = Object.entries(bySource).sort((a, b) => b[1].total - a[1].total)[0];
-    document.getElementById('kpiLabel3').textContent = 'Highest Discount Source';
-    document.getElementById('kpiVal3').textContent   = topSrc ? sourceLabel(topSrc[0]) : '—';
-    document.getElementById('kpiSub3').textContent   = topSrc
-      ? `${fmt(topSrc[1].total)} total • ${topSrc[1].count} discounts`
-      : '₹0 total • 0 discounts';
-  } else {
-    // "Top [Offer / Coupon Code / Membership Plan]" — by name
-    const label = source === 'offer' ? 'Top Offer' : source === 'coupon' ? 'Top Coupon Code' : 'Top Membership Plan';
-    const byName = {};
-    rows.forEach(r => {
-      const k = r.discount_name || 'Unknown';
-      if (!byName[k]) byName[k] = { total: 0, count: 0 };
-      byName[k].total += Number(r.discount_amount || 0);
-      byName[k].count += 1;
-    });
-    const topName = Object.entries(byName).sort((a, b) => b[1].total - a[1].total)[0];
-    document.getElementById('kpiLabel3').textContent = label;
-    document.getElementById('kpiVal3').textContent   = topName ? topName[0] : '—';
-    document.getElementById('kpiSub3').textContent   = topName
-      ? `${fmt(topName[1].total)} total • ${topName[1].count} discounts`
-      : '₹0 total • 0 discounts';
+  // ── Card 3: Adaptive ───────────────────────────────────────────────────────
+  const c3 = sc.card3 || {};
+  let card3Label = 'Highest Discount Source';
+  if (isGroupB) {
+    card3Label = source === 'offer'  ? 'Top Offer'
+               : source === 'coupon' ? 'Top Coupon Code'
+               : 'Top Membership Plan';
+  }
+  const topCount = c3.top_count ?? 0;
+  document.getElementById('kpiLabel3').textContent = card3Label;
+  document.getElementById('kpiVal3').textContent   = c3.top_label || '—';
+  document.getElementById('kpiVal3').classList.add('kpi-value-text');
+  document.getElementById('kpiSub3').textContent   =
+    `${fmt(c3.top_total)} total • ${topCount} discount${topCount !== 1 ? 's' : ''}`;
+
+  // ── Card 4: Average Discount ───────────────────────────────────────────────
+  const c4 = sc.card4 || {};
+  const totalCount = c4.total_count ?? 0;
+  document.getElementById('kpiLabel4').textContent = 'Avg Discount Given';
+  document.getElementById('kpiVal4').textContent   = fmt(c4.avg_discount);
+  document.getElementById('kpiVal4').classList.remove('kpi-value-text');
+  document.getElementById('kpiSub4').textContent   =
+    `Gross ${fmt(c4.gross_amount)} ÷ ${totalCount} discount${totalCount !== 1 ? 's' : ''}`;
+
+  // ── Card 5: Top Staff ──────────────────────────────────────────────────────
+  const c5 = sc.card5 || {};
+  const staffCount = c5.staff_count ?? 0;
+  document.getElementById('kpiLabel5').textContent = 'Top Staff (Discounts)';
+  document.getElementById('kpiVal5').textContent   = c5.staff_name || '—';
+  document.getElementById('kpiVal5').classList.add('kpi-value-text');
+  document.getElementById('kpiSub5').textContent   =
+    `${staffCount} discount${staffCount !== 1 ? 's' : ''} • ${fmt(c5.staff_total)} total`;
+}
+
+function clearKPIs() {
+  ['1','2','3','4','5'].forEach(i => {
+    const v = document.getElementById(`kpiVal${i}`);
+    const s = document.getElementById(`kpiSub${i}`);
+    if (v) v.textContent = '—';
+    if (s) s.textContent = '';
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// APPLY SEARCH — client-side search on top of RPC rows
+// ─────────────────────────────────────────────────────────────────────────────
+function applySearch() {
+  const source = document.getElementById('filterSource')?.value || 'all';
+  const search = (document.getElementById('tableSearch')?.value || '').trim().toLowerCase();
+
+  // Toggle Discount Type column visibility (hidden when a specific source is chosen)
+  const table = document.getElementById('discountTable');
+  if (table) {
+    if (source !== 'all') table.classList.add('source-hidden');
+    else table.classList.remove('source-hidden');
   }
 
-  // ── Card 4: Average Discount ─────────────────────────────────────────
-  const countAll = rows.length;
-  const avg      = countAll > 0 ? grossDisc / countAll : 0;
-  document.getElementById('kpiLabel4').textContent = 'Avg Discount Given';
-  document.getElementById('kpiVal4').textContent   = fmt(avg);
-  document.getElementById('kpiSub4').textContent   = `Gross ${fmt(grossDisc)} ÷ ${countAll} discounts`;
+  if (!search) {
+    filteredRows = [...allRows];
+  } else {
+    filteredRows = allRows.filter(row => {
+      const hay = [
+        row.created_at,
+        fmtDate(row.created_at),
+        sourceLabel(row.discount_type),
+        row.discount_type,
+        row.discount_name,
+        row.status,
+        row.staff_name,
+      ].map(x => (x || '').toLowerCase()).join(' ');
+      return hay.includes(search);
+    });
+  }
 
-  // ── Card 5: Top Staff ─────────────────────────────────────────────────
-  const byStaff = {};
-  rows.forEach(r => {
-    const k = r.staff_name || 'Unknown';
-    if (!byStaff[k]) byStaff[k] = { total: 0, count: 0 };
-    byStaff[k].total += Number(r.discount_amount || 0);
-    byStaff[k].count += 1;
-  });
-  const topStaff = Object.entries(byStaff).sort((a, b) => b[1].total - a[1].total)[0];
-  document.getElementById('kpiLabel5').textContent = 'Top Staff (Discounts)';
-  document.getElementById('kpiVal5').textContent   = topStaff ? topStaff[0] : '—';
-  document.getElementById('kpiSub5').textContent   = topStaff
-    ? `${topStaff[1].count} discounts • ${fmt(topStaff[1].total)} total`
-    : '0 discounts • ₹0 total';
-  document.getElementById('kpiVal5').classList.add('kpi-value-text');
-  document.getElementById('kpiVal3').classList.add('kpi-value-text');
+  currentPage = 1;
+  renderTable();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RENDER TABLE
 // ─────────────────────────────────────────────────────────────────────────────
-function renderTable() {
+function renderTable({ isError = false } = {}) {
   const tbody  = document.getElementById('tableBody');
   const badge  = document.getElementById('tableCountBadge');
+  const info   = document.getElementById('paginationInfo');
   const total  = filteredRows.length;
   const pages  = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  currentPage  = Math.min(currentPage, pages);
+  currentPage  = Math.min(Math.max(1, currentPage), pages);
 
-  badge.textContent = `${total} discount${total !== 1 ? 's' : ''}`;
-  document.getElementById('paginationInfo').textContent =
-    `Showing ${Math.min((currentPage - 1) * PAGE_SIZE + 1, total || 0)}–${Math.min(currentPage * PAGE_SIZE, total)} of ${total} discounts`;
+  if (badge) badge.textContent = `${total} discount${total !== 1 ? 's' : ''}`;
 
   if (total === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">
-      <i data-feather="tag"></i>No discounts found for the selected filters.
-    </td></tr>`;
-    feather.replace();
+    if (info) info.textContent = 'Showing 0 discounts';
+    if (tbody) {
+      tbody.innerHTML = isError
+        ? `<tr><td colspan="7" class="empty-state" style="color:#ef4444;">Failed to load discount data. Please try again.</td></tr>`
+        : `<tr><td colspan="7" class="empty-state"><i data-feather="tag"></i>No discounts found for the selected filters.</td></tr>`;
+    }
+    if (window.feather) feather.replace();
     renderPagination(pages);
     return;
   }
 
-  const slice = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const startIdx = (currentPage - 1) * PAGE_SIZE;
+  const endIdx   = Math.min(startIdx + PAGE_SIZE, total);
+  if (info) info.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total.toLocaleString('en-IN')} discounts`;
+
+  const slice = filteredRows.slice(startIdx, endIdx);
 
   tbody.innerHTML = slice.map(row => {
-    const finalDisc  = Number(row.discount_amount || 0) - Number(row.reversal_amount || 0);
-    const revCell    = Number(row.reversal_amount) > 0
-      ? `<span style="color:#b91c1c;font-weight:600;">${fmt(row.reversal_amount)}</span>`
+    const finalDisc   = Number(row.final_discount ?? (Number(row.discount_amount || 0) - Number(row.reversal_amount || 0)));
+    const revNum      = Number(row.reversal_amount || 0);
+    const revCell     = revNum > 0
+      ? `<span style="color:#b91c1c;font-weight:600;">${fmt(revNum)}</span>`
       : `<span style="color:#94a3b8;">—</span>`;
-    const statusBadge = row.status === 'reversed'
+    const statusBadge = (row.status || '').toLowerCase() === 'reversed'
       ? `<span class="badge badge-reversed">Reversed</span>`
       : `<span class="badge badge-applied">Applied</span>`;
 
     return `<tr>
-      <td>${fmtDate(row.created_at)}</td>
-      <td class="col-source">${sourceLabel(row.discount_type)}</td>
-      <td style="font-weight:600;">${fmt(row.discount_amount)}</td>
+      <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtDate(row.created_at))}</strong></td>
+      <td class="col-source">${escHtml(sourceLabel(row.discount_type))}</td>
+      <td style="font-weight:600;color:#0f172a;">${fmt(row.discount_amount)}</td>
       <td>${revCell}</td>
       <td style="font-weight:700;color:${finalDisc < 0 ? '#b91c1c' : '#0f172a'};">${fmt(finalDisc)}</td>
       <td>${statusBadge}</td>
-      <td>${row.staff_name || '—'}</td>
+      <td>${escHtml(row.staff_name || '—')}</td>
     </tr>`;
   }).join('');
 
-  feather.replace();
+  if (window.feather) feather.replace();
   renderPagination(pages);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PAGINATION
+// PAGINATION (compact ellipsis layout matching membership-report.js)
 // ─────────────────────────────────────────────────────────────────────────────
 function renderPagination(pages) {
   const ctrl = document.getElementById('paginationControls');
+  if (!ctrl) return;
   if (pages <= 1) { ctrl.innerHTML = ''; return; }
 
   let html = `<button class="page-btn" ${currentPage === 1 ? 'disabled' : ''} data-p="${currentPage - 1}">&#8249;</button>`;
-  for (let i = 1; i <= pages; i++) {
-    html += `<button class="page-btn ${i === currentPage ? 'active' : ''}" data-p="${i}">${i}</button>`;
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || (p >= currentPage - 2 && p <= currentPage + 2)) {
+      html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" data-p="${p}">${p}</button>`;
+    } else if (p === currentPage - 3 || p === currentPage + 3) {
+      html += `<span style="padding:0 4px;color:#94a3b8;">…</span>`;
+    }
   }
   html += `<button class="page-btn" ${currentPage === pages ? 'disabled' : ''} data-p="${currentPage + 1}">&#8250;</button>`;
   ctrl.innerHTML = html;
@@ -375,68 +423,157 @@ function exportCSV() {
   if (!filteredRows.length) { showToast('No data to export.', 'error'); return; }
   const cols = ['Date', 'Discount Type', 'Discount Amount', 'Reversal Amount', 'Final Discount', 'Status', 'Staff'];
   const rows = filteredRows.map(r => [
-    r.created_at,
-    sourceLabel(r.discount_type),
+    `"${r.created_at || ''}"`,
+    `"${sourceLabel(r.discount_type)}"`,
     Number(r.discount_amount || 0).toFixed(2),
     Number(r.reversal_amount || 0).toFixed(2),
-    (Number(r.discount_amount || 0) - Number(r.reversal_amount || 0)).toFixed(2),
-    r.status,
+    Number(r.final_discount  ?? (Number(r.discount_amount || 0) - Number(r.reversal_amount || 0))).toFixed(2),
+    `"${r.status || ''}"`,
     `"${(r.staff_name || '').replace(/"/g, '""')}"`,
   ].join(','));
   const csv  = [cols.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv' });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
-  const a    = Object.assign(document.createElement('a'), { href: url, download: 'discount-report.csv' });
+  const { start, end } = getDateRange(activeDatePreset);
+  const a    = Object.assign(document.createElement('a'), {
+    href: url,
+    download: `Discount_Report_${start || 'all'}_to_${end || 'all'}.csv`,
+  });
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
   showToast('CSV exported.', 'success');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DATE POPOVER
+// DATE POPOVER CONTROLLER (matches membership-report.js parity)
 // ─────────────────────────────────────────────────────────────────────────────
+function syncDateSelectWidth() {
+  const sel = document.getElementById('filterDateRange');
+  if (!sel) return;
+  const selectedOpt = sel.options[sel.selectedIndex];
+  if (!selectedOpt) return;
+  if (sel.value === 'custom') { sel.style.width = ''; return; }
+
+  const cs    = window.getComputedStyle(sel);
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;white-space:nowrap;pointer-events:none;';
+  probe.style.fontFamily    = cs.fontFamily;
+  probe.style.fontSize      = cs.fontSize;
+  probe.style.fontWeight    = cs.fontWeight;
+  probe.style.letterSpacing = cs.letterSpacing;
+  probe.textContent         = selectedOpt.textContent;
+  document.body.appendChild(probe);
+  const textWidth = Math.ceil(probe.getBoundingClientRect().width);
+  document.body.removeChild(probe);
+  sel.style.width = `${textWidth + 34}px`;
+}
+
 function initDatePopover() {
-  const popover    = document.getElementById('drCustomDatePopover');
-  const dateSelect = document.getElementById('filterDateRange');
-  const btnIcon    = document.getElementById('drBtnDateIcon');
-  const btnClose   = document.getElementById('drCustomDateClose');
-  const btnReset   = document.getElementById('drCustomDateReset');
-  const btnApply   = document.getElementById('drCustomDateApply');
+  const dateSelect   = document.getElementById('filterDateRange');
+  const customOption = document.getElementById('drCustomDateOption');
+  const popover      = document.getElementById('drCustomDatePopover');
+  const controlGroup = document.getElementById('drDateControlGroup');
+  const btnIcon      = document.getElementById('drBtnDateIcon');
+  const startInput   = document.getElementById('filterStartDate');
+  const endInput     = document.getElementById('filterEndDate');
+  const btnApply     = document.getElementById('drCustomDateApply');
+  const btnReset     = document.getElementById('drCustomDateReset');
+  const btnClose     = document.getElementById('drCustomDateClose');
 
-  function openPop() { popover.style.display = 'block'; }
-  function closePop() { popover.style.display = 'none'; }
+  if (!dateSelect || !popover) return;
 
-  btnIcon.addEventListener('click', e => {
-    e.stopPropagation();
-    popover.style.display === 'none' ? openPop() : closePop();
-  });
+  syncDateSelectWidth();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncDateSelectWidth);
+
+  function openPop() {
+    const range = getDateRange(activeDatePreset);
+    syncDateInputs(range.start, range.end);
+    popover.style.display = 'block';
+    if (window.feather) feather.replace();
+  }
+
+  function closePop(revert = false) {
+    popover.style.display = 'none';
+    if (!revert) return;
+    if (activeDatePreset !== 'custom') {
+      dateSelect.value = activeDatePreset;
+      const r = getDateRange(activeDatePreset);
+      syncDateInputs(r.start, r.end);
+    } else if (appliedCustomStart && appliedCustomEnd) {
+      syncDateInputs(appliedCustomStart, appliedCustomEnd);
+    }
+    syncDateSelectWidth();
+  }
 
   dateSelect.addEventListener('change', () => {
-    if (dateSelect.value === 'custom') openPop();
-    else closePop();
-  });
-
-  btnClose.addEventListener('click', closePop);
-  btnReset.addEventListener('click', () => {
-    document.getElementById('filterStartDate').value = '';
-    document.getElementById('filterEndDate').value   = '';
-    dateSelect.value = 'today';
-    closePop();
-    loadData();
-  });
-
-  btnApply.addEventListener('click', () => {
-    if (!document.getElementById('filterStartDate').value ||
-        !document.getElementById('filterEndDate').value) {
-      showToast('Please select both From and To dates.', 'error');
-      return;
+    if (dateSelect.value === 'custom') {
+      syncDateSelectWidth();
+      openPop();
+    } else {
+      activeDatePreset   = dateSelect.value;
+      appliedCustomStart = '';
+      appliedCustomEnd   = '';
+      if (customOption) customOption.textContent = 'Custom Date Range';
+      const r = getDateRange(activeDatePreset);
+      syncDateInputs(r.start, r.end);
+      syncDateSelectWidth();
+      closePop(false);
+      loadData();
     }
-    closePop();
-    loadData();
   });
+
+  if (btnIcon) {
+    btnIcon.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      popover.style.display === 'block' ? closePop(true) : openPop();
+    });
+  }
+
+  if (btnApply) {
+    btnApply.addEventListener('click', e => {
+      e.stopPropagation();
+      let s     = startInput?.value?.trim() || '';
+      let eDate = endInput?.value?.trim()   || '';
+      if (!s || !eDate) {
+        showToast('Please select both From and To dates.', 'error');
+        return;
+      }
+      if (s > eDate) [s, eDate] = [eDate, s];
+      activeDatePreset   = 'custom';
+      appliedCustomStart = s;
+      appliedCustomEnd   = eDate;
+      syncDateInputs(s, eDate);
+      dateSelect.value = 'custom';
+      if (customOption) customOption.textContent = `${fmtShortDate(s)} → ${fmtShortDate(eDate)}`;
+      syncDateSelectWidth();
+      closePop(false);
+      loadData();
+    });
+  }
+
+  if (btnReset) {
+    btnReset.addEventListener('click', e => {
+      e.stopPropagation();
+      activeDatePreset   = 'today';
+      appliedCustomStart = '';
+      appliedCustomEnd   = '';
+      dateSelect.value   = 'today';
+      if (customOption) customOption.textContent = 'Custom Date Range';
+      const r = getDateRange('today');
+      syncDateInputs(r.start, r.end);
+      syncDateSelectWidth();
+      closePop(false);
+      loadData();
+    });
+  }
+
+  if (btnClose) btnClose.addEventListener('click', e => { e.stopPropagation(); closePop(true); });
 
   document.addEventListener('click', e => {
-    if (!document.getElementById('drDateControlGroup').contains(e.target)) closePop();
+    if (popover.style.display === 'block' && controlGroup && !controlGroup.contains(e.target)) {
+      closePop(true);
+    }
   });
 }
 
@@ -444,26 +581,32 @@ function initDatePopover() {
 // BOOT
 // ─────────────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+  setDefaultDates();
   initDatePopover();
 
-  // Load staff dropdown live from app.staff (all staff, no status filter)
+  // Apply button fires RPC
+  document.getElementById('btnApplyFilters')?.addEventListener('click', loadData);
+
+  // Branch switch reloads staff list + report data
+  const handleBranchReload = async () => {
+    await loadStaffDropdown();
+    await loadData();
+  };
+  window.addEventListener('branchChanged',  handleBranchReload);
+  window.addEventListener('branch:changed', handleBranchReload);
+
+  // Source / Staff / Status dropdowns re-fire RPC cleanly
+  document.getElementById('filterSource')?.addEventListener('change', loadData);
+  document.getElementById('filterStaff')?.addEventListener('change', loadData);
+  document.getElementById('filterStatus')?.addEventListener('change', loadData);
+
+  // Search filters cached RPC rows client-side
+  document.getElementById('tableSearch')?.addEventListener('input', applySearch);
+
+  document.getElementById('btnExportCSV')?.addEventListener('click', exportCSV);
+  document.getElementById('btnPrint')?.addEventListener('click', () => window.print());
+
+  // Initial load: live staff dropdown first, then RPC
   await loadStaffDropdown();
-
-  document.getElementById('btnApplyFilters').addEventListener('click', () => {
-    loadData();
-  });
-
-  document.getElementById('filterSource').addEventListener('change', applyFilters);
-  document.getElementById('filterStaff').addEventListener('change', applyFilters);
-  document.getElementById('filterStatus').addEventListener('change', applyFilters);
-
-  document.getElementById('tableSearch').addEventListener('input', () => {
-    currentPage = 1;
-    applyFilters();
-  });
-
-  document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
-  document.getElementById('btnPrint').addEventListener('click', () => window.print());
-
-  loadData();
+  await loadData();
 });
