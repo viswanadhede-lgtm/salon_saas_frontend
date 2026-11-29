@@ -284,13 +284,15 @@ function updateKPIs(payload) {
     color: netDisc < 0 ? ACCENT.red : ACCENT.green,
   });
 
-  // ── Card 2: Reversals (Red) ───────────────────────────────────────────────
-  const c2 = sc.card2 || {};
+  // ── Card 2: Total Discounts Given & Reversals (Sky) ───────────────────────
+  const c2       = sc.card2 || {};
+  const revCount = Number(c2.reversals_count ?? 0);
+  const allCount = Number(c2.total_count ?? payload?.total_rows ?? sc.card4?.total_count ?? 0);
   setCard(2, {
-    label: 'Discounts Reversed',
-    value: c2.reversals_count ?? 0,
-    sub:   `Total reversed: ${fmt(c2.reversals_amount)}`,
-    color: ACCENT.red,
+    label: 'Total Discounts Given',
+    value: allCount.toLocaleString('en-IN'),
+    sub:   `${revCount.toLocaleString('en-IN')} reversed • ${fmt(c2.reversals_amount)} total`,
+    color: ACCENT.sky,
   });
 
   // ── Card 3: Adaptive Top Source / Top Item (Purple) ───────────────────────
@@ -320,14 +322,14 @@ function updateKPIs(payload) {
     color: ACCENT.amber,
   });
 
-  // ── Card 5: Top Staff (Sky) ───────────────────────────────────────────────
+  // ── Card 5: Top Staff (Indigo) ────────────────────────────────────────────
   const c5         = sc.card5 || {};
   const staffCount = c5.staff_count ?? 0;
   setCard(5, {
     label:  'Top Staff (Discounts)',
     value:  c5.staff_name || '—',
     sub:    `${staffCount} discount${staffCount !== 1 ? 's' : ''} • ${fmt(c5.staff_total)} total`,
-    color:  ACCENT.sky,
+    color:  ACCENT.indigo,
     isText: true,
   });
 }

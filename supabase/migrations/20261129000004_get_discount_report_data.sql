@@ -79,8 +79,9 @@ Group A — Source = All Sources (p_source IS NULL or 'all')
     net_discount_amount   = gross_discount_amount - total_reversal_amount
     NOTE: Net is NOT clamped. Negative net values are preserved if reversals exceed discounts.
 
-  Card 2 — Reversals:
-    reversals_count  = COUNT(*) FILTER (WHERE status = 'reversed')             within scoped rows
+  Card 2 — Total Discounts Given & Reversals:
+    total_count      = COUNT(*)                                                 within scoped rows
+    reversals_count  = COUNT(*) FILTER (WHERE status = 'reversed')              within scoped rows
     reversals_amount = SUM(du.reversal_amount) FILTER (WHERE status = 'reversed') within scoped rows
 
   Card 3 — Highest Discount Source (by gross discount_amount):
@@ -114,7 +115,7 @@ Return Shape (JSONB):
   {
     "stat_cards": {
       "card1": { gross_discount_amount, total_reversal_amount, net_discount_amount },
-      "card2": { reversals_count, reversals_amount },
+      "card2": { total_count, reversals_count, reversals_amount },
       "card3": { top_label, top_total, top_count },
       "card4": { avg_discount, total_count, gross_amount },
       "card5": { staff_name, staff_count, staff_total }
@@ -305,6 +306,7 @@ BEGIN
                 'net_discount_amount',   a.net_disc
             ),
             'card2', jsonb_build_object(
+                'total_count',      a.total_count,
                 'reversals_count',  a.reversals_count,
                 'reversals_amount', a.reversals_amount
             ),
