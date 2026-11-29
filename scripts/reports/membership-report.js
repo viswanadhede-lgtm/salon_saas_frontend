@@ -161,9 +161,8 @@ async function loadPlansDropdown() {
     try {
         let query = supabase.schema('app')
             .from('memberships')
-            .select('membership_id, name, duration, price, status')
-            .eq('company_id', companyId)
-            .neq('status', 'deleted');
+            .select('membership_id, name, duration, price')
+            .eq('company_id', companyId);  // no status filter — show all plans
 
         if (branchId) query = query.eq('branch_id', branchId);
 
@@ -187,15 +186,41 @@ async function loadPlansDropdown() {
     }
 }
 
-// ─── Staff Dropdown (populated from loaded rows in Phase 1) ───────────────────
-function populateStaffDropdown() {
-    const sel = document.getElementById('filterStaff');
-    if (!sel) return;
-    const current = sel.value || 'all';
-    const names   = [...new Set(allRows.map(r => r.staff).filter(Boolean))].sort();
-    sel.innerHTML = '<option value="all">All Staff</option>' +
-        names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
-    sel.value = (current !== 'all' && names.includes(current)) ? current : 'all';
+// ─── Staff Dropdown (live from app.staff, irrespective of status) ─────────────
+async function loadStaffDropdown() {
+    const sel       = document.getElementById('filterStaff');
+    const companyId = resolveCompanyId();
+    const branchId  = resolveBranchId();
+    if (!sel || !companyId) return;
+
+    const existing = sel.value || 'all';
+    try {
+        let query = supabase.schema('app')
+            .from('staff')
+            .select('staff_id, staff_name')
+            .eq('company_id', companyId);  // no status filter — show all staff
+
+        if (branchId) query = query.eq('branch_id', branchId);
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        const names = (data || [])
+            .map(s => s.staff_name)
+            .filter(Boolean)
+            .sort((a, b) => a.localeCompare(b));
+
+        sel.innerHTML = '<option value="all">All Staff</option>' +
+            names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+
+        sel.value = (existing !== 'all' && names.includes(existing)) ? existing : 'all';
+    } catch (err) {
+        console.warn('[membership-report] Failed to load staff:', err);
+        // Phase 1 fallback: populate from mock names
+        const names = MOCK_STAFF.slice().sort();
+        sel.innerHTML = '<option value="all">All Staff</option>' +
+            names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+    }
 }
 
 // ─── Fetch Data (Phase 1 Mock Data for UI Preview) ────────────────────────────
@@ -619,7 +644,6 @@ async function loadData() {
 
     try {
         allRows = await fetchData(companyId, branchId, startDate, endDate);
-        populateStaffDropdown();
         applyClientFilters();
     } catch (err) {
         console.error('[membership-report] loadData error:', err);
@@ -767,6 +791,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const handleBranchReload = async () => {
         await loadPlansDropdown();
+        await loadStaffDropdown();
         await loadData();
     };
     window.addEventListener('branchChanged', handleBranchReload);
@@ -786,7 +811,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnPrint = document.getElementById('btnPrint2');
     if (btnPrint) btnPrint.onclick = () => window.print();
 
-    // Load live plans from app.memberships before rendering preview rows
+    // Load live plans + staff, then data
     await loadPlansDropdown();
+    await loadStaffDropdown();
     await loadData();
 });
