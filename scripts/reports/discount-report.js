@@ -1,7 +1,8 @@
 /**
- * discount-report.js — Discount Usages Report (Phase 1: Mock Data)
+ * discount-report.js — Discount Usages Report (Phase 1: Mock Data + Live Staff)
  *
- * Phase 1: All data is from MOCK_DISCOUNTS array.
+ * Phase 1: Table/KPI data is from MOCK_DISCOUNTS array.
+ *          Staff dropdown loads live from app.staff (no status filter).
  * Phase 2: Replace loadData() with live supabase.rpc('get_discount_report_data', ...) call.
  *
  * Logic:
@@ -10,9 +11,11 @@
  *                                                            reversed amount = reversal_amount
  *                   (both columns store absolute values — no arithmetic needed)
  *
- * date filter column : used_at (cast to date)
+ * date filter column : created_at (cast to date)
  * source values      : 'offer' | 'coupon' | 'membership'
  */
+
+import { supabase } from '../../lib/supabase.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MOCK DATA
@@ -49,6 +52,31 @@ const PAGE_SIZE   = 20;
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
+function getAppCtx() {
+  try { return JSON.parse(localStorage.getItem('appContext') || '{}'); } catch { return {}; }
+}
+
+function resolveCompanyId() {
+  const c = localStorage.getItem('company_id');
+  if (c && c !== 'null' && c !== 'undefined' && c !== 'all') return c;
+  const ctx = getAppCtx();
+  return ctx.company?.company_id || ctx.company?.id || null;
+}
+
+function resolveBranchId() {
+  const s = localStorage.getItem('active_branch_id') || localStorage.getItem('branch_id');
+  return (s && s !== 'all' && s !== 'null' && s !== 'undefined') ? s : null;
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function fmt(n) {
   return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -114,23 +142,43 @@ function loadData() {
   });
 
   populateStaffDropdown(allRows);
+  populateStaffDropdown(allRows);
   applyFilters();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// POPULATE STAFF DROPDOWN
+// STAFF DROPDOWN — live from app.staff, all staff irrespective of status
 // ─────────────────────────────────────────────────────────────────────────────
-function populateStaffDropdown(rows) {
-  const sel = document.getElementById('filterStaff');
-  const current = sel.value;
-  const names = [...new Set(rows.map(r => r.staff_name).filter(Boolean))].sort();
-  sel.innerHTML = '<option value="all">All Staff</option>';
-  names.forEach(n => {
-    const o = document.createElement('option');
-    o.value = n; o.textContent = n;
-    sel.appendChild(o);
-  });
-  if (names.includes(current)) sel.value = current;
+async function loadStaffDropdown() {
+  const sel       = document.getElementById('filterStaff');
+  const companyId = resolveCompanyId();
+  const branchId  = resolveBranchId();
+  if (!sel || !companyId) return;
+
+  const existing = sel.value || 'all';
+  try {
+    let query = supabase.schema('app')
+      .from('staff')
+      .select('staff_id, staff_name')
+      .eq('company_id', companyId);  // no status filter — all staff
+
+    if (branchId) query = query.eq('branch_id', branchId);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const names = [...new Set(
+      (data || []).map(s => (s.staff_name || '').trim()).filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b));
+
+    sel.innerHTML = '<option value="all">All Staff</option>' +
+      names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+
+    sel.value = (existing !== 'all' && names.includes(existing)) ? existing : 'all';
+  } catch (err) {
+    console.warn('[discount-report] Failed to load staff:', err);
+    sel.innerHTML = '<option value="all">All Staff</option>';
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -395,8 +443,11 @@ function initDatePopover() {
 // ─────────────────────────────────────────────────────────────────────────────
 // BOOT
 // ─────────────────────────────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   initDatePopover();
+
+  // Load staff dropdown live from app.staff (all staff, no status filter)
+  await loadStaffDropdown();
 
   document.getElementById('btnApplyFilters').addEventListener('click', () => {
     loadData();
