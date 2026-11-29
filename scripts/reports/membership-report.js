@@ -49,6 +49,11 @@ const MOCK_PLANS = [
     { name: 'Silver',  price: 1500, duration: 1 },
 ];
 
+// Mock staff used for Phase 1 data generation
+const MOCK_STAFF = [
+    'Preethi', 'Kavitha', 'Ravi Kumar', 'Sundar', 'Meena', 'Anbu',
+];
+
 // ─── State ────────────────────────────────────────────────────────────────────
 let livePlans          = [];   // Fetched from app.memberships
 let allRows            = [];   // All rows for active period (mock until Phase 2)
@@ -182,6 +187,17 @@ async function loadPlansDropdown() {
     }
 }
 
+// ─── Staff Dropdown (populated from loaded rows in Phase 1) ───────────────────
+function populateStaffDropdown() {
+    const sel = document.getElementById('filterStaff');
+    if (!sel) return;
+    const current = sel.value || 'all';
+    const names   = [...new Set(allRows.map(r => r.staff).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="all">All Staff</option>' +
+        names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+    sel.value = (current !== 'all' && names.includes(current)) ? current : 'all';
+}
+
 // ─── Fetch Data (Phase 1 Mock Data for UI Preview) ────────────────────────────
 async function fetchData(companyId, branchId, startDate, endDate) {
     // ── PHASE 1 MOCK DATA (Frontend UI design preview) ───────────────────────
@@ -248,6 +264,7 @@ async function fetchData(companyId, branchId, startDate, endDate) {
                 final_amount:  finalAmt,
                 status,
                 payment_status,
+                staff:         MOCK_STAFF[Math.floor(Math.random() * MOCK_STAFF.length)],
             });
         }
         d.setDate(d.getDate() + 1);
@@ -422,7 +439,7 @@ function renderTable(rows, page) {
     if (badge) badge.textContent = `${total.toLocaleString('en-IN')} purchase${total !== 1 ? 's' : ''}`;
 
     if (pageRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" class="empty-state">
+        tbody.innerHTML = `<tr><td colspan="11" class="empty-state">
             <i data-feather="credit-card"></i>
             No membership purchases match your filter criteria.
         </td></tr>`;
@@ -471,6 +488,7 @@ function renderTable(rows, page) {
             <td style="font-weight:600;color:#0f172a;">${fmtINR(r.price)}</td>
             <td style="color:#ef4444;font-weight:600;">${discountHtml}</td>
             <td style="font-weight:700;color:${amtColor};">${fmtINR(r.final_amount)}</td>
+            <td style="color:#334155;font-weight:500;white-space:nowrap;">${escHtml(r.staff || '—')}</td>
             <td>${paymentBadge}</td>
             <td>${statusBadge}</td>
         </tr>`;
@@ -512,9 +530,11 @@ function renderPagination(total, page, totalPages) {
 
 // ─── Client-side Filters (plan, status, search) ───────────────────────────────
 function applyClientFilters() {
-    const planVal   = document.getElementById('filterPlan')?.value   || 'all';
-    const statusVal = document.getElementById('filterStatus')?.value || 'all';
-    const search    = (document.getElementById('tableSearch')?.value || '').toLowerCase().trim();
+    const planVal          = document.getElementById('filterPlan')?.value          || 'all';
+    const statusVal        = document.getElementById('filterStatus')?.value        || 'all';
+    const staffVal         = document.getElementById('filterStaff')?.value         || 'all';
+    const paymentStatusVal = document.getElementById('filterPaymentStatus')?.value || 'all';
+    const search           = (document.getElementById('tableSearch')?.value || '').toLowerCase().trim();
 
     filteredRows = allRows.filter(r => {
         if (planVal !== 'all') {
@@ -522,6 +542,12 @@ function applyClientFilters() {
         }
         if (statusVal !== 'all') {
             if ((r.status || '').toLowerCase() !== statusVal.toLowerCase()) return false;
+        }
+        if (staffVal !== 'all') {
+            if ((r.staff || '').toLowerCase() !== staffVal.toLowerCase()) return false;
+        }
+        if (paymentStatusVal !== 'all') {
+            if ((r.payment_status || '').toLowerCase() !== paymentStatusVal.toLowerCase()) return false;
         }
         if (search) {
             const haystack = [
@@ -531,6 +557,7 @@ function applyClientFilters() {
                 r.expiry_date,
                 r.status,
                 r.payment_status,
+                r.staff,
             ].map(x => (x || '').toLowerCase()).join(' ');
             if (!haystack.includes(search)) return false;
         }
@@ -544,7 +571,7 @@ function applyClientFilters() {
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 function exportCSV() {
     if (!filteredRows.length) { alert('No membership purchases to export.'); return; }
-    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Final Amount','Payment Status','Status'];
+    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Final Amount','Staff','Payment Status','Status'];
     const lines   = [headers.join(',')];
     filteredRows.forEach(r => {
         const discountVal = Number(r.discount || 0);
@@ -557,6 +584,7 @@ function exportCSV() {
             `"${Number(r.price || 0)}"`,
             `"${discountVal > 0 ? discountVal : 'N/A'}"`,
             `"${Number(r.final_amount ?? 0)}"`,
+            `"${(r.staff || '').replace(/"/g, '""')}"`,
             `"${r.payment_status || 'paid'}"`,
             `"${r.status || ''}"`,
         ].join(','));
@@ -581,7 +609,7 @@ async function loadData() {
     const branchId  = resolveBranchId();
 
     const tbody = document.getElementById('tableBody');
-    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:#6366f1;">
+    if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="empty-state" style="color:#6366f1;">
         Loading membership data…
     </td></tr>`;
 
@@ -591,12 +619,13 @@ async function loadData() {
 
     try {
         allRows = await fetchData(companyId, branchId, startDate, endDate);
+        populateStaffDropdown();
         applyClientFilters();
     } catch (err) {
         console.error('[membership-report] loadData error:', err);
         allRows      = [];
         filteredRows = [];
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:#ef4444;">
+        if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="empty-state" style="color:#ef4444;">
             Failed to load data. Please try again.
         </td></tr>`;
     }
@@ -746,7 +775,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const searchInput = document.getElementById('tableSearch');
     if (searchInput) searchInput.oninput = applyClientFilters;
 
-    ['filterPlan', 'filterStatus'].forEach(id => {
+    ['filterPlan', 'filterStatus', 'filterStaff', 'filterPaymentStatus'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.onchange = applyClientFilters;
     });
