@@ -8,12 +8,27 @@ import { supabase } from '../../lib/supabase.js';
 // ─── Constants ────────────────────────────────────────────────────────────────
 const PAGE_SIZE = 25;
 
-// Status → final amount colour
+// Membership status → final amount colour
 const STATUS_AMOUNT_COLOR = {
     active:    '#059669',  // green
     expired:   '#64748b',  // slate
     cancelled: '#d97706',  // amber
     refunded:  '#dc2626',  // red
+};
+
+// Payment status badge styles
+const PAYMENT_STATUS_STYLE = {
+    paid:      { bg: '#dcfce7', color: '#15803d', label: 'Paid' },
+    unpaid:    { bg: '#fef9c3', color: '#a16207', label: 'Unpaid' },
+    refunded:  { bg: '#fee2e2', color: '#b91c1c', label: 'Refunded' },
+};
+
+// Membership status badge styles
+const MEMBERSHIP_STATUS_STYLE = {
+    active:    { bg: '#ede9fe', color: '#6d28d9', label: 'Active' },
+    expired:   { bg: '#f1f5f9', color: '#475569', label: 'Expired' },
+    cancelled: { bg: '#fff7ed', color: '#c2410c', label: 'Cancelled' },
+    refunded:  { bg: '#fee2e2', color: '#b91c1c', label: 'Refunded' },
 };
 
 const ACCENT = {
@@ -214,6 +229,11 @@ async function fetchData(companyId, branchId, startDate, endDate) {
             else if (expiryIso < todayIso)            status = 'expired';
             else                                      status = 'active';
 
+            // Derive payment_status from membership status
+            const payment_status = status === 'refunded'
+                ? 'refunded'
+                : (Math.random() < 0.08 ? 'unpaid' : 'paid');
+
             rows.push({
                 purchase_id:   `PUR-${String(idx++).padStart(4, '0')}`,
                 purchase_date: fmtShortDate(dayIso),
@@ -227,6 +247,7 @@ async function fetchData(companyId, branchId, startDate, endDate) {
                 discount,
                 final_amount:  finalAmt,
                 status,
+                payment_status,
             });
         }
         d.setDate(d.getDate() + 1);
@@ -401,7 +422,7 @@ function renderTable(rows, page) {
     if (badge) badge.textContent = `${total.toLocaleString('en-IN')} purchase${total !== 1 ? 's' : ''}`;
 
     if (pageRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">
+        tbody.innerHTML = `<tr><td colspan="10" class="empty-state">
             <i data-feather="credit-card"></i>
             No membership purchases match your filter criteria.
         </td></tr>`;
@@ -425,6 +446,22 @@ function renderTable(rows, page) {
             ? '−' + fmtINR(discountVal)
             : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
 
+        // Payment status badge
+        const pKey  = (r.payment_status || 'paid').toLowerCase();
+        const pStyle = PAYMENT_STATUS_STYLE[pKey] || PAYMENT_STATUS_STYLE.paid;
+        const paymentBadge = `<span style="
+            display:inline-block;padding:3px 10px;border-radius:20px;
+            font-size:0.72rem;font-weight:700;white-space:nowrap;
+            background:${pStyle.bg};color:${pStyle.color};">${pStyle.label}</span>`;
+
+        // Membership status badge
+        const mKey   = (r.status || 'active').toLowerCase();
+        const mStyle = MEMBERSHIP_STATUS_STYLE[mKey] || MEMBERSHIP_STATUS_STYLE.active;
+        const statusBadge = `<span style="
+            display:inline-block;padding:3px 10px;border-radius:20px;
+            font-size:0.72rem;font-weight:700;white-space:nowrap;
+            background:${mStyle.bg};color:${mStyle.color};">${mStyle.label}</span>`;
+
         return `<tr>
             <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(r.purchase_date || '—')}</strong></td>
             <td>${custCell}</td>
@@ -433,6 +470,8 @@ function renderTable(rows, page) {
             <td style="color:#64748b;white-space:nowrap;">${escHtml(r.expiry_date || '—')}</td>
             <td style="font-weight:600;color:#0f172a;">${fmtINR(r.price)}</td>
             <td style="color:#ef4444;font-weight:600;">${discountHtml}</td>
+            <td>${paymentBadge}</td>
+            <td>${statusBadge}</td>
             <td style="font-weight:700;color:${amtColor};">${fmtINR(r.final_amount)}</td>
         </tr>`;
     }).join('');
@@ -491,6 +530,7 @@ function applyClientFilters() {
                 r.purchase_date,
                 r.expiry_date,
                 r.status,
+                r.payment_status,
             ].map(x => (x || '').toLowerCase()).join(' ');
             if (!haystack.includes(search)) return false;
         }
@@ -504,7 +544,7 @@ function applyClientFilters() {
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 function exportCSV() {
     if (!filteredRows.length) { alert('No membership purchases to export.'); return; }
-    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Final Amount','Status'];
+    const headers = ['Purchase Date','Customer','Plan','Duration','Valid Until','Amount','Discount','Payment Status','Status','Final Amount'];
     const lines   = [headers.join(',')];
     filteredRows.forEach(r => {
         const discountVal = Number(r.discount || 0);
@@ -516,8 +556,9 @@ function exportCSV() {
             `"${r.expiry_date || ''}"`,
             `"${Number(r.price || 0)}"`,
             `"${discountVal > 0 ? discountVal : 'N/A'}"`,
-            `"${Number(r.final_amount ?? 0)}"`,
+            `"${r.payment_status || 'paid'}"`,
             `"${r.status || ''}"`,
+            `"${Number(r.final_amount ?? 0)}"`,
         ].join(','));
     });
 
