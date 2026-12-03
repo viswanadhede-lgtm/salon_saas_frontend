@@ -42,34 +42,34 @@ const MOCK_REVENUE_TXNS = [
   { id: 'BK-9041', date: daysAgoIso(0), stream: 'bookings',    customer: 'Aarav Mehta',    service_or_item: 'Haircut & Spa Combo',     payment_mode: 'upi',  gross: 1800, discount: 150, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
   { id: 'BK-9042', date: daysAgoIso(0), stream: 'bookings',    customer: 'Neha Kapoor',    service_or_item: 'Bridal Glow Facial',      payment_mode: 'card', gross: 2400, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
   { id: 'BK-9043', date: daysAgoIso(0), stream: 'bookings',    customer: 'Rohan Verma',    service_or_item: 'Beard Trim & Styling',    payment_mode: '',     gross: 650,  discount: 0,   refund: 0,    status: 'unpaid',   staff: 'Ravi Kumar'   },
-  { id: 'PS-3018', date: daysAgoIso(0), stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
-  { id: 'MM-5109', date: daysAgoIso(0), stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'PS-3018', date: daysAgoIso(0), stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 2 },
+  { id: 'MM-5109', date: daysAgoIso(0), stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
 
   // ── Yesterday (day 1) ──
   { id: 'BK-9035', date: daysAgoIso(1), stream: 'bookings',    customer: 'Vikram Joshi',   service_or_item: 'Keratin Treatment',       payment_mode: 'card', gross: 3200, discount: 200, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
   { id: 'BK-9036', date: daysAgoIso(1), stream: 'bookings',    customer: 'Pooja Desai',    service_or_item: 'Manicure & Pedicure',     payment_mode: 'upi',  gross: 900,  discount: 0,   refund: 900,  status: 'refunded', staff: 'Ravi Kumar'   },
-  { id: 'PS-3012', date: daysAgoIso(1), stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo + Mask',    payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
-  { id: 'PS-3013', date: daysAgoIso(1), stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         payment_mode: 'cash', gross: 0,    discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar'   },
+  { id: 'PS-3012', date: daysAgoIso(1), stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo + Mask',    payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 2 },
+  { id: 'PS-3013', date: daysAgoIso(1), stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         payment_mode: 'cash', gross: 0,    discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar',   units: -1 },
 
   // ── 3 Days Ago ──
   { id: 'BK-9028', date: daysAgoIso(3), stream: 'bookings',    customer: 'Divya Krishnan', service_or_item: 'Root Touch-Up & Wash',    payment_mode: 'cash', gross: 1550, discount: 100, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
-  { id: 'MM-5104', date: daysAgoIso(3), stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold 6-Month Plan',       payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
-  { id: 'PS-3007', date: daysAgoIso(3), stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar'   },
+  { id: 'MM-5104', date: daysAgoIso(3), stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold 6-Month Plan',       payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
+  { id: 'PS-3007', date: daysAgoIso(3), stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar',   units: 1 },
 
   // ── 5 Days Ago ──
   { id: 'BK-9019', date: daysAgoIso(5), stream: 'bookings',    customer: 'Tanya Bose',     service_or_item: 'Smoothening Session',     payment_mode: 'upi',  gross: 4200, discount: 300, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
   { id: 'BK-9020', date: daysAgoIso(5), stream: 'bookings',    customer: 'Karan Gill',     service_or_item: 'Anti-Dandruff Therapy',   payment_mode: '',     gross: 1100, discount: 0,   refund: 0,    status: 'unpaid',   staff: 'Priya Sharma' },
-  { id: 'MM-5101', date: daysAgoIso(5), stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond Annual Plan',     payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar'   },
+  { id: 'MM-5101', date: daysAgoIso(5), stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond Annual Plan',     payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar',   membership_status: 'refunded' },
 
   // ── 11 Days Ago (visible in 30 Days) ──
   { id: 'BK-8994', date: daysAgoIso(11), stream: 'bookings',    customer: 'Nikhil Sharma', service_or_item: 'Global Hair Color',       payment_mode: 'card', gross: 3600, discount: 250, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
-  { id: 'PS-2988', date: daysAgoIso(11), stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
-  { id: 'MM-5092', date: daysAgoIso(11), stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'PS-2988', date: daysAgoIso(11), stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 3 },
+  { id: 'MM-5092', date: daysAgoIso(11), stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'active' },
 
   // ── 18 Days Ago (visible in 30 Days) ──
   { id: 'BK-8971', date: daysAgoIso(18), stream: 'bookings',    customer: 'Simran Kaur',   service_or_item: 'De-Tan & Cleanup',        payment_mode: 'cash', gross: 1250, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar'   },
-  { id: 'MM-5085', date: daysAgoIso(18), stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver 3-Month Plan',     payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
-  { id: 'PS-2972', date: daysAgoIso(18), stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'MM-5085', date: daysAgoIso(18), stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver 3-Month Plan',     payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'expired' },
+  { id: 'PS-2972', date: daysAgoIso(18), stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 1 },
 ];
 
 const MOCK_EXPENSES = [
@@ -261,8 +261,9 @@ function setCard(n, { label, value, sub, color, isText = false }) {
 
 function summarizeStream(txns) {
   return txns.reduce((acc, t) => {
-    const m  = txnMetrics(t);
-    const st = (t.status || '').toLowerCase();
+    const m     = txnMetrics(t);
+    const st    = (t.status || '').toLowerCase();
+    const memSt = (t.membership_status || '').toLowerCase();
     acc.gross    += m.gross;
     acc.discount += m.discount;
     acc.refund   += m.refund;
@@ -271,8 +272,17 @@ function summarizeStream(txns) {
     if (st === 'paid')     acc.paidCount += 1;
     if (st === 'refunded') acc.refCount  += 1;
     if (st === 'unpaid')   acc.dueCount  += 1;
+    if (t.stream === 'products' && (st === 'paid' || st === 'refunded')) {
+      acc.netUnits += Number(t.units || 0);
+    }
+    if (t.stream === 'memberships' && (memSt === 'active' || memSt === 'expired')) {
+      acc.validMemberships += 1;
+    }
     return acc;
-  }, { gross: 0, discount: 0, refund: 0, net: 0, due: 0, paidCount: 0, refCount: 0, dueCount: 0 });
+  }, {
+    gross: 0, discount: 0, refund: 0, net: 0, due: 0,
+    paidCount: 0, refCount: 0, dueCount: 0, netUnits: 0, validMemberships: 0,
+  });
 }
 
 function updateKPIs(stream) {
@@ -293,52 +303,41 @@ function updateKPIs(stream) {
   });
   const topExpCat = Object.entries(expByCat).sort((a, b) => b[1] - a[1])[0];
 
-  // ── GROUP A: ALL STREAMS (P&L) ───────────────────────────────────────────
+  // ── GROUP A: ALL STREAMS (5 cards matching approved Group A spec) ────────
   if (stream === 'all') {
-    const netProfit   = totalNetRev - totalExp;
-    const marginPct   = totalNetRev > 0 ? ((netProfit / totalNetRev) * 100).toFixed(1) : '0.0';
-    const deductions  = all.discount + all.refund;
-
-    // Top net revenue stream
-    const streamsRank = [
-      { name: 'Bookings',      net: bk.net  },
-      { name: 'Product Sales', net: ps.net  },
-      { name: 'Memberships',   net: mem.net },
-    ].sort((a, b) => b.net - a.net);
-    const topStr   = streamsRank[0];
-    const hasTop   = totalNetRev > 0 && topStr.net > 0;
-    const topShare = hasTop ? ((topStr.net / totalNetRev) * 100).toFixed(1) : '0.0';
+    const deductions = all.discount + all.refund;
+    const shareOf = (netVal) =>
+      (totalNetRev > 0 && netVal > 0) ? ((netVal / totalNetRev) * 100).toFixed(1) : '0.0';
 
     setCard(1, {
       label: 'Net Revenue',
       value: fmt(totalNetRev),
-      sub:   `Gross: ${fmt(all.gross)} • Disc & Ref: ${fmt(deductions)}`,
+      sub:   `Gross: ${fmt(all.gross)} • Deductions: ${fmt(deductions)}`,
       color: totalNetRev < 0 ? ACCENT.red : ACCENT.green,
     });
     setCard(2, {
-      label: 'Net Profit / (Loss)',
-      value: fmt(netProfit),
-      sub:   `Operating Margin: ${marginPct}%`,
-      color: netProfit < 0 ? ACCENT.red : ACCENT.indigo,
+      label: 'Bookings Net Revenue',
+      value: fmt(bk.net),
+      sub:   `Revenue Share: ${shareOf(bk.net)}% • Bookings: ${bk.paidCount.toLocaleString('en-IN')}`,
+      color: bk.net < 0 ? ACCENT.red : ACCENT.sky,
     });
     setCard(3, {
-      label: 'Operating Expenses',
-      value: fmt(totalExp),
-      sub:   expCount > 0 ? `${expCount} entr${expCount === 1 ? 'y' : 'ies'} • Top: ${topExpCat[0]}` : '0 entries • Top: —',
-      color: ACCENT.red,
+      label: 'POS Net Revenue',
+      value: fmt(ps.net),
+      sub:   `Revenue Share: ${shareOf(ps.net)}% • Items Sold: ${ps.netUnits.toLocaleString('en-IN')}`,
+      color: ps.net < 0 ? ACCENT.red : ACCENT.purple,
     });
     setCard(4, {
-      label:  'Top Revenue Stream',
-      value:  hasTop ? topStr.name : '—',
-      sub:    hasTop ? `${fmt(topStr.net)} • ${topShare}% share` : '₹0 • 0% share',
-      color:  ACCENT.purple,
-      isText: true,
+      label: 'Membership Net Revenue',
+      value: fmt(mem.net),
+      sub:   `Revenue Share: ${shareOf(mem.net)}% • Memberships Sold: ${mem.validMemberships.toLocaleString('en-IN')}`,
+      color: mem.net < 0 ? ACCENT.red : ACCENT.amber,
     });
     setCard(5, {
-      label: 'Deductions & Dues',
-      value: fmt(deductions),
-      sub:   `Disc: ${fmt(all.discount)} • Ref: ${fmt(all.refund)} • Dues: ${fmt(all.due)}`,
-      color: ACCENT.amber,
+      label: 'Net Expenses',
+      value: fmt(totalExp),
+      sub:   `Expense Entries: ${expCount.toLocaleString('en-IN')} • Top Expense: ${topExpCat ? topExpCat[0] : '—'}`,
+      color: ACCENT.red,
     });
     return;
   }
