@@ -1,0 +1,934 @@
+/**
+ * financial-report.js — Financial Report (Phase 1: Pure Frontend / Mock Data)
+ *
+ * Strictly Phase 1 frontend prototype — zero backend/Supabase queries yet.
+ * Once UI, filters, 5 dynamic stat cards, and table modes are approved,
+ * Phase 2 will wire this page to a hardened Supabase RPC (`get_financial_report_data`).
+ *
+ * Streams:
+ *   'all'         -> Group A: Executive P&L (Bookings + Products + Memberships - Expenses)
+ *   'bookings'    -> Group B1: Bookings Revenue breakdown + transaction ledger
+ *   'products'    -> Group B2: Product Sales breakdown + transaction ledger
+ *   'memberships' -> Group B3: Memberships breakdown + transaction ledger
+ *   'expenses'    -> Group B4: Operating Expenses breakdown + expense register
+ */
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONSTANTS & SEMANTIC ACCENT PALETTE (matches Membership / Discount / Product reports)
+// ─────────────────────────────────────────────────────────────────────────────
+const PAGE_SIZE    = 20;
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const ACCENT = {
+  indigo: '#6366f1',
+  green:  '#10b981',
+  red:    '#ef4444',
+  amber:  '#f59e0b',
+  sky:    '#0ea5e9',
+  purple: '#8b5cf6',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DYNAMIC MOCK DATA GENERATOR (relative to Today so Today/7d/30d always populate)
+// ─────────────────────────────────────────────────────────────────────────────
+function daysAgoIso(days) {
+  const now = new Date();
+  const d   = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
+const MOCK_REVENUE_TXNS = [
+  // ── Today (day 0) ──
+  { id: 'BK-9041', date: daysAgoIso(0), stream: 'bookings',    customer: 'Aarav Mehta',    service_or_item: 'Haircut & Spa Combo',     payment_mode: 'upi',  gross: 1800, discount: 150, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'BK-9042', date: daysAgoIso(0), stream: 'bookings',    customer: 'Neha Kapoor',    service_or_item: 'Bridal Glow Facial',      payment_mode: 'card', gross: 2400, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'BK-9043', date: daysAgoIso(0), stream: 'bookings',    customer: 'Rohan Verma',    service_or_item: 'Beard Trim & Styling',    payment_mode: '',     gross: 650,  discount: 0,   refund: 0,    status: 'unpaid',   staff: 'Ravi Kumar'   },
+  { id: 'PS-3018', date: daysAgoIso(0), stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'MM-5109', date: daysAgoIso(0), stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+
+  // ── Yesterday (day 1) ──
+  { id: 'BK-9035', date: daysAgoIso(1), stream: 'bookings',    customer: 'Vikram Joshi',   service_or_item: 'Keratin Treatment',       payment_mode: 'card', gross: 3200, discount: 200, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'BK-9036', date: daysAgoIso(1), stream: 'bookings',    customer: 'Pooja Desai',    service_or_item: 'Manicure & Pedicure',     payment_mode: 'upi',  gross: 900,  discount: 0,   refund: 900,  status: 'refunded', staff: 'Ravi Kumar'   },
+  { id: 'PS-3012', date: daysAgoIso(1), stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo + Mask',    payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'PS-3013', date: daysAgoIso(1), stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         payment_mode: 'cash', gross: 0,    discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar'   },
+
+  // ── 3 Days Ago ──
+  { id: 'BK-9028', date: daysAgoIso(3), stream: 'bookings',    customer: 'Divya Krishnan', service_or_item: 'Root Touch-Up & Wash',    payment_mode: 'cash', gross: 1550, discount: 100, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'MM-5104', date: daysAgoIso(3), stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold 6-Month Plan',       payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'PS-3007', date: daysAgoIso(3), stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar'   },
+
+  // ── 5 Days Ago ──
+  { id: 'BK-9019', date: daysAgoIso(5), stream: 'bookings',    customer: 'Tanya Bose',     service_or_item: 'Smoothening Session',     payment_mode: 'upi',  gross: 4200, discount: 300, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'BK-9020', date: daysAgoIso(5), stream: 'bookings',    customer: 'Karan Gill',     service_or_item: 'Anti-Dandruff Therapy',   payment_mode: '',     gross: 1100, discount: 0,   refund: 0,    status: 'unpaid',   staff: 'Priya Sharma' },
+  { id: 'MM-5101', date: daysAgoIso(5), stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond Annual Plan',     payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar'   },
+
+  // ── 11 Days Ago (visible in 30 Days) ──
+  { id: 'BK-8994', date: daysAgoIso(11), stream: 'bookings',    customer: 'Nikhil Sharma', service_or_item: 'Global Hair Color',       payment_mode: 'card', gross: 3600, discount: 250, refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+  { id: 'PS-2988', date: daysAgoIso(11), stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'MM-5092', date: daysAgoIso(11), stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+
+  // ── 18 Days Ago (visible in 30 Days) ──
+  { id: 'BK-8971', date: daysAgoIso(18), stream: 'bookings',    customer: 'Simran Kaur',   service_or_item: 'De-Tan & Cleanup',        payment_mode: 'cash', gross: 1250, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar'   },
+  { id: 'MM-5085', date: daysAgoIso(18), stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver 3-Month Plan',     payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh' },
+  { id: 'PS-2972', date: daysAgoIso(18), stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma' },
+];
+
+const MOCK_EXPENSES = [
+  { id: 'EXP-109', date: daysAgoIso(0),  category: 'Utilities',   notes: 'Monthly Electricity & AC Bill',    amount: 3200,  staff: 'Admin Desk', status: 'active' },
+  { id: 'EXP-108', date: daysAgoIso(1),  category: 'Products',    notes: 'Loreal Color Developer Restock',   amount: 4800,  staff: 'Ravi Kumar', status: 'active' },
+  { id: 'EXP-107', date: daysAgoIso(3),  category: 'Marketing',   notes: 'Instagram Festive Promo Boost',    amount: 1500,  staff: 'Admin Desk', status: 'active' },
+  { id: 'EXP-106', date: daysAgoIso(5),  category: 'Maintenance', notes: 'Steam Machine Servicing',          amount: 1250,  staff: 'Priya Sharma', status: 'active' },
+  { id: 'EXP-104', date: daysAgoIso(11), category: 'Salary',      notes: 'Mid-Month Staff Advance Payouts',  amount: 18500, staff: 'Admin Desk', status: 'active' },
+  { id: 'EXP-101', date: daysAgoIso(18), category: 'Rent',        notes: 'Salon Floor Monthly Lease',        amount: 22000, staff: 'Admin Desk', status: 'active' },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+let scopedTxns         = [];
+let scopedExpenses     = [];
+let tableRows          = [];   // rendered rows (after search)
+let currentColumns     = [];   // active column definitions for CSV/rendering
+let currentTotals      = null; // footer totals object when applicable
+let currentPage        = 1;
+let activeDatePreset   = 'today';
+let appliedCustomStart = '';
+let appliedCustomEnd   = '';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FORMAT HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function fmt(n) {
+  const num = Number(n || 0);
+  const abs = Math.abs(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (num < 0 ? '-₹' : '₹') + abs;
+}
+
+function fmtShortDate(isoStr) {
+  if (!isoStr) return '—';
+  const str = String(isoStr).split('T')[0];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return String(isoStr);
+  const [y, m, d] = str.split('-');
+  return `${d} ${MONTHS_SHORT[Number(m) - 1] || m} ${y}`;
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function streamLabel(s) {
+  if (s === 'bookings')    return 'Bookings';
+  if (s === 'products')    return 'Product Sales';
+  if (s === 'memberships') return 'Memberships';
+  if (s === 'expenses')    return 'Operating Expenses';
+  return 'All Streams (P&L)';
+}
+
+function showToast(msg, type = 'info') {
+  const t = document.getElementById('toastNotification');
+  if (!t) return;
+  t.textContent = msg;
+  t.style.backgroundColor = type === 'error' ? '#b91c1c' : '#0f172a';
+  t.className = 'toast-notification show';
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATE RANGE HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function toIso(d) {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
+function getDateRange(preset) {
+  const now   = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (preset === '7days') {
+    const from = new Date(today);
+    from.setDate(today.getDate() - 6);
+    return { start: toIso(from), end: toIso(today) };
+  }
+  if (preset === '30days') {
+    const from = new Date(today);
+    from.setDate(today.getDate() - 29);
+    return { start: toIso(from), end: toIso(today) };
+  }
+  if (preset === 'custom') {
+    const s = appliedCustomStart || document.getElementById('filterStartDate')?.value || '';
+    const e = appliedCustomEnd   || document.getElementById('filterEndDate')?.value   || '';
+    if (s && e) return s <= e ? { start: s, end: e } : { start: e, end: s };
+  }
+  return { start: toIso(today), end: toIso(today) };
+}
+
+function syncDateInputs(start, end) {
+  const s = document.getElementById('filterStartDate');
+  const e = document.getElementById('filterEndDate');
+  if (s) s.value = start;
+  if (e) e.value = end;
+}
+
+function setDefaultDates() {
+  activeDatePreset = 'today';
+  const { start, end } = getDateRange('today');
+  syncDateInputs(start, end);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TRANSACTION NET MATH HELPER
+// ─────────────────────────────────────────────────────────────────────────────
+function txnMetrics(t) {
+  const st = (t.status || '').toLowerCase();
+  if (st === 'paid') {
+    const gross = Number(t.gross || 0);
+    const disc  = Number(t.discount || 0);
+    return { gross, discount: disc, refund: 0, net: gross - disc, due: 0 };
+  }
+  if (st === 'refunded') {
+    const ref = Number(t.refund || 0);
+    return { gross: 0, discount: 0, refund: ref, net: -ref, due: 0 };
+  }
+  // unpaid / pending — excluded from realised net, counted in dues
+  const dueAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+  return { gross: 0, discount: 0, refund: 0, net: 0, due: dueAmt };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LOAD & FILTER MOCK DATA (Phase 1)
+// ─────────────────────────────────────────────────────────────────────────────
+function applyFilters() {
+  const { start, end } = getDateRange(activeDatePreset);
+  const stream         = document.getElementById('filterStream')?.value || 'all';
+  const payMode        = document.getElementById('filterPaymentMode')?.value || 'all';
+  const statusFilter   = document.getElementById('filterStatus')?.value || 'all';
+
+  // Toggle Payment Mode / Status dropdown visibility cleanly when viewing Expenses
+  const modeWrap   = document.getElementById('filterPaymentModeWrap');
+  const statusWrap = document.getElementById('filterStatusWrap');
+  const isExpenses = stream === 'expenses';
+  if (modeWrap)   modeWrap.style.display   = isExpenses ? 'none' : 'inline-flex';
+  if (statusWrap) statusWrap.style.display = isExpenses ? 'none' : 'inline-flex';
+
+  // Scope revenue transactions by date, payment mode, and status
+  scopedTxns = MOCK_REVENUE_TXNS.filter(t => {
+    if (start && t.date < start) return false;
+    if (end   && t.date > end)   return false;
+    if (payMode !== 'all' && (t.payment_mode || '').toLowerCase() !== payMode) return false;
+    if (statusFilter !== 'all' && (t.status || '').toLowerCase() !== statusFilter) return false;
+    return true;
+  });
+
+  // Scope operating expenses by date (unless user explicitly filtered to unpaid/refunded)
+  scopedExpenses = MOCK_EXPENSES.filter(e => {
+    if (start && e.date < start) return false;
+    if (end   && e.date > end)   return false;
+    if ((e.status || '').toLowerCase() === 'deleted') return false;
+    return true;
+  });
+
+  updateKPIs(stream);
+  buildAndRenderTable(stream);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KPI CARDS (5 ADAPTIVE SEMANTIC CARDS)
+// ─────────────────────────────────────────────────────────────────────────────
+function setCard(n, { label, value, sub, color, isText = false }) {
+  const lbl  = document.getElementById(`kpiLabel${n}`);
+  const val  = document.getElementById(`kpiVal${n}`);
+  const sub_ = document.getElementById(`kpiSub${n}`);
+  if (lbl) {
+    lbl.textContent = label;
+    lbl.title       = label || '';
+  }
+  if (val) {
+    val.textContent = value;
+    val.title       = isText ? String(value || '') : '';
+    val.style.color = color || '#0f172a';
+    val.classList.toggle('kpi-value-text', Boolean(isText));
+    val.style.fontSize = (isText && String(value || '').length > 15) ? '1.08rem' : '';
+  }
+  if (sub_) sub_.textContent = sub;
+
+  const card = val?.closest('.kpi-card');
+  if (card) card.style.borderLeft = `3px solid ${color || ACCENT.indigo}`;
+}
+
+function summarizeStream(txns) {
+  return txns.reduce((acc, t) => {
+    const m  = txnMetrics(t);
+    const st = (t.status || '').toLowerCase();
+    acc.gross    += m.gross;
+    acc.discount += m.discount;
+    acc.refund   += m.refund;
+    acc.net      += m.net;
+    acc.due      += m.due;
+    if (st === 'paid')     acc.paidCount += 1;
+    if (st === 'refunded') acc.refCount  += 1;
+    if (st === 'unpaid')   acc.dueCount  += 1;
+    return acc;
+  }, { gross: 0, discount: 0, refund: 0, net: 0, due: 0, paidCount: 0, refCount: 0, dueCount: 0 });
+}
+
+function updateKPIs(stream) {
+  const bk  = summarizeStream(scopedTxns.filter(t => t.stream === 'bookings'));
+  const ps  = summarizeStream(scopedTxns.filter(t => t.stream === 'products'));
+  const mem = summarizeStream(scopedTxns.filter(t => t.stream === 'memberships'));
+  const all = summarizeStream(scopedTxns);
+
+  const totalNetRev  = all.net;
+  const totalExp     = scopedExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const expCount     = scopedExpenses.length;
+
+  // Group expenses by category
+  const expByCat = {};
+  scopedExpenses.forEach(e => {
+    const cat = e.category || 'Other';
+    expByCat[cat] = (expByCat[cat] || 0) + Number(e.amount || 0);
+  });
+  const topExpCat = Object.entries(expByCat).sort((a, b) => b[1] - a[1])[0];
+
+  // ── GROUP A: ALL STREAMS (P&L) ───────────────────────────────────────────
+  if (stream === 'all') {
+    const netProfit   = totalNetRev - totalExp;
+    const marginPct   = totalNetRev > 0 ? ((netProfit / totalNetRev) * 100).toFixed(1) : '0.0';
+    const deductions  = all.discount + all.refund;
+
+    // Top net revenue stream
+    const streamsRank = [
+      { name: 'Bookings',      net: bk.net  },
+      { name: 'Product Sales', net: ps.net  },
+      { name: 'Memberships',   net: mem.net },
+    ].sort((a, b) => b.net - a.net);
+    const topStr   = streamsRank[0];
+    const hasTop   = totalNetRev > 0 && topStr.net > 0;
+    const topShare = hasTop ? ((topStr.net / totalNetRev) * 100).toFixed(1) : '0.0';
+
+    setCard(1, {
+      label: 'Net Revenue',
+      value: fmt(totalNetRev),
+      sub:   `Gross: ${fmt(all.gross)} • Disc & Ref: ${fmt(deductions)}`,
+      color: totalNetRev < 0 ? ACCENT.red : ACCENT.green,
+    });
+    setCard(2, {
+      label: 'Net Profit / (Loss)',
+      value: fmt(netProfit),
+      sub:   `Operating Margin: ${marginPct}%`,
+      color: netProfit < 0 ? ACCENT.red : ACCENT.indigo,
+    });
+    setCard(3, {
+      label: 'Operating Expenses',
+      value: fmt(totalExp),
+      sub:   expCount > 0 ? `${expCount} entr${expCount === 1 ? 'y' : 'ies'} • Top: ${topExpCat[0]}` : '0 entries • Top: —',
+      color: ACCENT.red,
+    });
+    setCard(4, {
+      label:  'Top Revenue Stream',
+      value:  hasTop ? topStr.name : '—',
+      sub:    hasTop ? `${fmt(topStr.net)} • ${topShare}% share` : '₹0 • 0% share',
+      color:  ACCENT.purple,
+      isText: true,
+    });
+    setCard(5, {
+      label: 'Deductions & Dues',
+      value: fmt(deductions),
+      sub:   `Disc: ${fmt(all.discount)} • Ref: ${fmt(all.refund)} • Dues: ${fmt(all.due)}`,
+      color: ACCENT.amber,
+    });
+    return;
+  }
+
+  // ── GROUP B4: OPERATING EXPENSES ─────────────────────────────────────────
+  if (stream === 'expenses') {
+    const expPct   = totalNetRev > 0 ? ((totalExp / totalNetRev) * 100).toFixed(1) : '0.0';
+    const avgExp   = expCount > 0 ? totalExp / expCount : 0;
+    const catCount = Object.keys(expByCat).length;
+    const topPct   = totalExp > 0 && topExpCat ? ((topExpCat[1] / totalExp) * 100).toFixed(1) : '0.0';
+    const maxExp   = [...scopedExpenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
+
+    setCard(1, {
+      label: 'Total Expenses',
+      value: fmt(totalExp),
+      sub:   `${expPct}% of Net Revenue (${fmt(totalNetRev)})`,
+      color: ACCENT.red,
+    });
+    setCard(2, {
+      label: 'Expense Entries',
+      value: expCount.toLocaleString('en-IN'),
+      sub:   `Across ${catCount} categor${catCount === 1 ? 'y' : 'ies'}`,
+      color: ACCENT.sky,
+    });
+    setCard(3, {
+      label:  'Top Expense Category',
+      value:  topExpCat ? topExpCat[0] : '—',
+      sub:    topExpCat ? `${fmt(topExpCat[1])} • ${topPct}% of expenses` : '₹0 • 0% share',
+      color:  ACCENT.purple,
+      isText: true,
+    });
+    setCard(4, {
+      label: 'Avg Expense Entry',
+      value: fmt(avgExp),
+      sub:   `Per expense entry`,
+      color: ACCENT.amber,
+    });
+    setCard(5, {
+      label: 'Highest Single Expense',
+      value: maxExp ? fmt(maxExp.amount) : '₹0.00',
+      sub:   maxExp ? `${maxExp.category} • ${maxExp.notes}` : '—',
+      color: ACCENT.indigo,
+    });
+    return;
+  }
+
+  // ── GROUP B1–B3: SINGLE REVENUE STREAM (bookings / products / memberships) ─
+  const sData      = stream === 'bookings' ? bk : stream === 'products' ? ps : mem;
+  const labelTitle = streamLabel(stream);
+  const sharePct   = (totalNetRev > 0 && sData.net > 0) ? ((sData.net / totalNetRev) * 100).toFixed(1) : '0.0';
+  const deductions = sData.discount + sData.refund;
+  const avgOrder   = sData.paidCount > 0 ? sData.net / sData.paidCount : 0;
+
+  setCard(1, {
+    label: `${labelTitle} Net`,
+    value: fmt(sData.net),
+    sub:   `Gross: ${fmt(sData.gross)}`,
+    color: sData.net < 0 ? ACCENT.red : ACCENT.green,
+  });
+  setCard(2, {
+    label: 'Paid Transactions',
+    value: sData.paidCount.toLocaleString('en-IN'),
+    sub:   `${sData.refCount} refunded • ${sData.dueCount} unpaid`,
+    color: ACCENT.sky,
+  });
+  setCard(3, {
+    label: 'Revenue Share',
+    value: `${sharePct}%`,
+    sub:   `${fmt(sData.net)} of ${fmt(totalNetRev)} net`,
+    color: ACCENT.purple,
+  });
+  setCard(4, {
+    label: 'Discounts & Refunds',
+    value: fmt(deductions),
+    sub:   `Disc: ${fmt(sData.discount)} • Ref: ${fmt(sData.refund)}`,
+    color: ACCENT.red,
+  });
+  setCard(5, {
+    label: 'Avg Order Value',
+    value: fmt(avgOrder),
+    sub:   `Across ${sData.paidCount} paid order${sData.paidCount !== 1 ? 's' : ''}`,
+    color: ACCENT.amber,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BUILD & RENDER DYNAMIC TABLE
+// ─────────────────────────────────────────────────────────────────────────────
+function buildAndRenderTable(stream) {
+  const titleEl  = document.getElementById('tableTitle');
+  const searchEl = document.getElementById('tableSearch');
+  const query    = (searchEl?.value || '').trim().toLowerCase();
+
+  let rawRows = [];
+
+  if (stream === 'all') {
+    if (titleEl)  titleEl.textContent   = 'Daily P&L Breakdown';
+    if (searchEl) searchEl.placeholder  = 'Search date (e.g. 03 Dec)…';
+
+    currentColumns = [
+      { key: 'date',        label: 'Date' },
+      { key: 'bookings',    label: 'Bookings Net' },
+      { key: 'products',    label: 'Products Net' },
+      { key: 'memberships', label: 'Memberships Net' },
+      { key: 'total_rev',   label: 'Total Net Revenue' },
+      { key: 'expenses',    label: 'Expenses' },
+      { key: 'net_profit',  label: 'Net Profit / Loss' },
+      { key: 'margin',      label: 'Margin %' },
+    ];
+
+    // Roll up day by day across transactions + expenses
+    const byDate = {};
+    scopedTxns.forEach(t => {
+      if (!byDate[t.date]) byDate[t.date] = { date: t.date, bookings: 0, products: 0, memberships: 0, expenses: 0 };
+      const m = txnMetrics(t);
+      byDate[t.date][t.stream] += m.net;
+    });
+    scopedExpenses.forEach(e => {
+      if (!byDate[e.date]) byDate[e.date] = { date: e.date, bookings: 0, products: 0, memberships: 0, expenses: 0 };
+      byDate[e.date].expenses += Number(e.amount || 0);
+    });
+
+    rawRows = Object.values(byDate)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map(d => {
+        const totalRev  = d.bookings + d.products + d.memberships;
+        const netProfit = totalRev - d.expenses;
+        const marginPct = totalRev > 0 ? ((netProfit / totalRev) * 100).toFixed(1) : '0.0';
+        return { ...d, total_rev: totalRev, net_profit: netProfit, margin: `${marginPct}%` };
+      });
+
+    if (query) {
+      rawRows = rawRows.filter(r =>
+        `${r.date} ${fmtShortDate(r.date)} ${r.margin}`.toLowerCase().includes(query)
+      );
+    }
+
+    // Period footer totals
+    const sum = rawRows.reduce((a, r) => {
+      a.bookings    += r.bookings;
+      a.products    += r.products;
+      a.memberships += r.memberships;
+      a.total_rev   += r.total_rev;
+      a.expenses    += r.expenses;
+      a.net_profit  += r.net_profit;
+      return a;
+    }, { bookings: 0, products: 0, memberships: 0, total_rev: 0, expenses: 0, net_profit: 0 });
+    const totMargin = sum.total_rev > 0 ? ((sum.net_profit / sum.total_rev) * 100).toFixed(1) : '0.0';
+    currentTotals = rawRows.length > 0 ? { mode: 'all', ...sum, margin: `${totMargin}%` } : null;
+
+  } else if (stream === 'expenses') {
+    if (titleEl)  titleEl.textContent   = 'Operating Expenses Register';
+    if (searchEl) searchEl.placeholder  = 'Search category, notes, staff…';
+
+    currentColumns = [
+      { key: 'date',     label: 'Date' },
+      { key: 'id',       label: 'Ref #' },
+      { key: 'category', label: 'Category' },
+      { key: 'notes',    label: 'Notes / Description' },
+      { key: 'amount',   label: 'Amount' },
+      { key: 'staff',    label: 'Logged By' },
+      { key: 'status',   label: 'Status' },
+    ];
+
+    rawRows = [...scopedExpenses].sort((a, b) => b.date.localeCompare(a.date));
+    if (query) {
+      rawRows = rawRows.filter(e =>
+        `${e.date} ${fmtShortDate(e.date)} ${e.id} ${e.category} ${e.notes} ${e.staff}`.toLowerCase().includes(query)
+      );
+    }
+    const expSum = rawRows.reduce((s, e) => s + Number(e.amount || 0), 0);
+    currentTotals = rawRows.length > 0 ? { mode: 'expenses', amount: expSum } : null;
+
+  } else {
+    if (titleEl)  titleEl.textContent   = `${streamLabel(stream)} Transactions`;
+    if (searchEl) searchEl.placeholder  = 'Search customer, ref #, item, mode, staff…';
+
+    currentColumns = [
+      { key: 'date',            label: 'Date' },
+      { key: 'id',              label: 'Ref #' },
+      { key: 'customer',        label: 'Customer' },
+      { key: 'service_or_item', label: 'Item / Service' },
+      { key: 'payment_mode',    label: 'Mode' },
+      { key: 'gross',           label: 'Gross' },
+      { key: 'discount',        label: 'Discount' },
+      { key: 'refund',          label: 'Refund' },
+      { key: 'net',             label: 'Net Realised' },
+      { key: 'status',          label: 'Status' },
+    ];
+
+    rawRows = scopedTxns
+      .filter(t => t.stream === stream)
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    if (query) {
+      rawRows = rawRows.filter(t =>
+        `${t.date} ${fmtShortDate(t.date)} ${t.id} ${t.customer} ${t.service_or_item} ${t.payment_mode} ${t.status} ${t.staff}`
+          .toLowerCase()
+          .includes(query)
+      );
+    }
+
+    const sSum = summarizeStream(rawRows);
+    currentTotals = rawRows.length > 0 ? { mode: 'stream', ...sSum } : null;
+  }
+
+  tableRows   = rawRows;
+  currentPage = 1;
+  renderTable(stream);
+}
+
+function renderTable(stream = document.getElementById('filterStream')?.value || 'all') {
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const tfoot = document.getElementById('tableFoot');
+  const badge = document.getElementById('tableCountBadge');
+  const info  = document.getElementById('paginationInfo');
+
+  const unit  = stream === 'all' ? 'day' : stream === 'expenses' ? 'entr' : 'record';
+  const total = tableRows.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  currentPage = Math.min(Math.max(1, currentPage), pages);
+
+  const countLabel = stream === 'expenses'
+    ? `${total} ${total === 1 ? 'entry' : 'entries'}`
+    : `${total} ${unit}${total !== 1 ? 's' : ''}`;
+  if (badge) badge.textContent = countLabel;
+
+  // Render table header dynamically
+  if (thead) {
+    thead.innerHTML = `<tr>${currentColumns.map(c => `<th>${escHtml(c.label)}</th>`).join('')}</tr>`;
+  }
+
+  if (total === 0) {
+    if (info)  info.textContent = 'Showing 0 records';
+    if (tfoot) { tfoot.style.display = 'none'; tfoot.innerHTML = ''; }
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="${currentColumns.length}" class="empty-state">
+        <i data-feather="dollar-sign"></i>No financial records match the selected filters.
+      </td></tr>`;
+    }
+    if (window.feather) feather.replace();
+    renderPagination(pages, stream);
+    return;
+  }
+
+  const startIdx = (currentPage - 1) * PAGE_SIZE;
+  const endIdx   = Math.min(startIdx + PAGE_SIZE, total);
+  if (info) info.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total.toLocaleString('en-IN')} ${stream === 'expenses' ? 'entries' : unit + 's'}`;
+
+  const slice = tableRows.slice(startIdx, endIdx);
+
+  if (stream === 'all') {
+    tbody.innerHTML = slice.map(r => {
+      const profitColor = r.net_profit < 0 ? '#b91c1c' : '#059669';
+      return `<tr>
+        <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(r.date))}</strong></td>
+        <td>${fmt(r.bookings)}</td>
+        <td>${fmt(r.products)}</td>
+        <td>${fmt(r.memberships)}</td>
+        <td style="font-weight:700;color:#0f172a;">${fmt(r.total_rev)}</td>
+        <td style="color:#dc2626;font-weight:600;">${r.expenses > 0 ? fmt(r.expenses) : '<span style="color:#94a3b8;">—</span>'}</td>
+        <td style="font-weight:700;color:${profitColor};">${fmt(r.net_profit)}</td>
+        <td><span style="font-weight:600;color:${r.net_profit < 0 ? '#b91c1c' : '#475569'};">${escHtml(r.margin)}</span></td>
+      </tr>`;
+    }).join('');
+  } else if (stream === 'expenses') {
+    tbody.innerHTML = slice.map(e => `<tr>
+      <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(e.date))}</strong></td>
+      <td style="color:#64748b;font-weight:600;">${escHtml(e.id)}</td>
+      <td><span class="badge badge-stream">${escHtml(e.category)}</span></td>
+      <td>${escHtml(e.notes)}</td>
+      <td style="font-weight:700;color:#dc2626;">${fmt(e.amount)}</td>
+      <td>${escHtml(e.staff || '—')}</td>
+      <td><span class="badge badge-active">Active</span></td>
+    </tr>`).join('');
+  } else {
+    tbody.innerHTML = slice.map(t => {
+      const m = txnMetrics(t);
+      const st = (t.status || '').toLowerCase();
+      const statusBadge = st === 'paid'
+        ? '<span class="badge badge-paid">Paid</span>'
+        : st === 'refunded'
+        ? '<span class="badge badge-refunded">Refunded</span>'
+        : '<span class="badge badge-unpaid">Unpaid</span>';
+      const modeCell = t.payment_mode ? escHtml(t.payment_mode.toUpperCase()) : '<span style="color:#94a3b8;">—</span>';
+      const netColor = m.net < 0 ? '#b91c1c' : m.net > 0 ? '#059669' : '#64748b';
+
+      return `<tr>
+        <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
+        <td style="color:#64748b;font-weight:600;">${escHtml(t.id)}</td>
+        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer)}</td>
+        <td>${escHtml(t.service_or_item)}</td>
+        <td>${modeCell}</td>
+        <td>${m.gross > 0 ? fmt(m.gross) : '<span style="color:#94a3b8;">—</span>'}</td>
+        <td style="color:#f59e0b;font-weight:600;">${m.discount > 0 ? '−' + fmt(m.discount) : '<span style="color:#94a3b8;">—</span>'}</td>
+        <td style="color:#b91c1c;font-weight:600;">${m.refund > 0 ? fmt(m.refund) : '<span style="color:#94a3b8;">—</span>'}</td>
+        <td style="font-weight:700;color:${netColor};">${fmt(m.net)}</td>
+        <td>${statusBadge}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Render footer totals cleanly
+  if (tfoot && currentTotals) {
+    tfoot.style.display = 'table-footer-group';
+    if (currentTotals.mode === 'all') {
+      const pColor = currentTotals.net_profit < 0 ? '#b91c1c' : '#059669';
+      tfoot.innerHTML = `<tr>
+        <td>Period Total</td>
+        <td>${fmt(currentTotals.bookings)}</td>
+        <td>${fmt(currentTotals.products)}</td>
+        <td>${fmt(currentTotals.memberships)}</td>
+        <td>${fmt(currentTotals.total_rev)}</td>
+        <td style="color:#dc2626;">${fmt(currentTotals.expenses)}</td>
+        <td style="color:${pColor};">${fmt(currentTotals.net_profit)}</td>
+        <td>${escHtml(currentTotals.margin)}</td>
+      </tr>`;
+    } else if (currentTotals.mode === 'expenses') {
+      tfoot.innerHTML = `<tr>
+        <td colspan="4">Total Operating Expenses</td>
+        <td style="color:#dc2626;">${fmt(currentTotals.amount)}</td>
+        <td colspan="2"></td>
+      </tr>`;
+    } else {
+      const nColor = currentTotals.net < 0 ? '#b91c1c' : '#059669';
+      tfoot.innerHTML = `<tr>
+        <td colspan="5">Stream Total</td>
+        <td>${fmt(currentTotals.gross)}</td>
+        <td style="color:#f59e0b;">${currentTotals.discount > 0 ? '−' + fmt(currentTotals.discount) : '₹0.00'}</td>
+        <td style="color:#b91c1c;">${fmt(currentTotals.refund)}</td>
+        <td style="color:${nColor};">${fmt(currentTotals.net)}</td>
+        <td></td>
+      </tr>`;
+    }
+  } else if (tfoot) {
+    tfoot.style.display = 'none';
+    tfoot.innerHTML = '';
+  }
+
+  if (window.feather) feather.replace();
+  renderPagination(pages, stream);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAGINATION
+// ─────────────────────────────────────────────────────────────────────────────
+function renderPagination(pages, stream) {
+  const ctrl = document.getElementById('paginationControls');
+  if (!ctrl) return;
+  if (pages <= 1) { ctrl.innerHTML = ''; return; }
+
+  let html = `<button class="page-btn" ${currentPage === 1 ? 'disabled' : ''} data-p="${currentPage - 1}">&#8249;</button>`;
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || (p >= currentPage - 2 && p <= currentPage + 2)) {
+      html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" data-p="${p}">${p}</button>`;
+    } else if (p === currentPage - 3 || p === currentPage + 3) {
+      html += `<span style="padding:0 4px;color:#94a3b8;">…</span>`;
+    }
+  }
+  html += `<button class="page-btn" ${currentPage === pages ? 'disabled' : ''} data-p="${currentPage + 1}">&#8250;</button>`;
+  ctrl.innerHTML = html;
+
+  ctrl.querySelectorAll('.page-btn:not(:disabled)').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentPage = Number(btn.dataset.p);
+      renderTable(stream);
+    });
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CSV EXPORT (Adapts to active stream view)
+// ─────────────────────────────────────────────────────────────────────────────
+function exportCSV() {
+  if (!tableRows.length) { showToast('No data to export.', 'error'); return; }
+  const stream = document.getElementById('filterStream')?.value || 'all';
+  const { start, end } = getDateRange(activeDatePreset);
+
+  const headers = currentColumns.map(c => c.label);
+  let csvRows = [];
+
+  if (stream === 'all') {
+    csvRows = tableRows.map(r => [
+      `"${r.date}"`,
+      Number(r.bookings).toFixed(2),
+      Number(r.products).toFixed(2),
+      Number(r.memberships).toFixed(2),
+      Number(r.total_rev).toFixed(2),
+      Number(r.expenses).toFixed(2),
+      Number(r.net_profit).toFixed(2),
+      `"${r.margin}"`,
+    ].join(','));
+  } else if (stream === 'expenses') {
+    csvRows = tableRows.map(e => [
+      `"${e.date}"`,
+      `"${e.id}"`,
+      `"${(e.category || '').replace(/"/g, '""')}"`,
+      `"${(e.notes || '').replace(/"/g, '""')}"`,
+      Number(e.amount || 0).toFixed(2),
+      `"${(e.staff || '').replace(/"/g, '""')}"`,
+      `"${e.status || 'active'}"`,
+    ].join(','));
+  } else {
+    csvRows = tableRows.map(t => {
+      const m = txnMetrics(t);
+      return [
+        `"${t.date}"`,
+        `"${t.id}"`,
+        `"${(t.customer || '').replace(/"/g, '""')}"`,
+        `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
+        `"${(t.payment_mode || '').toUpperCase()}"`,
+        m.gross.toFixed(2),
+        m.discount.toFixed(2),
+        m.refund.toFixed(2),
+        m.net.toFixed(2),
+        `"${t.status || ''}"`,
+      ].join(',');
+    });
+  }
+
+  const csv  = [headers.join(','), ...csvRows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const tag  = stream === 'all' ? 'Daily_PL' : stream.charAt(0).toUpperCase() + stream.slice(1);
+  const a    = Object.assign(document.createElement('a'), {
+    href: url,
+    download: `Financial_${tag}_Report_${start || 'all'}_to_${end || 'all'}.csv`,
+  });
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('CSV exported.', 'success');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATE POPOVER CONTROLLER (matches sibling reports parity)
+// ─────────────────────────────────────────────────────────────────────────────
+function syncDateSelectWidth() {
+  const sel = document.getElementById('filterDateRange');
+  if (!sel) return;
+  const selectedOpt = sel.options[sel.selectedIndex];
+  if (!selectedOpt) return;
+  if (sel.value === 'custom') { sel.style.width = ''; return; }
+
+  const cs    = window.getComputedStyle(sel);
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;white-space:nowrap;pointer-events:none;';
+  probe.style.fontFamily    = cs.fontFamily;
+  probe.style.fontSize      = cs.fontSize;
+  probe.style.fontWeight    = cs.fontWeight;
+  probe.style.letterSpacing = cs.letterSpacing;
+  probe.textContent         = selectedOpt.textContent;
+  document.body.appendChild(probe);
+  const textWidth = Math.ceil(probe.getBoundingClientRect().width);
+  document.body.removeChild(probe);
+  sel.style.width = `${textWidth + 34}px`;
+}
+
+function initDatePopover() {
+  const dateSelect   = document.getElementById('filterDateRange');
+  const customOption = document.getElementById('frCustomDateOption');
+  const popover      = document.getElementById('frCustomDatePopover');
+  const controlGroup = document.getElementById('frDateControlGroup');
+  const btnIcon      = document.getElementById('frBtnDateIcon');
+  const startInput   = document.getElementById('filterStartDate');
+  const endInput     = document.getElementById('filterEndDate');
+  const btnApply     = document.getElementById('frCustomDateApply');
+  const btnReset     = document.getElementById('frCustomDateReset');
+  const btnClose     = document.getElementById('frCustomDateClose');
+
+  if (!dateSelect || !popover) return;
+
+  syncDateSelectWidth();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncDateSelectWidth);
+
+  function openPop() {
+    const range = getDateRange(activeDatePreset);
+    syncDateInputs(range.start, range.end);
+    popover.style.display = 'block';
+    if (window.feather) feather.replace();
+  }
+
+  function closePop(revert = false) {
+    popover.style.display = 'none';
+    if (!revert) return;
+    if (activeDatePreset !== 'custom') {
+      dateSelect.value = activeDatePreset;
+      const r = getDateRange(activeDatePreset);
+      syncDateInputs(r.start, r.end);
+    } else if (appliedCustomStart && appliedCustomEnd) {
+      syncDateInputs(appliedCustomStart, appliedCustomEnd);
+    }
+    syncDateSelectWidth();
+  }
+
+  dateSelect.addEventListener('change', () => {
+    if (dateSelect.value === 'custom') {
+      syncDateSelectWidth();
+      openPop();
+    } else {
+      activeDatePreset   = dateSelect.value;
+      appliedCustomStart = '';
+      appliedCustomEnd   = '';
+      if (customOption) customOption.textContent = 'Custom Date Range';
+      const r = getDateRange(activeDatePreset);
+      syncDateInputs(r.start, r.end);
+      syncDateSelectWidth();
+      closePop(false);
+      applyFilters();
+    }
+  });
+
+  if (btnIcon) {
+    btnIcon.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      popover.style.display === 'block' ? closePop(true) : openPop();
+    });
+  }
+
+  if (btnApply) {
+    btnApply.addEventListener('click', e => {
+      e.stopPropagation();
+      let s     = startInput?.value?.trim() || '';
+      let eDate = endInput?.value?.trim()   || '';
+      if (!s || !eDate) {
+        showToast('Please select both From and To dates.', 'error');
+        return;
+      }
+      if (s > eDate) [s, eDate] = [eDate, s];
+      activeDatePreset   = 'custom';
+      appliedCustomStart = s;
+      appliedCustomEnd   = eDate;
+      syncDateInputs(s, eDate);
+      dateSelect.value = 'custom';
+      if (customOption) customOption.textContent = `${fmtShortDate(s)} → ${fmtShortDate(eDate)}`;
+      syncDateSelectWidth();
+      closePop(false);
+      applyFilters();
+    });
+  }
+
+  if (btnReset) {
+    btnReset.addEventListener('click', e => {
+      e.stopPropagation();
+      activeDatePreset   = 'today';
+      appliedCustomStart = '';
+      appliedCustomEnd   = '';
+      dateSelect.value   = 'today';
+      if (customOption) customOption.textContent = 'Custom Date Range';
+      const r = getDateRange('today');
+      syncDateInputs(r.start, r.end);
+      syncDateSelectWidth();
+      closePop(false);
+      applyFilters();
+    });
+  }
+
+  if (btnClose) btnClose.addEventListener('click', e => { e.stopPropagation(); closePop(true); });
+
+  document.addEventListener('click', e => {
+    if (popover.style.display === 'block' && controlGroup && !controlGroup.contains(e.target)) {
+      closePop(true);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  setDefaultDates();
+  initDatePopover();
+
+  document.getElementById('btnApplyFilters')?.addEventListener('click', applyFilters);
+  document.getElementById('filterStream')?.addEventListener('change', () => {
+    const searchEl = document.getElementById('tableSearch');
+    if (searchEl) searchEl.value = '';
+    applyFilters();
+  });
+  document.getElementById('filterPaymentMode')?.addEventListener('change', applyFilters);
+  document.getElementById('filterStatus')?.addEventListener('change', applyFilters);
+
+  document.getElementById('tableSearch')?.addEventListener('input', () => {
+    buildAndRenderTable(document.getElementById('filterStream')?.value || 'all');
+  });
+
+  document.getElementById('btnExportCSV')?.addEventListener('click', exportCSV);
+  document.getElementById('btnPrint')?.addEventListener('click', () => window.print());
+
+  // Initial load (mock data)
+  applyFilters();
+});
