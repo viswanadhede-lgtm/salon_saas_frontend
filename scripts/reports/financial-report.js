@@ -142,6 +142,21 @@ function methodPill(raw) {
   return `<span style="display:inline-block;padding:2px 9px;border-radius:6px;font-size:0.75rem;font-weight:700;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};white-space:nowrap;">${escHtml(lbl)}</span>`;
 }
 
+const EXP_CAT_CLASSES = {
+  rent:        'badge-exp-rent',
+  salary:      'badge-exp-salary',
+  products:    'badge-exp-products',
+  utilities:   'badge-exp-utilities',
+  maintenance: 'badge-exp-maintenance',
+  marketing:   'badge-exp-marketing',
+};
+
+function expenseCategoryBadge(raw) {
+  const label = raw ? String(raw).trim() : 'Other';
+  const cls   = EXP_CAT_CLASSES[label.toLowerCase()] || 'badge-exp-other';
+  return `<span class="badge ${cls}">${escHtml(label)}</span>`;
+}
+
 function showToast(msg, type = 'info') {
   const t = document.getElementById('toastNotification');
   if (!t) return;
@@ -234,12 +249,12 @@ function applyFilters() {
   if (modeWrap)   modeWrap.style.display   = isExpenses ? 'none' : 'inline-flex';
   if (statusWrap) statusWrap.style.display = isExpenses ? 'none' : 'inline-flex';
 
-  // Scope revenue transactions by date, payment mode, and status
+  // Scope revenue transactions by date (ignore hidden mode/status filters when viewing Expenses)
   scopedTxns = MOCK_REVENUE_TXNS.filter(t => {
     if (start && t.date < start) return false;
     if (end   && t.date > end)   return false;
-    if (payMode !== 'all' && (t.payment_mode || '').toLowerCase() !== payMode) return false;
-    if (statusFilter !== 'all' && (t.status || '').toLowerCase() !== statusFilter) return false;
+    if (!isExpenses && payMode !== 'all' && (t.payment_mode || '').toLowerCase() !== payMode) return false;
+    if (!isExpenses && statusFilter !== 'all' && (t.status || '').toLowerCase() !== statusFilter) return false;
     return true;
   });
 
@@ -415,7 +430,7 @@ function updateKPIs(stream) {
     return;
   }
 
-  // ── GROUP B4: OPERATING EXPENSES ─────────────────────────────────────────
+  // ── GROUP B4: OPERATING EXPENSES (approved 5 cards from screenshot) ──────
   if (stream === 'expenses') {
     const expPct   = totalNetRev > 0 ? ((totalExp / totalNetRev) * 100).toFixed(1) : '0.0';
     const avgExp   = expCount > 0 ? totalExp / expCount : 0;
@@ -426,33 +441,33 @@ function updateKPIs(stream) {
     setCard(1, {
       label: 'Total Expenses',
       value: fmt(totalExp),
-      sub:   `${expPct}% of Net Revenue (${fmt(totalNetRev)})`,
-      color: ACCENT.red,
+      sub:   `${expPct}% of Net Revenue`,
+      color: ACCENT.amber,
     });
     setCard(2, {
-      label: 'Expense Entries',
-      value: expCount.toLocaleString('en-IN'),
-      sub:   `Across ${catCount} categor${catCount === 1 ? 'y' : 'ies'}`,
-      color: ACCENT.sky,
-    });
-    setCard(3, {
       label:  'Top Expense Category',
       value:  topExpCat ? topExpCat[0] : '—',
-      sub:    topExpCat ? `${fmt(topExpCat[1])} • ${topPct}% of expenses` : '₹0 • 0% share',
+      sub:    topExpCat ? `${fmt(topExpCat[1])} • ${topPct}% of Total Expenses` : '₹0.00 • 0.0% of Total Expenses',
       color:  ACCENT.purple,
       isText: true,
     });
-    setCard(4, {
-      label: 'Avg Expense Entry',
+    setCard(3, {
+      label: 'Average Expense Entry',
       value: fmt(avgExp),
-      sub:   `Per expense entry`,
-      color: ACCENT.amber,
+      sub:   `${expCount.toLocaleString('en-IN')} Expense ${expCount === 1 ? 'Entry' : 'Entries'}`,
+      color: ACCENT.indigo,
     });
-    setCard(5, {
+    setCard(4, {
       label: 'Highest Single Expense',
       value: maxExp ? fmt(maxExp.amount) : '₹0.00',
-      sub:   maxExp ? `${maxExp.category} • ${maxExp.notes}` : '—',
-      color: ACCENT.indigo,
+      sub:   maxExp ? `Category: ${maxExp.category || 'Other'}` : 'Category: —',
+      color: ACCENT.red,
+    });
+    setCard(5, {
+      label: 'Total Expense Entries',
+      value: expCount.toLocaleString('en-IN'),
+      sub:   `Across ${catCount} Categor${catCount === 1 ? 'y' : 'ies'}`,
+      color: ACCENT.sky,
     });
     return;
   }
@@ -609,23 +624,23 @@ function buildAndRenderTable(stream) {
     currentTotals = rawRows.length > 0 ? { mode: 'all', ...sum, margin: `${totMargin}%` } : null;
 
   } else if (stream === 'expenses') {
-    if (titleEl)  titleEl.textContent  = 'Operating Expenses Register';
-    if (searchEl) searchEl.placeholder = 'Search category, notes, staff…';
+    if (titleEl)  titleEl.textContent  = 'Operating Expenses';
+    if (searchEl) searchEl.placeholder = 'Search date, category, staff, notes…';
 
     currentColumns = [
       { key: 'date',     label: 'Date' },
-      { key: 'id',       label: 'Ref #' },
       { key: 'category', label: 'Category' },
-      { key: 'notes',    label: 'Notes / Description' },
       { key: 'amount',   label: 'Amount' },
-      { key: 'staff',    label: 'Logged By' },
-      { key: 'status',   label: 'Status' },
+      { key: 'staff',    label: 'Staff' },
+      { key: 'notes',    label: 'Notes' },
     ];
 
     rawRows = [...scopedExpenses].sort((a, b) => b.date.localeCompare(a.date));
     if (query) {
       rawRows = rawRows.filter(e =>
-        `${e.date} ${fmtShortDate(e.date)} ${e.id} ${e.category} ${e.notes} ${e.staff}`.toLowerCase().includes(query)
+        `${e.date} ${fmtShortDate(e.date)} ${e.category || ''} ${e.staff || ''} ${e.notes || ''}`
+          .toLowerCase()
+          .includes(query)
       );
     }
     const expSum = rawRows.reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -792,15 +807,18 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
     }).join('');
 
   } else if (stream === 'expenses') {
-    tbody.innerHTML = slice.map(e => `<tr>
-      <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(e.date))}</strong></td>
-      <td style="color:#64748b;font-weight:600;">${escHtml(e.id)}</td>
-      <td><span class="badge badge-stream">${escHtml(e.category)}</span></td>
-      <td>${escHtml(e.notes)}</td>
-      <td style="font-weight:700;color:#dc2626;">${fmt(e.amount)}</td>
-      <td>${escHtml(e.staff || '—')}</td>
-      <td><span class="badge badge-active">Active</span></td>
-    </tr>`).join('');
+    tbody.innerHTML = slice.map(e => {
+      const notesHtml = e.notes && String(e.notes).trim()
+        ? `<span style="color:#475569;">${escHtml(e.notes)}</span>`
+        : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
+      return `<tr>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(e.date))}</strong></td>
+        <td>${expenseCategoryBadge(e.category)}</td>
+        <td style="font-weight:700;color:#dc2626;white-space:nowrap;">${fmt(e.amount)}</td>
+        <td><span class="chip">${escHtml(e.staff || 'Admin')}</span></td>
+        <td>${notesHtml}</td>
+      </tr>`;
+    }).join('');
 
   } else if (stream === 'bookings') {
     tbody.innerHTML = slice.map(t => {
@@ -933,7 +951,7 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
       </tr>`;
     } else if (currentTotals.mode === 'expenses') {
       tfoot.innerHTML = `<tr>
-        <td colspan="4">Total Operating Expenses</td>
+        <td colspan="2">Total Operating Expenses</td>
         <td style="color:#dc2626;">${fmt(currentTotals.amount)}</td>
         <td colspan="2"></td>
       </tr>`;
@@ -1027,12 +1045,10 @@ function exportCSV() {
   } else if (stream === 'expenses') {
     csvRows = tableRows.map(e => [
       `"${e.date}"`,
-      `"${e.id}"`,
       `"${(e.category || '').replace(/"/g, '""')}"`,
-      `"${(e.notes || '').replace(/"/g, '""')}"`,
       Number(e.amount || 0).toFixed(2),
-      `"${(e.staff || '').replace(/"/g, '""')}"`,
-      `"${e.status || 'active'}"`,
+      `"${(e.staff || 'Admin').replace(/"/g, '""')}"`,
+      `"${(e.notes || '').replace(/"/g, '""')}"`,
     ].join(','));
   } else if (stream === 'bookings') {
     csvRows = tableRows.map(t => {
