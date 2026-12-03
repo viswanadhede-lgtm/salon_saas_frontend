@@ -28,6 +28,12 @@ const ACCENT = {
   purple: '#8b5cf6',
 };
 
+const METHOD_STYLES = {
+  upi:  { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+  card: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+  cash: { bg: '#fefce8', color: '#a16207', border: '#fef08a' },
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // DYNAMIC MOCK DATA GENERATOR (relative to Today so Today/7d/30d always populate)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -42,19 +48,19 @@ const MOCK_REVENUE_TXNS = [
   { id: 'BK-9041', date: daysAgoIso(0), time: '10:30 AM', stream: 'bookings',    customer: 'Aarav Mehta',    service_or_item: 'Haircut & Spa Combo',     payment_mode: 'upi',  gross: 1800, discount: 150, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
   { id: 'BK-9042', date: daysAgoIso(0), time: '01:00 PM', stream: 'bookings',    customer: 'Neha Kapoor',    service_or_item: 'Bridal Glow Facial',      payment_mode: 'card', gross: 2400, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
   { id: 'BK-9043', date: daysAgoIso(0), time: '04:30 PM', stream: 'bookings',    customer: 'Rohan Verma',    service_or_item: 'Beard Trim & Styling',    payment_mode: '',     gross: 650,  discount: 0,   refund: 0,    status: 'unpaid',   booking_status: 'no-show',   staff: 'Ravi Kumar'   },
-  { id: 'PS-3018', date: daysAgoIso(0), time: '05:15 PM', stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 2 },
+  { id: 'PS-3018', date: daysAgoIso(0), time: '05:15 PM', stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      category: 'Hair Care', payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 2 },
   { id: 'MM-5109', date: daysAgoIso(0), time: '06:00 PM', stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
 
   // ── Yesterday (day 1) ──
   { id: 'BK-9035', date: daysAgoIso(1), time: '11:00 AM', stream: 'bookings',    customer: 'Vikram Joshi',   service_or_item: 'Keratin Treatment',       payment_mode: 'card', gross: 3200, discount: 200, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
   { id: 'BK-9036', date: daysAgoIso(1), time: '03:15 PM', stream: 'bookings',    customer: 'Pooja Desai',    service_or_item: 'Manicure & Pedicure',     payment_mode: 'upi',  gross: 900,  discount: 0,   refund: 900,  status: 'refunded', booking_status: 'cancelled', staff: 'Ravi Kumar'   },
-  { id: 'PS-3012', date: daysAgoIso(1), time: '04:00 PM', stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo + Mask',    payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 2 },
-  { id: 'PS-3013', date: daysAgoIso(1), time: '06:30 PM', stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         payment_mode: 'cash', gross: 0,    discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar',   units: -1 },
+  { id: 'PS-3012', date: daysAgoIso(1), time: '04:00 PM', stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo, Hair Mask', category: 'Hair Care', payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 2 },
+  { id: 'PS-3013', date: daysAgoIso(1), time: '06:30 PM', stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         category: 'Styling',   payment_mode: 'cash', gross: 399,  discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar',   units: -1 },
 
   // ── 3 Days Ago ──
   { id: 'BK-9028', date: daysAgoIso(3), time: '12:00 PM', stream: 'bookings',    customer: 'Divya Krishnan', service_or_item: 'Root Touch-Up & Wash',    payment_mode: 'cash', gross: 1550, discount: 100, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
   { id: 'MM-5104', date: daysAgoIso(3), time: '02:30 PM', stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold 6-Month Plan',       payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
-  { id: 'PS-3007', date: daysAgoIso(3), time: '05:00 PM', stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar',   units: 1 },
+  { id: 'PS-3007', date: daysAgoIso(3), time: '05:00 PM', stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      category: 'Skin Care', payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar',   units: 1 },
 
   // ── 5 Days Ago ──
   { id: 'BK-9019', date: daysAgoIso(5), time: '02:00 PM', stream: 'bookings',    customer: 'Tanya Bose',     service_or_item: 'Smoothening Session',     payment_mode: 'upi',  gross: 4200, discount: 300, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
@@ -63,13 +69,13 @@ const MOCK_REVENUE_TXNS = [
 
   // ── 11 Days Ago (visible in 30 Days) ──
   { id: 'BK-8994', date: daysAgoIso(11), time: '11:30 AM', stream: 'bookings',    customer: 'Nikhil Sharma', service_or_item: 'Global Hair Color',       payment_mode: 'card', gross: 3600, discount: 250, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'PS-2988', date: daysAgoIso(11), time: '01:45 PM', stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 3 },
+  { id: 'PS-2988', date: daysAgoIso(11), time: '01:45 PM', stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         category: 'Skin Care', payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 3 },
   { id: 'MM-5092', date: daysAgoIso(11), time: '04:20 PM', stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'active' },
 
   // ── 18 Days Ago (visible in 30 Days) ──
   { id: 'BK-8971', date: daysAgoIso(18), time: '04:00 PM', stream: 'bookings',    customer: 'Simran Kaur',   service_or_item: 'De-Tan & Cleanup',        payment_mode: 'cash', gross: 1250, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ravi Kumar'   },
   { id: 'MM-5085', date: daysAgoIso(18), time: '05:10 PM', stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver 3-Month Plan',     payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'expired' },
-  { id: 'PS-2972', date: daysAgoIso(18), time: '07:00 PM', stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 1 },
+  { id: 'PS-2972', date: daysAgoIso(18), time: '07:00 PM', stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      category: 'Hair Care', payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 1 },
 ];
 
 const MOCK_EXPENSES = [
@@ -126,6 +132,13 @@ function streamLabel(s) {
   if (s === 'memberships') return 'Memberships';
   if (s === 'expenses')    return 'Operating Expenses';
   return 'All Streams (P&L)';
+}
+
+function methodPill(raw) {
+  const key = (raw || '').toLowerCase().trim();
+  const cfg = METHOD_STYLES[key] || { bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
+  const lbl = key === 'upi' ? 'UPI' : key ? key.charAt(0).toUpperCase() + key.slice(1) : '—';
+  return `<span style="display:inline-block;padding:2px 9px;border-radius:6px;font-size:0.75rem;font-weight:700;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};white-space:nowrap;">${escHtml(lbl)}</span>`;
 }
 
 function showToast(msg, type = 'info') {
@@ -431,8 +444,58 @@ function updateKPIs(stream) {
     return;
   }
 
-  // ── GROUP B2–B3: PRODUCT SALES / MEMBERSHIPS ─────────────────────────────
-  const sData      = stream === 'products' ? ps : mem;
+  // ── GROUP B2: PRODUCT SALES (approved 5 cards from screenshot) ───────────
+  if (stream === 'products') {
+    const psTxns       = scopedTxns.filter(t => t.stream === 'products');
+    const psTxnCount   = ps.paidCount + ps.refCount;
+    const psShare      = (totalNetRev > 0 && ps.net > 0) ? ((ps.net / totalNetRev) * 100).toFixed(1) : '0.0';
+    const psDeductions = ps.discount + ps.refund;
+    const avgSale      = psTxnCount > 0 ? ps.net / psTxnCount : 0;
+
+    // Distinct product names sold across scoped POS transactions
+    const uniqueProds = new Set();
+    psTxns.forEach(t => {
+      String(t.service_or_item || '').split(',').forEach(p => {
+        const clean = p.replace(/\(\d+x\)/i, '').replace(/\s+Return$/i, '').trim().toLowerCase();
+        if (clean) uniqueProds.add(clean);
+      });
+    });
+
+    setCard(1, {
+      label: 'Products Net Revenue',
+      value: fmt(ps.net),
+      sub:   `Gross Product Revenue: ${fmt(ps.gross)}`,
+      color: ps.net < 0 ? ACCENT.red : ACCENT.green,
+    });
+    setCard(2, {
+      label: 'Revenue Share',
+      value: `${psShare}%`,
+      sub:   `Total Revenue: ${fmt(totalNetRev)} • Products Net Revenue: ${fmt(ps.net)}`,
+      color: ACCENT.purple,
+    });
+    setCard(3, {
+      label: 'Discounts & Refunds',
+      value: fmt(psDeductions),
+      sub:   `Discounts: ${fmt(ps.discount)} • Refunds: ${fmt(ps.refund)}`,
+      color: ACCENT.amber,
+    });
+    setCard(4, {
+      label: 'Total Units Sold',
+      value: ps.netUnits.toLocaleString('en-IN'),
+      sub:   `Transactions: ${psTxnCount.toLocaleString('en-IN')} • Products: ${uniqueProds.size.toLocaleString('en-IN')}`,
+      color: ACCENT.sky,
+    });
+    setCard(5, {
+      label: 'Average Sale Value',
+      value: fmt(avgSale),
+      sub:   `Net Revenue: ${fmt(ps.net)} • Transactions: ${psTxnCount.toLocaleString('en-IN')}`,
+      color: ACCENT.indigo,
+    });
+    return;
+  }
+
+  // ── GROUP B3: MEMBERSHIPS ────────────────────────────────────────────────
+  const sData      = mem;
   const labelTitle = streamLabel(stream);
   const sharePct   = (totalNetRev > 0 && sData.net > 0) ? ((sData.net / totalNetRev) * 100).toFixed(1) : '0.0';
   const deductions = sData.discount + sData.refund;
@@ -588,6 +651,40 @@ function buildAndRenderTable(stream) {
     const sSum = summarizeStream(rawRows);
     currentTotals = rawRows.length > 0 ? { mode: 'bookings', ...sSum } : null;
 
+  } else if (stream === 'products') {
+    if (titleEl)  titleEl.textContent  = 'Product Sales Transactions';
+    if (searchEl) searchEl.placeholder = 'Search customer, product, category, staff, method…';
+
+    currentColumns = [
+      { key: 'date',         label: 'Date' },
+      { key: 'time',         label: 'Time' },
+      { key: 'customer',     label: 'Customer' },
+      { key: 'products',     label: 'Product(s)' },
+      { key: 'category',     label: 'Category' },
+      { key: 'staff',        label: 'Staff' },
+      { key: 'qty',          label: 'Qty' },
+      { key: 'amount',       label: 'Amount' },
+      { key: 'discount',     label: 'Discount' },
+      { key: 'final_amount', label: 'Final Amount' },
+      { key: 'method',       label: 'Method' },
+      { key: 'status',       label: 'Status' },
+    ];
+
+    rawRows = scopedTxns
+      .filter(t => t.stream === 'products')
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    if (query) {
+      rawRows = rawRows.filter(t =>
+        `${t.date} ${fmtShortDate(t.date)} ${t.time || ''} ${t.customer} ${t.service_or_item} ${t.category || ''} ${t.staff} ${t.payment_mode} ${t.status}`
+          .toLowerCase()
+          .includes(query)
+      );
+    }
+
+    const sSum = summarizeStream(rawRows);
+    currentTotals = rawRows.length > 0 ? { mode: 'products', ...sSum } : null;
+
   } else {
     if (titleEl)  titleEl.textContent  = `${streamLabel(stream)} Transactions`;
     if (searchEl) searchEl.placeholder = 'Search customer, ref #, item, mode, staff…';
@@ -633,7 +730,7 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
   const badge = document.getElementById('tableCountBadge');
   const info  = document.getElementById('paginationInfo');
 
-  const unit  = stream === 'all' ? 'day' : stream === 'bookings' ? 'booking' : stream === 'expenses' ? 'entr' : 'record';
+  const unit  = stream === 'all' ? 'day' : stream === 'bookings' ? 'booking' : stream === 'products' ? 'sale' : stream === 'expenses' ? 'entr' : 'record';
   const total = tableRows.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   currentPage = Math.min(Math.max(1, currentPage), pages);
@@ -735,6 +832,37 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
       </tr>`;
     }).join('');
 
+  } else if (stream === 'products') {
+    tbody.innerHTML = slice.map(t => {
+      const m          = txnMetrics(t);
+      const isRefunded = (t.status || '').toLowerCase() === 'refunded';
+      const amtColor   = isRefunded ? '#dc2626' : '#059669';
+      const discHtml   = Number(t.discount || 0) > 0
+        ? `−${fmt(t.discount)}`
+        : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
+      const finalAmt   = isRefunded
+        ? -Number(t.refund || 0)
+        : Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+      const payBadge   = isRefunded
+        ? '<span class="badge badge-refunded">Refunded</span>'
+        : '<span class="badge badge-paid">Paid</span>';
+
+      return `<tr>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
+        <td style="color:#64748b;font-size:0.84rem;white-space:nowrap;">${escHtml(t.time || '—')}</td>
+        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer || 'Walk-in')}</td>
+        <td><span class="chip">${escHtml(t.service_or_item)}</span></td>
+        <td><span class="chip">${escHtml(t.category || '—')}</span></td>
+        <td><span class="chip">${escHtml(t.staff || '—')}</span></td>
+        <td style="font-weight:600;color:${Number(t.units || 0) < 0 ? '#dc2626' : '#0f172a'};">${Number(t.units || 0).toLocaleString('en-IN')}</td>
+        <td style="font-weight:700;color:${amtColor};">${fmt(t.gross)}</td>
+        <td style="color:#ef4444;font-weight:600;">${discHtml}</td>
+        <td style="font-weight:700;color:${amtColor};">${fmt(finalAmt)}</td>
+        <td>${methodPill(t.payment_mode)}</td>
+        <td>${payBadge}</td>
+      </tr>`;
+    }).join('');
+
   } else {
     tbody.innerHTML = slice.map(t => {
       const m  = txnMetrics(t);
@@ -787,6 +915,16 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
       const nColor = currentTotals.net < 0 ? '#b91c1c' : '#059669';
       tfoot.innerHTML = `<tr>
         <td colspan="5">Bookings Net Revenue (Realised)</td>
+        <td>${fmt(currentTotals.gross)}</td>
+        <td style="color:#ef4444;">${currentTotals.discount > 0 ? '−' + fmt(currentTotals.discount) : '₹0.00'}</td>
+        <td style="color:${nColor};">${fmt(currentTotals.net)}</td>
+        <td colspan="2"></td>
+      </tr>`;
+    } else if (currentTotals.mode === 'products') {
+      const nColor = currentTotals.net < 0 ? '#b91c1c' : '#059669';
+      tfoot.innerHTML = `<tr>
+        <td colspan="6">Products Net Revenue (Realised)</td>
+        <td style="color:${currentTotals.netUnits < 0 ? '#b91c1c' : '#0f172a'};">${currentTotals.netUnits.toLocaleString('en-IN')}</td>
         <td>${fmt(currentTotals.gross)}</td>
         <td style="color:#ef4444;">${currentTotals.discount > 0 ? '−' + fmt(currentTotals.discount) : '₹0.00'}</td>
         <td style="color:${nColor};">${fmt(currentTotals.net)}</td>
@@ -885,6 +1023,27 @@ function exportCSV() {
         finalAmt.toFixed(2),
         `"${t.status || ''}"`,
         `"${t.booking_status || ''}"`,
+      ].join(',');
+    });
+  } else if (stream === 'products') {
+    csvRows = tableRows.map(t => {
+      const isRefunded = (t.status || '').toLowerCase() === 'refunded';
+      const finalAmt   = isRefunded
+        ? -Number(t.refund || 0)
+        : Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+      return [
+        `"${t.date}"`,
+        `"${t.time || ''}"`,
+        `"${(t.customer || 'Walk-in').replace(/"/g, '""')}"`,
+        `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
+        `"${(t.category || '').replace(/"/g, '""')}"`,
+        `"${(t.staff || '').replace(/"/g, '""')}"`,
+        Number(t.units || 0),
+        Number(t.gross || 0).toFixed(2),
+        Number(t.discount || 0).toFixed(2),
+        finalAmt.toFixed(2),
+        `"${(t.payment_mode || '').toUpperCase()}"`,
+        `"${t.status || ''}"`,
       ].join(',');
     });
   } else {
