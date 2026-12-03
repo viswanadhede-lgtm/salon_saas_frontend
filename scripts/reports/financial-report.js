@@ -49,7 +49,7 @@ const MOCK_REVENUE_TXNS = [
   { id: 'BK-9042', date: daysAgoIso(0), time: '01:00 PM', stream: 'bookings',    customer: 'Neha Kapoor',    service_or_item: 'Bridal Glow Facial',      payment_mode: 'card', gross: 2400, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
   { id: 'BK-9043', date: daysAgoIso(0), time: '04:30 PM', stream: 'bookings',    customer: 'Rohan Verma',    service_or_item: 'Beard Trim & Styling',    payment_mode: '',     gross: 650,  discount: 0,   refund: 0,    status: 'unpaid',   booking_status: 'no-show',   staff: 'Ravi Kumar'   },
   { id: 'PS-3018', date: daysAgoIso(0), time: '05:15 PM', stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      category: 'Hair Care', payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 2 },
-  { id: 'MM-5109', date: daysAgoIso(0), time: '06:00 PM', stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
+  { id: 'MM-5109', date: daysAgoIso(0), time: '06:00 PM', stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
 
   // ── Yesterday (day 1) ──
   { id: 'BK-9035', date: daysAgoIso(1), time: '11:00 AM', stream: 'bookings',    customer: 'Vikram Joshi',   service_or_item: 'Keratin Treatment',       payment_mode: 'card', gross: 3200, discount: 200, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
@@ -59,22 +59,23 @@ const MOCK_REVENUE_TXNS = [
 
   // ── 3 Days Ago ──
   { id: 'BK-9028', date: daysAgoIso(3), time: '12:00 PM', stream: 'bookings',    customer: 'Divya Krishnan', service_or_item: 'Root Touch-Up & Wash',    payment_mode: 'cash', gross: 1550, discount: 100, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'MM-5104', date: daysAgoIso(3), time: '02:30 PM', stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold 6-Month Plan',       payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
+  { id: 'MM-5104', date: daysAgoIso(3), time: '02:30 PM', stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold',                    duration: 6,           payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
   { id: 'PS-3007', date: daysAgoIso(3), time: '05:00 PM', stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      category: 'Skin Care', payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar',   units: 1 },
 
   // ── 5 Days Ago ──
   { id: 'BK-9019', date: daysAgoIso(5), time: '02:00 PM', stream: 'bookings',    customer: 'Tanya Bose',     service_or_item: 'Smoothening Session',     payment_mode: 'upi',  gross: 4200, discount: 300, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
   { id: 'BK-9020', date: daysAgoIso(5), time: '05:30 PM', stream: 'bookings',    customer: 'Karan Gill',     service_or_item: 'Anti-Dandruff Therapy',   payment_mode: '',     gross: 1100, discount: 0,   refund: 0,    status: 'unpaid',   booking_status: 'booked',    staff: 'Priya Sharma' },
-  { id: 'MM-5101', date: daysAgoIso(5), time: '06:45 PM', stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond Annual Plan',     payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar',   membership_status: 'refunded' },
+  { id: 'MM-5103', date: daysAgoIso(5), time: '06:15 PM', stream: 'memberships', customer: 'Aditi Sharma',   service_or_item: 'Silver',                  duration: 3,           payment_mode: 'upi',  gross: 1199, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'cancelled' },
+  { id: 'MM-5101', date: daysAgoIso(5), time: '06:45 PM', stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar',   membership_status: 'refunded' },
 
   // ── 11 Days Ago (visible in 30 Days) ──
   { id: 'BK-8994', date: daysAgoIso(11), time: '11:30 AM', stream: 'bookings',    customer: 'Nikhil Sharma', service_or_item: 'Global Hair Color',       payment_mode: 'card', gross: 3600, discount: 250, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
   { id: 'PS-2988', date: daysAgoIso(11), time: '01:45 PM', stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         category: 'Skin Care', payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 3 },
-  { id: 'MM-5092', date: daysAgoIso(11), time: '04:20 PM', stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond Annual Plan',     payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'active' },
+  { id: 'MM-5092', date: daysAgoIso(11), time: '04:20 PM', stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'active' },
 
   // ── 18 Days Ago (visible in 30 Days) ──
   { id: 'BK-8971', date: daysAgoIso(18), time: '04:00 PM', stream: 'bookings',    customer: 'Simran Kaur',   service_or_item: 'De-Tan & Cleanup',        payment_mode: 'cash', gross: 1250, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ravi Kumar'   },
-  { id: 'MM-5085', date: daysAgoIso(18), time: '05:10 PM', stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver 3-Month Plan',     payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'expired' },
+  { id: 'MM-5085', date: daysAgoIso(18), time: '05:10 PM', stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver',                  duration: 3,           payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'expired' },
   { id: 'PS-2972', date: daysAgoIso(18), time: '07:00 PM', stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      category: 'Hair Care', payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 1 },
 ];
 
@@ -204,6 +205,12 @@ function txnMetrics(t) {
   }
   if (st === 'refunded') {
     const ref = Number(t.refund || 0);
+    // In-place membership refund retains original catalog gross & discount (so net = 0 when fully refunded)
+    if (t.stream === 'memberships') {
+      const gross = Number(t.gross || 0);
+      const disc  = Number(t.discount || 0);
+      return { gross, discount: disc, refund: ref, net: gross - disc - ref, due: 0 };
+    }
     return { gross: 0, discount: 0, refund: ref, net: -ref, due: 0 };
   }
   // unpaid / pending — excluded from realised net, counted in dues
@@ -294,14 +301,20 @@ function summarizeStream(txns) {
     if (t.stream === 'products' && (st === 'paid' || st === 'refunded')) {
       acc.netUnits += Number(t.units || 0);
     }
-    if (t.stream === 'memberships' && (memSt === 'active' || memSt === 'expired')) {
-      acc.validMemberships += 1;
+    if (t.stream === 'memberships') {
+      if (memSt === 'active')    acc.activeCount    += 1;
+      else if (memSt === 'expired')   acc.expiredCount   += 1;
+      else if (memSt === 'cancelled') acc.cancelledCount += 1;
+      if (memSt === 'active' || memSt === 'expired') {
+        acc.validMemberships += 1;
+      }
     }
     return acc;
   }, {
     gross: 0, discount: 0, refund: 0, net: 0, due: 0,
     paidCount: 0, refCount: 0, dueCount: 0, netUnits: 0, validMemberships: 0,
     completedCount: 0, cancelledCount: 0, noshowCount: 0,
+    activeCount: 0, expiredCount: 0,
   });
 }
 
@@ -494,42 +507,41 @@ function updateKPIs(stream) {
     return;
   }
 
-  // ── GROUP B3: MEMBERSHIPS ────────────────────────────────────────────────
-  const sData      = mem;
-  const labelTitle = streamLabel(stream);
-  const sharePct   = (totalNetRev > 0 && sData.net > 0) ? ((sData.net / totalNetRev) * 100).toFixed(1) : '0.0';
-  const deductions = sData.discount + sData.refund;
-  const avgOrder   = sData.paidCount > 0 ? sData.net / sData.paidCount : 0;
+  // ── GROUP B3: MEMBERSHIPS (approved 5 cards from screenshot) ─────────────
+  const memShare      = (totalNetRev > 0 && mem.net > 0) ? ((mem.net / totalNetRev) * 100).toFixed(1) : '0.0';
+  const memDeductions = mem.discount + mem.refund;
+  const memSoldTotal  = mem.activeCount + mem.expiredCount + mem.cancelledCount;
+  const avgMemVal     = memSoldTotal > 0 ? mem.net / memSoldTotal : 0;
 
   setCard(1, {
-    label: `${labelTitle} Net`,
-    value: fmt(sData.net),
-    sub:   `Gross: ${fmt(sData.gross)}`,
-    color: sData.net < 0 ? ACCENT.red : ACCENT.green,
+    label: 'Membership Net Revenue',
+    value: fmt(mem.net),
+    sub:   `Gross Membership Revenue: ${fmt(mem.gross)}`,
+    color: mem.net < 0 ? ACCENT.red : ACCENT.green,
   });
   setCard(2, {
-    label: 'Paid Transactions',
-    value: sData.paidCount.toLocaleString('en-IN'),
-    sub:   `${sData.refCount} refunded • ${sData.dueCount} unpaid`,
-    color: ACCENT.sky,
-  });
-  setCard(3, {
     label: 'Revenue Share',
-    value: `${sharePct}%`,
-    sub:   `${fmt(sData.net)} of ${fmt(totalNetRev)} net`,
+    value: `${memShare}%`,
+    sub:   `Total Revenue: ${fmt(totalNetRev)} • Membership Net Revenue: ${fmt(mem.net)}`,
     color: ACCENT.purple,
   });
-  setCard(4, {
+  setCard(3, {
     label: 'Discounts & Refunds',
-    value: fmt(deductions),
-    sub:   `Disc: ${fmt(sData.discount)} • Ref: ${fmt(sData.refund)}`,
-    color: ACCENT.red,
+    value: fmt(memDeductions),
+    sub:   `Discounts: ${fmt(mem.discount)} • Refunds: ${fmt(mem.refund)}`,
+    color: ACCENT.amber,
+  });
+  setCard(4, {
+    label: 'Memberships Sold',
+    value: memSoldTotal.toLocaleString('en-IN'),
+    sub:   `Active: ${mem.activeCount} • Expired: ${mem.expiredCount} • Cancelled: ${mem.cancelledCount}`,
+    color: ACCENT.sky,
   });
   setCard(5, {
-    label: 'Avg Order Value',
-    value: fmt(avgOrder),
-    sub:   `Across ${sData.paidCount} paid order${sData.paidCount !== 1 ? 's' : ''}`,
-    color: ACCENT.amber,
+    label: 'Average Membership Value',
+    value: fmt(avgMemVal),
+    sub:   `Net Revenue: ${fmt(mem.net)} • Memberships Sold: ${memSoldTotal.toLocaleString('en-IN')}`,
+    color: ACCENT.indigo,
   });
 }
 
@@ -686,36 +698,37 @@ function buildAndRenderTable(stream) {
     currentTotals = rawRows.length > 0 ? { mode: 'products', ...sSum } : null;
 
   } else {
-    if (titleEl)  titleEl.textContent  = `${streamLabel(stream)} Transactions`;
-    if (searchEl) searchEl.placeholder = 'Search customer, ref #, item, mode, staff…';
+    // ── MEMBERSHIPS TABLE (10 columns matching membership-report.html) ──────
+    if (titleEl)  titleEl.textContent  = 'Membership Purchases';
+    if (searchEl) searchEl.placeholder = 'Search customer, plan, staff, status…';
 
     currentColumns = [
-      { key: 'date',            label: 'Date' },
-      { key: 'id',              label: 'Ref #' },
-      { key: 'customer',        label: 'Customer' },
-      { key: 'service_or_item', label: 'Item / Service' },
-      { key: 'payment_mode',    label: 'Mode' },
-      { key: 'gross',           label: 'Gross' },
-      { key: 'discount',        label: 'Discount' },
-      { key: 'refund',          label: 'Refund' },
-      { key: 'net',             label: 'Net Realised' },
-      { key: 'status',          label: 'Status' },
+      { key: 'purchase_date',  label: 'Purchase Date' },
+      { key: 'customer',       label: 'Customer' },
+      { key: 'plan',           label: 'Plan' },
+      { key: 'duration',       label: 'Duration' },
+      { key: 'amount',         label: 'Amount' },
+      { key: 'discount',       label: 'Discount' },
+      { key: 'final_amount',   label: 'Final Amount' },
+      { key: 'staff',          label: 'Staff' },
+      { key: 'payment_status', label: 'Payment Status' },
+      { key: 'status',         label: 'Status' },
     ];
 
     rawRows = scopedTxns
-      .filter(t => t.stream === stream)
+      .filter(t => t.stream === 'memberships')
       .sort((a, b) => b.date.localeCompare(a.date));
 
     if (query) {
       rawRows = rawRows.filter(t =>
-        `${t.date} ${fmtShortDate(t.date)} ${t.id} ${t.customer} ${t.service_or_item} ${t.payment_mode} ${t.status} ${t.staff}`
+        `${t.date} ${fmtShortDate(t.date)} ${t.customer} ${t.service_or_item} ${t.staff} ${t.status} ${t.membership_status || ''}`
           .toLowerCase()
           .includes(query)
       );
     }
 
     const sSum = summarizeStream(rawRows);
-    currentTotals = rawRows.length > 0 ? { mode: 'stream', ...sSum } : null;
+    currentTotals = rawRows.length > 0 ? { mode: 'memberships', ...sSum } : null;
   }
 
   tableRows   = rawRows;
@@ -730,7 +743,7 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
   const badge = document.getElementById('tableCountBadge');
   const info  = document.getElementById('paginationInfo');
 
-  const unit  = stream === 'all' ? 'day' : stream === 'bookings' ? 'booking' : stream === 'products' ? 'sale' : stream === 'expenses' ? 'entr' : 'record';
+  const unit  = stream === 'all' ? 'day' : stream === 'bookings' ? 'booking' : stream === 'products' ? 'sale' : stream === 'memberships' ? 'purchase' : stream === 'expenses' ? 'entr' : 'record';
   const total = tableRows.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   currentPage = Math.min(Math.max(1, currentPage), pages);
@@ -864,28 +877,41 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
     }).join('');
 
   } else {
+    // ── MEMBERSHIPS ROWS (10 columns matching membership-report.js) ──────────
     tbody.innerHTML = slice.map(t => {
-      const m  = txnMetrics(t);
-      const st = (t.status || '').toLowerCase();
-      const statusBadge = st === 'paid'
+      const paySt      = (t.status || 'paid').toLowerCase();
+      const memSt      = (t.membership_status || 'active').toLowerCase();
+      const finalAmt   = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+      const amtColor   = memSt === 'active' ? '#059669'
+                       : memSt === 'expired' ? '#64748b'
+                       : memSt === 'cancelled' ? '#d97706'
+                       : '#dc2626';
+      const discHtml   = Number(t.discount || 0) > 0
+        ? `−${fmt(t.discount)}`
+        : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
+      const durText    = t.duration ? `${t.duration} Month${t.duration !== 1 ? 's' : ''}` : '—';
+      const payBadge   = paySt === 'paid'
         ? '<span class="badge badge-paid">Paid</span>'
-        : st === 'refunded'
+        : paySt === 'refunded'
         ? '<span class="badge badge-refunded">Refunded</span>'
         : '<span class="badge badge-unpaid">Unpaid</span>';
-      const modeCell = t.payment_mode ? escHtml(t.payment_mode.toUpperCase()) : '<span style="color:#94a3b8;">—</span>';
-      const netColor = m.net < 0 ? '#b91c1c' : m.net > 0 ? '#059669' : '#64748b';
+      const memLabel   = memSt.charAt(0).toUpperCase() + memSt.slice(1);
+      const memClass   = memSt === 'active' ? 'badge-mem-active'
+                       : memSt === 'expired' ? 'badge-mem-expired'
+                       : memSt === 'cancelled' ? 'badge-mem-cancelled'
+                       : 'badge-mem-refunded';
 
       return `<tr>
-        <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
-        <td style="color:#64748b;font-weight:600;">${escHtml(t.id)}</td>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
         <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer)}</td>
-        <td>${escHtml(t.service_or_item)}</td>
-        <td>${modeCell}</td>
-        <td>${m.gross > 0 ? fmt(m.gross) : '<span style="color:#94a3b8;">—</span>'}</td>
-        <td style="color:#f59e0b;font-weight:600;">${m.discount > 0 ? '−' + fmt(m.discount) : '<span style="color:#94a3b8;">—</span>'}</td>
-        <td style="color:#b91c1c;font-weight:600;">${m.refund > 0 ? fmt(m.refund) : '<span style="color:#94a3b8;">—</span>'}</td>
-        <td style="font-weight:700;color:${netColor};">${fmt(m.net)}</td>
-        <td>${statusBadge}</td>
+        <td><span style="font-weight:600;color:#4f46e5;">${escHtml(t.service_or_item)}</span></td>
+        <td style="color:#64748b;white-space:nowrap;">${escHtml(durText)}</td>
+        <td style="font-weight:600;color:#0f172a;">${fmt(t.gross)}</td>
+        <td style="color:#ef4444;font-weight:600;">${discHtml}</td>
+        <td style="font-weight:700;color:${amtColor};">${fmt(finalAmt)}</td>
+        <td style="color:#334155;font-weight:500;white-space:nowrap;">${escHtml(t.staff || '—')}</td>
+        <td>${payBadge}</td>
+        <td><span class="badge ${memClass}">${escHtml(memLabel)}</span></td>
       </tr>`;
     }).join('');
   }
@@ -933,12 +959,11 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
     } else {
       const nColor = currentTotals.net < 0 ? '#b91c1c' : '#059669';
       tfoot.innerHTML = `<tr>
-        <td colspan="5">Stream Total</td>
+        <td colspan="4">Memberships Net Revenue (Realised)</td>
         <td>${fmt(currentTotals.gross)}</td>
-        <td style="color:#f59e0b;">${currentTotals.discount > 0 ? '−' + fmt(currentTotals.discount) : '₹0.00'}</td>
-        <td style="color:#b91c1c;">${fmt(currentTotals.refund)}</td>
+        <td style="color:#ef4444;">${currentTotals.discount > 0 ? '−' + fmt(currentTotals.discount) : '₹0.00'}</td>
         <td style="color:${nColor};">${fmt(currentTotals.net)}</td>
-        <td></td>
+        <td colspan="3"></td>
       </tr>`;
     }
   } else if (tfoot) {
@@ -1048,18 +1073,19 @@ function exportCSV() {
     });
   } else {
     csvRows = tableRows.map(t => {
-      const m = txnMetrics(t);
+      const finalAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+      const durText  = t.duration ? `${t.duration} Month${t.duration !== 1 ? 's' : ''}` : '';
       return [
         `"${t.date}"`,
-        `"${t.id}"`,
         `"${(t.customer || '').replace(/"/g, '""')}"`,
         `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
-        `"${(t.payment_mode || '').toUpperCase()}"`,
-        m.gross.toFixed(2),
-        m.discount.toFixed(2),
-        m.refund.toFixed(2),
-        m.net.toFixed(2),
+        `"${durText}"`,
+        Number(t.gross || 0).toFixed(2),
+        Number(t.discount || 0).toFixed(2),
+        finalAmt.toFixed(2),
+        `"${(t.staff || '').replace(/"/g, '""')}"`,
         `"${t.status || ''}"`,
+        `"${t.membership_status || ''}"`,
       ].join(',');
     });
   }
