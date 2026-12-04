@@ -1,20 +1,23 @@
 /**
- * financial-report.js — Financial Report (Phase 1: Pure Frontend / Mock Data)
+ * financial-report.js — Financial Report (Phase 2: Live Supabase RPC)
  *
- * Strictly Phase 1 frontend prototype — zero backend/Supabase queries yet.
- * Once UI, filters, 5 dynamic stat cards, and table modes are approved,
- * Phase 2 will wire this page to a hardened Supabase RPC (`get_financial_report_data`).
+ * Data source : public.get_financial_report_data (Supabase RPC)
+ * Tables read : app.bookings_for_business_transaction, app.sales_for_business_transactions,
+ *               app.discount_usages, app.membership_purchases, app.expenses
+ *               (Completely bypasses app.business_transactions.)
  *
  * Streams:
  *   'all'         -> Group A: Overview (Net Revenue, Bookings, POS, Memberships, Net Expenses)
- *   'bookings'    -> Group B1: Bookings Revenue (approved 5 cards + 10-col Bookings table)
- *   'products'    -> Group B2: Product Sales breakdown + transaction ledger
- *   'memberships' -> Group B3: Memberships breakdown + transaction ledger
- *   'expenses'    -> Group B4: Operating Expenses breakdown + expense register
+ *   'bookings'    -> Group B1: Bookings Revenue (5 cards + 10-col Bookings table)
+ *   'products'    -> Group B2: Product Sales (5 cards + 12-col Product Sales table)
+ *   'memberships' -> Group B3: Memberships (5 cards + 10-col Membership Purchases table)
+ *   'expenses'    -> Group B4: Operating Expenses (5 cards + 5-col Expenses table)
  */
 
+import { supabase } from '../../lib/supabase.js';
+
 // ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS & SEMANTIC ACCENT PALETTE (matches sibling report pages)
+// CONSTANTS & SEMANTIC ACCENT PALETTE
 // ─────────────────────────────────────────────────────────────────────────────
 const PAGE_SIZE    = 20;
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -29,77 +32,67 @@ const ACCENT = {
 };
 
 const METHOD_STYLES = {
-  upi:  { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
-  card: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
-  cash: { bg: '#fefce8', color: '#a16207', border: '#fef08a' },
+  upi:   { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+  card:  { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+  cash:  { bg: '#fefce8', color: '#a16207', border: '#fef08a' },
+  other: { bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' },
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DYNAMIC MOCK DATA GENERATOR (relative to Today so Today/7d/30d always populate)
-// ─────────────────────────────────────────────────────────────────────────────
-function daysAgoIso(days) {
-  const now = new Date();
-  const d   = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
-}
-
-const MOCK_REVENUE_TXNS = [
-  // ── Today (day 0) ──
-  { id: 'BK-9041', date: daysAgoIso(0), time: '10:30 AM', stream: 'bookings',    customer: 'Aarav Mehta',    service_or_item: 'Haircut & Spa Combo',     payment_mode: 'upi',  gross: 1800, discount: 150, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'BK-9042', date: daysAgoIso(0), time: '01:00 PM', stream: 'bookings',    customer: 'Neha Kapoor',    service_or_item: 'Bridal Glow Facial',      payment_mode: 'card', gross: 2400, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
-  { id: 'BK-9043', date: daysAgoIso(0), time: '04:30 PM', stream: 'bookings',    customer: 'Rohan Verma',    service_or_item: 'Beard Trim & Styling',    payment_mode: '',     gross: 650,  discount: 0,   refund: 0,    status: 'unpaid',   booking_status: 'no-show',   staff: 'Ravi Kumar'   },
-  { id: 'PS-3018', date: daysAgoIso(0), time: '05:15 PM', stream: 'products',    customer: 'Savitri Nair',   service_or_item: 'Keratin Serum (2x)',      category: 'Hair Care', payment_mode: 'cash', gross: 1450, discount: 50,  refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 2 },
-  { id: 'MM-5109', date: daysAgoIso(0), time: '06:00 PM', stream: 'memberships', customer: 'Kavya Iyer',     service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'upi',  gross: 2999, discount: 100, refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
-
-  // ── Yesterday (day 1) ──
-  { id: 'BK-9035', date: daysAgoIso(1), time: '11:00 AM', stream: 'bookings',    customer: 'Vikram Joshi',   service_or_item: 'Keratin Treatment',       payment_mode: 'card', gross: 3200, discount: 200, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'BK-9036', date: daysAgoIso(1), time: '03:15 PM', stream: 'bookings',    customer: 'Pooja Desai',    service_or_item: 'Manicure & Pedicure',     payment_mode: 'upi',  gross: 900,  discount: 0,   refund: 900,  status: 'refunded', booking_status: 'cancelled', staff: 'Ravi Kumar'   },
-  { id: 'PS-3012', date: daysAgoIso(1), time: '04:00 PM', stream: 'products',    customer: 'Meera Rao',      service_or_item: 'Argan Shampoo, Hair Mask', category: 'Hair Care', payment_mode: 'cash', gross: 1850, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 2 },
-  { id: 'PS-3013', date: daysAgoIso(1), time: '06:30 PM', stream: 'products',    customer: 'Siddharth Sen',  service_or_item: 'Hair Wax Return',         category: 'Styling',   payment_mode: 'cash', gross: 399,  discount: 0,   refund: 399,  status: 'refunded', staff: 'Ravi Kumar',   units: -1 },
-
-  // ── 3 Days Ago ──
-  { id: 'BK-9028', date: daysAgoIso(3), time: '12:00 PM', stream: 'bookings',    customer: 'Divya Krishnan', service_or_item: 'Root Touch-Up & Wash',    payment_mode: 'cash', gross: 1550, discount: 100, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'MM-5104', date: daysAgoIso(3), time: '02:30 PM', stream: 'memberships', customer: 'Arjun Malhotra', service_or_item: 'Gold',                    duration: 6,           payment_mode: 'card', gross: 1999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'active' },
-  { id: 'PS-3007', date: daysAgoIso(3), time: '05:00 PM', stream: 'products',    customer: 'Walk-in Client', service_or_item: 'Vitamin C Cleanser',      category: 'Skin Care', payment_mode: 'upi',  gross: 799,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Ravi Kumar',   units: 1 },
-
-  // ── 5 Days Ago ──
-  { id: 'BK-9019', date: daysAgoIso(5), time: '02:00 PM', stream: 'bookings',    customer: 'Tanya Bose',     service_or_item: 'Smoothening Session',     payment_mode: 'upi',  gross: 4200, discount: 300, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ananya Singh' },
-  { id: 'BK-9020', date: daysAgoIso(5), time: '05:30 PM', stream: 'bookings',    customer: 'Karan Gill',     service_or_item: 'Anti-Dandruff Therapy',   payment_mode: '',     gross: 1100, discount: 0,   refund: 0,    status: 'unpaid',   booking_status: 'booked',    staff: 'Priya Sharma' },
-  { id: 'MM-5103', date: daysAgoIso(5), time: '06:15 PM', stream: 'memberships', customer: 'Aditi Sharma',   service_or_item: 'Silver',                  duration: 3,           payment_mode: 'upi',  gross: 1199, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'cancelled' },
-  { id: 'MM-5101', date: daysAgoIso(5), time: '06:45 PM', stream: 'memberships', customer: 'Sneha Kulkarni', service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'cash', gross: 2999, discount: 120, refund: 2879, status: 'refunded', staff: 'Ravi Kumar',   membership_status: 'refunded' },
-
-  // ── 11 Days Ago (visible in 30 Days) ──
-  { id: 'BK-8994', date: daysAgoIso(11), time: '11:30 AM', stream: 'bookings',    customer: 'Nikhil Sharma', service_or_item: 'Global Hair Color',       payment_mode: 'card', gross: 3600, discount: 250, refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Priya Sharma' },
-  { id: 'PS-2988', date: daysAgoIso(11), time: '01:45 PM', stream: 'products',    customer: 'Ritu Agarwal',  service_or_item: 'Skin Care Combo',         category: 'Skin Care', payment_mode: 'upi',  gross: 2499, discount: 199, refund: 0,    status: 'paid',     staff: 'Ananya Singh', units: 3 },
-  { id: 'MM-5092', date: daysAgoIso(11), time: '04:20 PM', stream: 'memberships', customer: 'Harsh Patel',   service_or_item: 'Diamond',                 duration: 12,          payment_mode: 'upi',  gross: 2999, discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', membership_status: 'active' },
-
-  // ── 18 Days Ago (visible in 30 Days) ──
-  { id: 'BK-8971', date: daysAgoIso(18), time: '04:00 PM', stream: 'bookings',    customer: 'Simran Kaur',   service_or_item: 'De-Tan & Cleanup',        payment_mode: 'cash', gross: 1250, discount: 0,   refund: 0,    status: 'paid',     booking_status: 'completed', staff: 'Ravi Kumar'   },
-  { id: 'MM-5085', date: daysAgoIso(18), time: '05:10 PM', stream: 'memberships', customer: 'Deepak Jain',   service_or_item: 'Silver',                  duration: 3,           payment_mode: 'cash', gross: 1199, discount: 50,  refund: 0,    status: 'paid',     staff: 'Ananya Singh', membership_status: 'expired' },
-  { id: 'PS-2972', date: daysAgoIso(18), time: '07:00 PM', stream: 'products',    customer: 'Anjali Menon',  service_or_item: 'Scalp Tonic Bottle',      category: 'Hair Care', payment_mode: 'card', gross: 950,  discount: 0,   refund: 0,    status: 'paid',     staff: 'Priya Sharma', units: 1 },
-];
-
-const MOCK_EXPENSES = [
-  { id: 'EXP-109', date: daysAgoIso(0),  category: 'Utilities',   notes: 'Monthly Electricity & AC Bill',    amount: 3200,  staff: 'Admin Desk',   status: 'active' },
-  { id: 'EXP-108', date: daysAgoIso(1),  category: 'Products',    notes: 'Loreal Color Developer Restock',   amount: 4800,  staff: 'Ravi Kumar',   status: 'active' },
-  { id: 'EXP-107', date: daysAgoIso(3),  category: 'Marketing',   notes: 'Instagram Festive Promo Boost',    amount: 1500,  staff: 'Admin Desk',   status: 'active' },
-  { id: 'EXP-106', date: daysAgoIso(5),  category: 'Maintenance', notes: 'Steam Machine Servicing',          amount: 1250,  staff: 'Priya Sharma', status: 'active' },
-  { id: 'EXP-104', date: daysAgoIso(11), category: 'Salary',      notes: 'Mid-Month Staff Advance Payouts',  amount: 18500, staff: 'Admin Desk',   status: 'active' },
-  { id: 'EXP-101', date: daysAgoIso(18), category: 'Rent',        notes: 'Salon Floor Monthly Lease',        amount: 22000, staff: 'Admin Desk',   status: 'active' },
-];
+const EXP_CAT_CLASSES = {
+  rent:        'badge-exp-rent',
+  salary:      'badge-exp-salary',
+  products:    'badge-exp-products',
+  utilities:   'badge-exp-utilities',
+  maintenance: 'badge-exp-maintenance',
+  marketing:   'badge-exp-marketing',
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // STATE
 // ─────────────────────────────────────────────────────────────────────────────
-let scopedTxns         = [];
-let scopedExpenses     = [];
-let tableRows          = [];   // rendered rows (after search)
-let currentColumns     = [];   // active column definitions for CSV/rendering
-let currentTotals      = null; // footer totals object when applicable
+let rpcPayload         = null; // Cached payload { period, stat_cards, daily_pl, transactions }
+let tableRows          = [];   // Active filtered + searched rows for rendering/export
+let currentColumns     = [];   // Active column descriptors
+let currentTotals      = null; // Active footer summary
 let currentPage        = 1;
 let activeDatePreset   = 'today';
 let appliedCustomStart = '';
 let appliedCustomEnd   = '';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTEXT HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function getAppCtx() {
+  try { return JSON.parse(localStorage.getItem('appContext') || '{}'); } catch { return {}; }
+}
+
+function resolveCompanyId() {
+  const c = localStorage.getItem('company_id');
+  if (c && c !== 'null' && c !== 'undefined' && c !== 'all') return c;
+  const ctx = getAppCtx();
+  return ctx.company?.company_id || ctx.company?.id || null;
+}
+
+function resolveBranchId() {
+  const b = localStorage.getItem('active_branch_id') || localStorage.getItem('branch_id');
+  return (b && b !== 'all' && b !== 'null' && b !== 'undefined') ? b : null;
+}
+
+function unwrapRpcResult(data) {
+  if (!data) return {};
+  let res = data;
+  if (typeof res === 'string') {
+    try { res = JSON.parse(res); } catch { /* ignore */ }
+  }
+  if (Array.isArray(res)) res = res[0] || {};
+  if (res && typeof res === 'object' && res.get_financial_report_data) {
+    res = res.get_financial_report_data;
+  }
+  if (typeof res === 'string') {
+    try { res = JSON.parse(res); } catch { /* ignore */ }
+  }
+  return (res && typeof res === 'object') ? res : {};
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FORMAT HELPERS
@@ -107,7 +100,7 @@ let appliedCustomEnd   = '';
 function fmt(n) {
   const num = Number(n || 0);
   const abs = Math.abs(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return (num < 0 ? '-₹' : '₹') + abs;
+  return (num < 0 ? '−₹' : '₹') + abs;
 }
 
 function fmtShortDate(isoStr) {
@@ -127,29 +120,39 @@ function escHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function streamLabel(s) {
-  if (s === 'bookings')    return 'Bookings';
-  if (s === 'products')    return 'Product Sales';
-  if (s === 'memberships') return 'Memberships';
-  if (s === 'expenses')    return 'Operating Expenses';
-  return 'All Streams (P&L)';
+function normalizeStatus(raw) {
+  return String(raw || '').toLowerCase().trim();
+}
+
+function listFromField(val) {
+  if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean);
+  return String(val || '').split(',').map(v => v.trim()).filter(Boolean);
+}
+
+function chipCell(val, deduplicate = false) {
+  let items = listFromField(val);
+  if (deduplicate) items = [...new Set(items)];
+  if (!items.length || (items.length === 1 && items[0] === '-')) {
+    return '<span style="color:#94a3b8;">—</span>';
+  }
+  const first = `<span class="chip">${escHtml(items[0])}</span>`;
+  if (items.length === 1) return first;
+  const rest  = items.slice(1).map(n => `<span class="chip">${escHtml(n)}</span>`).join('');
+  const count = items.length - 1;
+  return `<div class="chip-wrap">
+    ${first}
+    <span onclick="(function(b){var el=b.nextElementSibling;var h=el.style.display!=='flex';el.style.display=h?'flex':'none';b.textContent=h?'▲':'+${count}';})(this)"
+      style="display:inline-block;padding:2px 7px;border-radius:20px;font-size:0.7rem;font-weight:600;background:#e0e7ff;color:#4f46e5;cursor:pointer;">+${count}</span>
+    <div style="display:none;flex-wrap:wrap;gap:3px;width:100%;margin-top:3px;">${rest}</div>
+  </div>`;
 }
 
 function methodPill(raw) {
-  const key = (raw || '').toLowerCase().trim();
+  const key = normalizeStatus(raw);
   const cfg = METHOD_STYLES[key] || { bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
   const lbl = key === 'upi' ? 'UPI' : key ? key.charAt(0).toUpperCase() + key.slice(1) : '—';
   return `<span style="display:inline-block;padding:2px 9px;border-radius:6px;font-size:0.75rem;font-weight:700;background:${cfg.bg};color:${cfg.color};border:1px solid ${cfg.border};white-space:nowrap;">${escHtml(lbl)}</span>`;
 }
-
-const EXP_CAT_CLASSES = {
-  rent:        'badge-exp-rent',
-  salary:      'badge-exp-salary',
-  products:    'badge-exp-products',
-  utilities:   'badge-exp-utilities',
-  maintenance: 'badge-exp-maintenance',
-  marketing:   'badge-exp-marketing',
-};
 
 function expenseCategoryBadge(raw) {
   const label = raw ? String(raw).trim() : 'Other';
@@ -163,7 +166,7 @@ function showToast(msg, type = 'info') {
   t.textContent = msg;
   t.style.backgroundColor = type === 'error' ? '#b91c1c' : '#0f172a';
   t.className = 'toast-notification show';
-  setTimeout(() => t.classList.remove('show'), 3200);
+  setTimeout(() => t.classList.remove('show'), 3400);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -209,65 +212,287 @@ function setDefaultDates() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TRANSACTION NET MATH HELPER
+// LIVE RPC FETCH
 // ─────────────────────────────────────────────────────────────────────────────
-function txnMetrics(t) {
-  const st = (t.status || '').toLowerCase();
-  if (st === 'paid') {
-    const gross = Number(t.gross || 0);
-    const disc  = Number(t.discount || 0);
-    return { gross, discount: disc, refund: 0, net: gross - disc, due: 0 };
-  }
-  if (st === 'refunded') {
-    const ref = Number(t.refund || 0);
-    // In-place membership refund retains original catalog gross & discount (so net = 0 when fully refunded)
-    if (t.stream === 'memberships') {
-      const gross = Number(t.gross || 0);
-      const disc  = Number(t.discount || 0);
-      return { gross, discount: disc, refund: ref, net: gross - disc - ref, due: 0 };
+async function loadData() {
+  const companyId = resolveCompanyId();
+  const branchId  = resolveBranchId();
+  const { start, end } = getDateRange(activeDatePreset);
+
+  if (!companyId) {
+    const tbody = document.getElementById('tableBody');
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No company session found. Please sign in again.</td></tr>`;
     }
-    return { gross: 0, discount: 0, refund: ref, net: -ref, due: 0 };
+    return;
   }
-  // unpaid / pending — excluded from realised net, counted in dues
-  const dueAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
-  return { gross: 0, discount: 0, refund: 0, net: 0, due: dueAmt };
+
+  ['1','2','3','4','5'].forEach(i => {
+    const el = document.getElementById(`kpiVal${i}`);
+    if (el) el.textContent = '…';
+  });
+
+  const tbody = document.getElementById('tableBody');
+  if (tbody) {
+    const cols = Math.max(1, currentColumns.length || 8);
+    tbody.innerHTML = `<tr><td colspan="${cols}" class="empty-state">
+      <i data-feather="loader"></i>Loading financial data…
+    </td></tr>`;
+    if (window.feather) feather.replace();
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('get_financial_report_data', {
+      p_company_id: companyId,
+      p_branch_id:  branchId || null,
+      p_start_date: start || null,
+      p_end_date:   end   || null,
+    });
+
+    if (error) throw error;
+
+    rpcPayload = unwrapRpcResult(data);
+    applyViewFilters();
+  } catch (err) {
+    console.error('[financial-report] loadData error:', err);
+    showToast(err?.message || 'Failed to load financial report.', 'error');
+    rpcPayload    = null;
+    tableRows     = [];
+    currentTotals = null;
+    clearKPIs();
+    renderTable(document.getElementById('filterStream')?.value || 'all', { isError: true, errorMessage: err?.message });
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LOAD & FILTER MOCK DATA (Phase 1)
+// STREAM FILTERING & DYNAMIC AGGREGATION FOR FILTERED SUB-SLICES
 // ─────────────────────────────────────────────────────────────────────────────
-function applyFilters() {
-  const { start, end } = getDateRange(activeDatePreset);
-  const stream         = document.getElementById('filterStream')?.value || 'all';
-  const payMode        = document.getElementById('filterPaymentMode')?.value || 'all';
-  const statusFilter   = document.getElementById('filterStatus')?.value || 'all';
+function statusMatches(rowStatus, filterStatus) {
+  if (filterStatus === 'all') return true;
+  const st = normalizeStatus(rowStatus);
+  if (filterStatus === 'unpaid') return st === 'unpaid' || st === 'pending' || st === 'pend';
+  return st === filterStatus;
+}
 
-  // Toggle Payment Mode / Status dropdown visibility cleanly when viewing Expenses
-  const modeWrap   = document.getElementById('filterPaymentModeWrap');
-  const statusWrap = document.getElementById('filterStatusWrap');
-  const isExpenses = stream === 'expenses';
-  if (modeWrap)   modeWrap.style.display   = isExpenses ? 'none' : 'inline-flex';
-  if (statusWrap) statusWrap.style.display = isExpenses ? 'none' : 'inline-flex';
+function bookingMetricsForSlice(row, payMode) {
+  const st = normalizeStatus(row.payment_status);
+  const g  = Number(row.amount || 0);
+  const d  = Number(row.discount || 0);
+  const rf = Number(row.final_amount || row.amount || 0);
+  const pm = normalizeStatus(row.payment_method);
+  const rm = normalizeStatus(row.refund_method) || pm;
 
-  // Scope revenue transactions by date (ignore hidden mode/status filters when viewing Expenses)
-  scopedTxns = MOCK_REVENUE_TXNS.filter(t => {
-    if (start && t.date < start) return false;
-    if (end   && t.date > end)   return false;
-    if (!isExpenses && payMode !== 'all' && (t.payment_mode || '').toLowerCase() !== payMode) return false;
-    if (!isExpenses && statusFilter !== 'all' && (t.status || '').toLowerCase() !== statusFilter) return false;
-    return true;
+  if (payMode === 'all') {
+    if (st === 'paid')     return { gross: g, discount: d, refund: 0, net: g - d, match: true };
+    if (st === 'refunded') return { gross: g, discount: d, refund: rf, net: g - d - rf, match: true };
+    return { gross: 0, discount: 0, refund: 0, net: 0, match: true };
+  }
+
+  // Payment mode filtered: split-mode safe when original payment_method != refund_method
+  const payMatch = pm === payMode;
+  const refMatch = st === 'refunded' && rm === payMode;
+  if (!payMatch && !refMatch) return { gross: 0, discount: 0, refund: 0, net: 0, match: false };
+
+  const gross    = (st === 'paid' || st === 'refunded') && payMatch ? g : 0;
+  const discount = (st === 'paid' || st === 'refunded') && payMatch ? d : 0;
+  const refund   = refMatch ? rf : 0;
+  return { gross, discount, refund, net: gross - discount - refund, match: true };
+}
+
+function productMetricsForSlice(row) {
+  const st = normalizeStatus(row.payment_status);
+  if (st === 'paid') {
+    const g = Number(row.amount || 0);
+    const d = Number(row.discount || 0);
+    return { gross: g, discount: d, refund: 0, net: g - d, units: Number(row.signed_qty ?? row.qty ?? 0) };
+  }
+  if (st === 'refunded') {
+    const rf = Number(row.final_amount || 0);
+    return { gross: 0, discount: 0, refund: rf, net: -rf, units: Number(row.signed_qty ?? -(Math.abs(row.qty || 0))) };
+  }
+  return { gross: 0, discount: 0, refund: 0, net: 0, units: 0 };
+}
+
+function membershipMetricsForSlice(row) {
+  const st = normalizeStatus(row.payment_status);
+  const g  = Number(row.amount || 0);
+  const d  = (st === 'paid' || st === 'refunded') ? Number(row.discount || 0) : 0;
+  const rf = st === 'refunded'
+    ? (Number(row.refund_amount || 0) > 0 ? Number(row.refund_amount) : Number(row.final_amount || 0))
+    : 0;
+  return { gross: g, discount: d, refund: rf, net: g - d - rf };
+}
+
+function computeFilteredStats(payMode, statusFilter) {
+  const txns = rpcPayload?.transactions || {};
+  const bkRaw  = Array.isArray(txns.bookings)    ? txns.bookings    : [];
+  const psRaw  = Array.isArray(txns.products)    ? txns.products    : [];
+  const memRaw = Array.isArray(txns.memberships) ? txns.memberships : [];
+
+  const bkFiltered = [];
+  const bkStats = {
+    net_revenue: 0, gross_revenue: 0, discounts_given: 0, refunds_given: 0,
+    paid_count: 0, completed_count: 0, cancelled_count: 0, noshow_count: 0,
+  };
+  bkRaw.forEach(r => {
+    if (!statusMatches(r.payment_status, statusFilter)) return;
+    const m = bookingMetricsForSlice(r, payMode);
+    if (!m.match) return;
+    bkFiltered.push({ ...r, _slice: m });
+    bkStats.gross_revenue   += m.gross;
+    bkStats.discounts_given += m.discount;
+    bkStats.refunds_given   += m.refund;
+    bkStats.net_revenue     += m.net;
+
+    const pst = normalizeStatus(r.payment_status);
+    const bst = normalizeStatus(r.booking_status);
+    if (pst === 'paid') bkStats.paid_count += 1;
+    if (bst === 'completed') bkStats.completed_count += 1;
+    else if (bst === 'cancelled') bkStats.cancelled_count += 1;
+    else if (bst === 'no-show' || bst === 'noshow' || bst === 'no_show') bkStats.noshow_count += 1;
   });
+  bkStats.discounts_and_refunds = bkStats.discounts_given + bkStats.refunds_given;
+  bkStats.total_bookings        = bkStats.completed_count + bkStats.cancelled_count + bkStats.noshow_count;
+  bkStats.avg_booking_value     = bkStats.completed_count > 0 ? bkStats.net_revenue / bkStats.completed_count : 0;
 
-  // Scope operating expenses by date
-  scopedExpenses = MOCK_EXPENSES.filter(e => {
-    if (start && e.date < start) return false;
-    if (end   && e.date > end)   return false;
-    if ((e.status || '').toLowerCase() === 'deleted') return false;
-    return true;
+  const psFiltered = [];
+  const uniqueProds = new Set();
+  const psStats = {
+    net_revenue: 0, gross_revenue: 0, discounts_given: 0, refunds_given: 0,
+    total_units_sold: 0, transactions_count: 0,
+  };
+  psRaw.forEach(r => {
+    if (!statusMatches(r.payment_status, statusFilter)) return;
+    if (payMode !== 'all' && normalizeStatus(r.payment_method) !== payMode) return;
+    const m = productMetricsForSlice(r);
+    psFiltered.push({ ...r, _slice: m });
+    psStats.gross_revenue      += m.gross;
+    psStats.discounts_given    += m.discount;
+    psStats.refunds_given      += m.refund;
+    psStats.net_revenue        += m.net;
+    psStats.total_units_sold   += m.units;
+    psStats.transactions_count += 1;
+
+    if (normalizeStatus(r.payment_status) === 'paid') {
+      if (Array.isArray(r.product_ids) && r.product_ids.length) {
+        r.product_ids.forEach(id => { if (id) uniqueProds.add(String(id)); });
+      } else {
+        listFromField(r.products).forEach(p => uniqueProds.add(p.toLowerCase()));
+      }
+    }
   });
+  psStats.discounts_and_refunds = psStats.discounts_given + psStats.refunds_given;
+  psStats.unique_products       = uniqueProds.size;
+  psStats.avg_sale_value        = psStats.transactions_count > 0 ? psStats.net_revenue / psStats.transactions_count : 0;
 
-  updateKPIs(stream);
-  buildAndRenderTable(stream);
+  const memFiltered = [];
+  const memStats = {
+    net_revenue: 0, gross_revenue: 0, discounts_given: 0, refunds_given: 0,
+    active_count: 0, expired_count: 0, cancelled_count: 0, valid_sold_count: 0,
+  };
+  memRaw.forEach(r => {
+    if (!statusMatches(r.payment_status, statusFilter)) return;
+    if (payMode !== 'all' && normalizeStatus(r.payment_method) !== payMode) return;
+    const m = membershipMetricsForSlice(r);
+    memFiltered.push({ ...r, _slice: m });
+    memStats.gross_revenue   += m.gross;
+    memStats.discounts_given += m.discount;
+    memStats.refunds_given   += m.refund;
+    memStats.net_revenue     += m.net;
+
+    const mst = normalizeStatus(r.status);
+    if (mst === 'active') { memStats.active_count += 1; memStats.valid_sold_count += 1; }
+    else if (mst === 'expired') { memStats.expired_count += 1; memStats.valid_sold_count += 1; }
+    else if (mst === 'cancelled') memStats.cancelled_count += 1;
+  });
+  memStats.discounts_and_refunds = memStats.discounts_given + memStats.refunds_given;
+  memStats.memberships_sold      = memStats.active_count + memStats.expired_count + memStats.cancelled_count;
+  memStats.avg_membership_value  = memStats.memberships_sold > 0 ? memStats.net_revenue / memStats.memberships_sold : 0;
+
+  const totalNet   = bkStats.net_revenue + psStats.net_revenue + memStats.net_revenue;
+  const totalGross = bkStats.gross_revenue + psStats.gross_revenue + memStats.gross_revenue;
+  const totalDisc  = bkStats.discounts_given + psStats.discounts_given + memStats.discounts_given;
+  const totalRef   = bkStats.refunds_given + psStats.refunds_given + memStats.refunds_given;
+  const shareOf    = (v) => (totalNet > 0 && v > 0) ? Number(((v / totalNet) * 100).toFixed(1)) : 0;
+
+  bkStats.total_net_revenue    = totalNet;
+  bkStats.revenue_share_pct    = shareOf(bkStats.net_revenue);
+  psStats.total_net_revenue    = totalNet;
+  psStats.revenue_share_pct    = shareOf(psStats.net_revenue);
+  memStats.total_net_revenue   = totalNet;
+  memStats.revenue_share_pct   = shareOf(memStats.net_revenue);
+
+  const expCards = rpcPayload?.stat_cards?.expenses || {};
+  const expRaw   = Array.isArray(txns.expenses) ? txns.expenses : [];
+
+  // Rebuild Daily P&L from filtered slices
+  const byDate = {};
+  const ensureDate = (iso) => {
+    if (!iso) return null;
+    if (!byDate[iso]) {
+      byDate[iso] = {
+        raw_date: iso,
+        date: fmtShortDate(iso),
+        bookings_net: 0,
+        products_net: 0,
+        memberships_net: 0,
+        expenses: 0,
+      };
+    }
+    return byDate[iso];
+  };
+  bkFiltered.forEach(r => {
+    if (!['paid', 'refunded'].includes(normalizeStatus(r.payment_status)) && statusFilter !== 'unpaid') return;
+    const d = ensureDate(r.raw_date);
+    if (d) d.bookings_net += r._slice.net;
+  });
+  psFiltered.forEach(r => { const d = ensureDate(r.raw_date); if (d) d.products_net += r._slice.net; });
+  memFiltered.forEach(r => { const d = ensureDate(r.raw_date); if (d) d.memberships_net += r._slice.net; });
+  expRaw.forEach(e => { const d = ensureDate(e.raw_date); if (d) d.expenses += Number(e.amount || 0); });
+
+  const dailyPl = Object.values(byDate)
+    .sort((a, b) => b.raw_date.localeCompare(a.raw_date))
+    .map(d => {
+      const totalRev  = d.bookings_net + d.products_net + d.memberships_net;
+      const netProfit = totalRev - d.expenses;
+      const marginPct = totalRev > 0 ? Number(((netProfit / totalRev) * 100).toFixed(1)) : 0;
+      return { ...d, total_net_revenue: totalRev, net_profit: netProfit, margin_pct: marginPct };
+    });
+
+  return {
+    stat_cards: {
+      all: {
+        net_revenue:            totalNet,
+        gross_revenue:          totalGross,
+        total_discounts:        totalDisc,
+        total_refunds:          totalRef,
+        total_deductions:       totalDisc + totalRef,
+        bookings_net:           bkStats.net_revenue,
+        bookings_share_pct:     bkStats.revenue_share_pct,
+        bookings_paid_count:    bkStats.paid_count,
+        pos_net:                psStats.net_revenue,
+        pos_share_pct:          psStats.revenue_share_pct,
+        pos_items_sold:         psStats.total_units_sold,
+        membership_net:         memStats.net_revenue,
+        membership_share_pct:   memStats.revenue_share_pct,
+        memberships_sold_valid: memStats.valid_sold_count,
+        net_expenses:           Number(expCards.total_expenses || 0),
+        expense_entries:        Number(expCards.total_entries || 0),
+        top_expense_category:   expCards.top_category_name || '—',
+      },
+      bookings:    bkStats,
+      products:    psStats,
+      memberships: memStats,
+      expenses:    expCards,
+    },
+    daily_pl: dailyPl,
+    rows: {
+      bookings:    bkFiltered,
+      products:    psFiltered,
+      memberships: memFiltered,
+      expenses:    expRaw,
+    },
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -294,285 +519,278 @@ function setCard(n, { label, value, sub, color, isText = false }) {
   if (card) card.style.borderLeft = `3px solid ${color || ACCENT.indigo}`;
 }
 
-function summarizeStream(txns) {
-  return txns.reduce((acc, t) => {
-    const m     = txnMetrics(t);
-    const st    = (t.status || '').toLowerCase();
-    const bkSt  = (t.booking_status || '').toLowerCase();
-    const memSt = (t.membership_status || '').toLowerCase();
-    acc.gross    += m.gross;
-    acc.discount += m.discount;
-    acc.refund   += m.refund;
-    acc.net      += m.net;
-    acc.due      += m.due;
-    if (st === 'paid')     acc.paidCount += 1;
-    if (st === 'refunded') acc.refCount  += 1;
-    if (st === 'unpaid')   acc.dueCount  += 1;
-    if (t.stream === 'bookings') {
-      if (bkSt === 'completed') acc.completedCount += 1;
-      else if (bkSt === 'cancelled') acc.cancelledCount += 1;
-      else if (bkSt === 'no-show' || bkSt === 'noshow' || bkSt === 'no_show') acc.noshowCount += 1;
-    }
-    if (t.stream === 'products' && (st === 'paid' || st === 'refunded')) {
-      acc.netUnits += Number(t.units || 0);
-    }
-    if (t.stream === 'memberships') {
-      if (memSt === 'active')    acc.activeCount    += 1;
-      else if (memSt === 'expired')   acc.expiredCount   += 1;
-      else if (memSt === 'cancelled') acc.cancelledCount += 1;
-      if (memSt === 'active' || memSt === 'expired') {
-        acc.validMemberships += 1;
-      }
-    }
-    return acc;
-  }, {
-    gross: 0, discount: 0, refund: 0, net: 0, due: 0,
-    paidCount: 0, refCount: 0, dueCount: 0, netUnits: 0, validMemberships: 0,
-    completedCount: 0, cancelledCount: 0, noshowCount: 0,
-    activeCount: 0, expiredCount: 0,
-  });
+function clearKPIs() {
+  for (let i = 1; i <= 5; i++) {
+    setCard(i, { label: document.getElementById(`kpiLabel${i}`)?.textContent || `Metric ${i}`, value: '—', sub: '—', color: ACCENT.indigo });
+  }
 }
 
-function updateKPIs(stream) {
-  const bk  = summarizeStream(scopedTxns.filter(t => t.stream === 'bookings'));
-  const ps  = summarizeStream(scopedTxns.filter(t => t.stream === 'products'));
-  const mem = summarizeStream(scopedTxns.filter(t => t.stream === 'memberships'));
-  const all = summarizeStream(scopedTxns);
-
-  const totalNetRev = all.net;
-  const totalExp    = scopedExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-  const expCount    = scopedExpenses.length;
-
-  // Group expenses by category
-  const expByCat = {};
-  scopedExpenses.forEach(e => {
-    const cat = e.category || 'Other';
-    expByCat[cat] = (expByCat[cat] || 0) + Number(e.amount || 0);
-  });
-  const topExpCat = Object.entries(expByCat).sort((a, b) => b[1] - a[1])[0];
-
-  // ── GROUP A: ALL STREAMS ─────────────────────────────────────────────────
+function updateKPIs(stream, sc) {
   if (stream === 'all') {
-    const deductions = all.discount + all.refund;
-    const shareOf = (netVal) =>
-      (totalNetRev > 0 && netVal > 0) ? ((netVal / totalNetRev) * 100).toFixed(1) : '0.0';
+    const a      = sc.all || {};
+    const netRev = Number(a.net_revenue || 0);
+    const bkNet  = Number(a.bookings_net || 0);
+    const psNet  = Number(a.pos_net || 0);
+    const memNet = Number(a.membership_net || 0);
+    const expNet = Number(a.net_expenses || 0);
 
     setCard(1, {
       label: 'Net Revenue',
-      value: fmt(totalNetRev),
-      sub:   `Gross: ${fmt(all.gross)} • Deductions: ${fmt(deductions)}`,
-      color: totalNetRev < 0 ? ACCENT.red : ACCENT.green,
+      value: fmt(netRev),
+      sub:   `Gross: ${fmt(a.gross_revenue)} • Deductions: ${fmt(a.total_deductions)}`,
+      color: netRev < 0 ? ACCENT.red : ACCENT.green,
     });
     setCard(2, {
       label: 'Bookings Net Revenue',
-      value: fmt(bk.net),
-      sub:   `Revenue Share: ${shareOf(bk.net)}% • Bookings: ${bk.paidCount.toLocaleString('en-IN')}`,
-      color: bk.net < 0 ? ACCENT.red : ACCENT.sky,
+      value: fmt(bkNet),
+      sub:   `Revenue Share: ${Number(a.bookings_share_pct || 0).toFixed(1)}% • Bookings: ${Number(a.bookings_paid_count || 0).toLocaleString('en-IN')}`,
+      color: bkNet < 0 ? ACCENT.red : ACCENT.sky,
     });
     setCard(3, {
       label: 'POS Net Revenue',
-      value: fmt(ps.net),
-      sub:   `Revenue Share: ${shareOf(ps.net)}% • Items Sold: ${ps.netUnits.toLocaleString('en-IN')}`,
-      color: ps.net < 0 ? ACCENT.red : ACCENT.purple,
+      value: fmt(psNet),
+      sub:   `Revenue Share: ${Number(a.pos_share_pct || 0).toFixed(1)}% • Items Sold: ${Number(a.pos_items_sold || 0).toLocaleString('en-IN')}`,
+      color: psNet < 0 ? ACCENT.red : ACCENT.purple,
     });
     setCard(4, {
       label: 'Membership Net Revenue',
-      value: fmt(mem.net),
-      sub:   `Revenue Share: ${shareOf(mem.net)}% • Memberships Sold: ${mem.validMemberships.toLocaleString('en-IN')}`,
-      color: mem.net < 0 ? ACCENT.red : ACCENT.amber,
+      value: fmt(memNet),
+      sub:   `Revenue Share: ${Number(a.membership_share_pct || 0).toFixed(1)}% • Memberships Sold: ${Number(a.memberships_sold_valid || 0).toLocaleString('en-IN')}`,
+      color: memNet < 0 ? ACCENT.red : ACCENT.amber,
     });
     setCard(5, {
       label: 'Net Expenses',
-      value: fmt(totalExp),
-      sub:   `Expense Entries: ${expCount.toLocaleString('en-IN')} • Top Expense: ${topExpCat ? topExpCat[0] : '—'}`,
+      value: fmt(expNet),
+      sub:   `Expense Entries: ${Number(a.expense_entries || 0).toLocaleString('en-IN')} • Top Expense: ${a.top_expense_category || '—'}`,
       color: ACCENT.red,
     });
     return;
   }
 
-  // ── GROUP B1: BOOKINGS REVENUE ───────────────────────────────────────────
   if (stream === 'bookings') {
-    const bkShare      = (totalNetRev > 0 && bk.net > 0) ? ((bk.net / totalNetRev) * 100).toFixed(1) : '0.0';
-    const bkDeductions = bk.discount + bk.refund;
-    const totalPerf    = bk.completedCount + bk.cancelledCount + bk.noshowCount;
-    const avgBooking   = bk.completedCount > 0 ? bk.net / bk.completedCount : 0;
+    const b     = sc.bookings || {};
+    const net   = Number(b.net_revenue || 0);
+    const tot   = Number(b.total_bookings || 0);
+    const comp  = Number(b.completed_count || 0);
+    const canc  = Number(b.cancelled_count || 0);
+    const nosh  = Number(b.noshow_count || 0);
 
     setCard(1, {
       label: 'Bookings Net Revenue',
-      value: fmt(bk.net),
-      sub:   `Gross Revenue: ${fmt(bk.gross)}`,
-      color: bk.net < 0 ? ACCENT.red : ACCENT.green,
+      value: fmt(net),
+      sub:   `Gross Revenue: ${fmt(b.gross_revenue)}`,
+      color: net < 0 ? ACCENT.red : ACCENT.green,
     });
     setCard(2, {
       label: 'Revenue Share',
-      value: `${bkShare}%`,
-      sub:   `Total Revenue: ${fmt(totalNetRev)} • Bookings Net: ${fmt(bk.net)}`,
+      value: `${Number(b.revenue_share_pct || 0).toFixed(1)}%`,
+      sub:   `Total Revenue: ${fmt(b.total_net_revenue)} • Bookings Net: ${fmt(net)}`,
       color: ACCENT.purple,
     });
     setCard(3, {
       label: 'Discounts & Refunds',
-      value: fmt(bkDeductions),
-      sub:   `Discounts: ${fmt(bk.discount)} • Refunds: ${fmt(bk.refund)}`,
+      value: fmt(b.discounts_and_refunds),
+      sub:   `Discounts: ${fmt(b.discounts_given)} • Refunds: ${fmt(b.refunds_given)}`,
       color: ACCENT.amber,
     });
     setCard(4, {
       label: 'Total Bookings',
-      value: totalPerf.toLocaleString('en-IN'),
-      sub:   `Completed: ${bk.completedCount} • Cancelled: ${bk.cancelledCount} • No-shows: ${bk.noshowCount}`,
+      value: tot.toLocaleString('en-IN'),
+      sub:   `Completed: ${comp} • Cancelled: ${canc} • No-shows: ${nosh}`,
       color: ACCENT.sky,
     });
     setCard(5, {
       label: 'Average Booking Value',
-      value: fmt(avgBooking),
-      sub:   `Bookings Net Revenue: ${fmt(bk.net)} • Completed: ${bk.completedCount}`,
+      value: fmt(b.avg_booking_value),
+      sub:   `Bookings Net Revenue: ${fmt(net)} • Completed: ${comp}`,
       color: ACCENT.indigo,
     });
     return;
   }
 
-  // ── GROUP B4: OPERATING EXPENSES (approved 5 cards from screenshot) ──────
-  if (stream === 'expenses') {
-    const expPct   = totalNetRev > 0 ? ((totalExp / totalNetRev) * 100).toFixed(1) : '0.0';
-    const avgExp   = expCount > 0 ? totalExp / expCount : 0;
-    const catCount = Object.keys(expByCat).length;
-    const topPct   = totalExp > 0 && topExpCat ? ((topExpCat[1] / totalExp) * 100).toFixed(1) : '0.0';
-    const maxExp   = [...scopedExpenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
-
-    setCard(1, {
-      label: 'Total Expenses',
-      value: fmt(totalExp),
-      sub:   `${expPct}% of Net Revenue`,
-      color: ACCENT.amber,
-    });
-    setCard(2, {
-      label:  'Top Expense Category',
-      value:  topExpCat ? topExpCat[0] : '—',
-      sub:    topExpCat ? `${fmt(topExpCat[1])} • ${topPct}% of Total Expenses` : '₹0.00 • 0.0% of Total Expenses',
-      color:  ACCENT.purple,
-      isText: true,
-    });
-    setCard(3, {
-      label: 'Average Expense Entry',
-      value: fmt(avgExp),
-      sub:   `${expCount.toLocaleString('en-IN')} Expense ${expCount === 1 ? 'Entry' : 'Entries'}`,
-      color: ACCENT.indigo,
-    });
-    setCard(4, {
-      label: 'Highest Single Expense',
-      value: maxExp ? fmt(maxExp.amount) : '₹0.00',
-      sub:   maxExp ? `Category: ${maxExp.category || 'Other'}` : 'Category: —',
-      color: ACCENT.red,
-    });
-    setCard(5, {
-      label: 'Total Expense Entries',
-      value: expCount.toLocaleString('en-IN'),
-      sub:   `Across ${catCount} Categor${catCount === 1 ? 'y' : 'ies'}`,
-      color: ACCENT.sky,
-    });
-    return;
-  }
-
-  // ── GROUP B2: PRODUCT SALES (approved 5 cards from screenshot) ───────────
   if (stream === 'products') {
-    const psTxns       = scopedTxns.filter(t => t.stream === 'products');
-    const psTxnCount   = ps.paidCount + ps.refCount;
-    const psShare      = (totalNetRev > 0 && ps.net > 0) ? ((ps.net / totalNetRev) * 100).toFixed(1) : '0.0';
-    const psDeductions = ps.discount + ps.refund;
-    const avgSale      = psTxnCount > 0 ? ps.net / psTxnCount : 0;
-
-    // Distinct product names sold across scoped POS transactions
-    const uniqueProds = new Set();
-    psTxns.forEach(t => {
-      String(t.service_or_item || '').split(',').forEach(p => {
-        const clean = p.replace(/\(\d+x\)/i, '').replace(/\s+Return$/i, '').trim().toLowerCase();
-        if (clean) uniqueProds.add(clean);
-      });
-    });
+    const p    = sc.products || {};
+    const net  = Number(p.net_revenue || 0);
+    const txns = Number(p.transactions_count || 0);
 
     setCard(1, {
       label: 'Products Net Revenue',
-      value: fmt(ps.net),
-      sub:   `Gross Product Revenue: ${fmt(ps.gross)}`,
-      color: ps.net < 0 ? ACCENT.red : ACCENT.green,
+      value: fmt(net),
+      sub:   `Gross Product Revenue: ${fmt(p.gross_revenue)}`,
+      color: net < 0 ? ACCENT.red : ACCENT.green,
     });
     setCard(2, {
       label: 'Revenue Share',
-      value: `${psShare}%`,
-      sub:   `Total Revenue: ${fmt(totalNetRev)} • Products Net Revenue: ${fmt(ps.net)}`,
+      value: `${Number(p.revenue_share_pct || 0).toFixed(1)}%`,
+      sub:   `Total Revenue: ${fmt(p.total_net_revenue)} • Products Net Revenue: ${fmt(net)}`,
       color: ACCENT.purple,
     });
     setCard(3, {
       label: 'Discounts & Refunds',
-      value: fmt(psDeductions),
-      sub:   `Discounts: ${fmt(ps.discount)} • Refunds: ${fmt(ps.refund)}`,
+      value: fmt(p.discounts_and_refunds),
+      sub:   `Discounts: ${fmt(p.discounts_given)} • Refunds: ${fmt(p.refunds_given)}`,
       color: ACCENT.amber,
     });
     setCard(4, {
       label: 'Total Units Sold',
-      value: ps.netUnits.toLocaleString('en-IN'),
-      sub:   `Transactions: ${psTxnCount.toLocaleString('en-IN')} • Products: ${uniqueProds.size.toLocaleString('en-IN')}`,
+      value: Number(p.total_units_sold || 0).toLocaleString('en-IN'),
+      sub:   `Transactions: ${txns.toLocaleString('en-IN')} • Products: ${Number(p.unique_products || 0).toLocaleString('en-IN')}`,
       color: ACCENT.sky,
     });
     setCard(5, {
       label: 'Average Sale Value',
-      value: fmt(avgSale),
-      sub:   `Net Revenue: ${fmt(ps.net)} • Transactions: ${psTxnCount.toLocaleString('en-IN')}`,
+      value: fmt(p.avg_sale_value),
+      sub:   `Net Revenue: ${fmt(net)} • Transactions: ${txns.toLocaleString('en-IN')}`,
       color: ACCENT.indigo,
     });
     return;
   }
 
-  // ── GROUP B3: MEMBERSHIPS (approved 5 cards from screenshot) ─────────────
-  const memShare      = (totalNetRev > 0 && mem.net > 0) ? ((mem.net / totalNetRev) * 100).toFixed(1) : '0.0';
-  const memDeductions = mem.discount + mem.refund;
-  const memSoldTotal  = mem.activeCount + mem.expiredCount + mem.cancelledCount;
-  const avgMemVal     = memSoldTotal > 0 ? mem.net / memSoldTotal : 0;
+  if (stream === 'memberships') {
+    const m    = sc.memberships || {};
+    const net  = Number(m.net_revenue || 0);
+    const sold = Number(m.memberships_sold || 0);
+
+    setCard(1, {
+      label: 'Membership Net Revenue',
+      value: fmt(net),
+      sub:   `Gross Membership Revenue: ${fmt(m.gross_revenue)}`,
+      color: net < 0 ? ACCENT.red : ACCENT.green,
+    });
+    setCard(2, {
+      label: 'Revenue Share',
+      value: `${Number(m.revenue_share_pct || 0).toFixed(1)}%`,
+      sub:   `Total Revenue: ${fmt(m.total_net_revenue)} • Membership Net Revenue: ${fmt(net)}`,
+      color: ACCENT.purple,
+    });
+    setCard(3, {
+      label: 'Discounts & Refunds',
+      value: fmt(m.discounts_and_refunds),
+      sub:   `Discounts: ${fmt(m.discounts_given)} • Refunds: ${fmt(m.refunds_given)}`,
+      color: ACCENT.amber,
+    });
+    setCard(4, {
+      label: 'Memberships Sold',
+      value: sold.toLocaleString('en-IN'),
+      sub:   `Active: ${Number(m.active_count || 0)} • Expired: ${Number(m.expired_count || 0)} • Cancelled: ${Number(m.cancelled_count || 0)}`,
+      color: ACCENT.sky,
+    });
+    setCard(5, {
+      label: 'Average Membership Value',
+      value: fmt(m.avg_membership_value),
+      sub:   `Net Revenue: ${fmt(net)} • Memberships Sold: ${sold.toLocaleString('en-IN')}`,
+      color: ACCENT.indigo,
+    });
+    return;
+  }
+
+  // Group B4: Operating Expenses
+  const e        = sc.expenses || {};
+  const entries  = Number(e.total_entries || 0);
+  const catCount = Number(e.category_count || 0);
+  const topName  = e.top_category_name || '—';
+  const maxCat   = e.highest_single_category || '—';
 
   setCard(1, {
-    label: 'Membership Net Revenue',
-    value: fmt(mem.net),
-    sub:   `Gross Membership Revenue: ${fmt(mem.gross)}`,
-    color: mem.net < 0 ? ACCENT.red : ACCENT.green,
-  });
-  setCard(2, {
-    label: 'Revenue Share',
-    value: `${memShare}%`,
-    sub:   `Total Revenue: ${fmt(totalNetRev)} • Membership Net Revenue: ${fmt(mem.net)}`,
-    color: ACCENT.purple,
-  });
-  setCard(3, {
-    label: 'Discounts & Refunds',
-    value: fmt(memDeductions),
-    sub:   `Discounts: ${fmt(mem.discount)} • Refunds: ${fmt(mem.refund)}`,
+    label: 'Total Expenses',
+    value: fmt(e.total_expenses),
+    sub:   `${Number(e.pct_of_net_revenue || 0).toFixed(1)}% of Net Revenue`,
     color: ACCENT.amber,
   });
+  setCard(2, {
+    label:  'Top Expense Category',
+    value:  topName,
+    sub:    topName !== '—' ? `${fmt(e.top_category_amount)} • ${Number(e.top_category_pct || 0).toFixed(1)}% of Total Expenses` : '₹0.00 • 0.0% of Total Expenses',
+    color:  ACCENT.purple,
+    isText: true,
+  });
+  setCard(3, {
+    label: 'Average Expense Entry',
+    value: fmt(e.avg_expense_entry),
+    sub:   `${entries.toLocaleString('en-IN')} Expense ${entries === 1 ? 'Entry' : 'Entries'}`,
+    color: ACCENT.indigo,
+  });
   setCard(4, {
-    label: 'Memberships Sold',
-    value: memSoldTotal.toLocaleString('en-IN'),
-    sub:   `Active: ${mem.activeCount} • Expired: ${mem.expiredCount} • Cancelled: ${mem.cancelledCount}`,
-    color: ACCENT.sky,
+    label: 'Highest Single Expense',
+    value: fmt(e.highest_single_amount),
+    sub:   `Category: ${maxCat}`,
+    color: ACCENT.red,
   });
   setCard(5, {
-    label: 'Average Membership Value',
-    value: fmt(avgMemVal),
-    sub:   `Net Revenue: ${fmt(mem.net)} • Memberships Sold: ${memSoldTotal.toLocaleString('en-IN')}`,
-    color: ACCENT.indigo,
+    label: 'Total Expense Entries',
+    value: entries.toLocaleString('en-IN'),
+    sub:   `Across ${catCount} Categor${catCount === 1 ? 'y' : 'ies'}`,
+    color: ACCENT.sky,
   });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BUILD & RENDER DYNAMIC TABLE
+// BUILD & RENDER TABLE FOR ACTIVE STREAM + FILTERS
 // ─────────────────────────────────────────────────────────────────────────────
-function buildAndRenderTable(stream) {
+function applyViewFilters() {
+  const stream       = document.getElementById('filterStream')?.value || 'all';
+  const payMode      = normalizeStatus(document.getElementById('filterPaymentMode')?.value || 'all') || 'all';
+  const statusFilter = normalizeStatus(document.getElementById('filterStatus')?.value || 'all') || 'all';
+
+  const modeWrap   = document.getElementById('filterPaymentModeWrap');
+  const statusWrap = document.getElementById('filterStatusWrap');
+  const isExpenses = stream === 'expenses';
+  if (modeWrap)   modeWrap.style.display   = isExpenses ? 'none' : 'inline-flex';
+  if (statusWrap) statusWrap.style.display = isExpenses ? 'none' : 'inline-flex';
+
+  if (!rpcPayload) {
+    clearKPIs();
+    tableRows     = [];
+    currentTotals = null;
+    renderTable(stream);
+    return;
+  }
+
+  const useServerCards = isExpenses || (payMode === 'all' && statusFilter === 'all');
+  let activeStats;
+  let activeDailyPl;
+  let activeRows;
+
+  if (useServerCards) {
+    activeStats   = rpcPayload.stat_cards || {};
+    activeDailyPl = Array.isArray(rpcPayload.daily_pl) ? rpcPayload.daily_pl : [];
+    activeRows    = rpcPayload.transactions || { bookings: [], products: [], memberships: [], expenses: [] };
+  } else {
+    const sliced  = computeFilteredStats(payMode, statusFilter);
+    activeStats   = sliced.stat_cards;
+    activeDailyPl = sliced.daily_pl;
+    activeRows    = sliced.rows;
+  }
+
+  updateKPIs(stream, activeStats);
+  buildAndRenderTable(stream, activeDailyPl, activeRows);
+}
+
+function buildAndRenderTable(stream, dailyPlSource = null, rowsSource = null) {
   const titleEl  = document.getElementById('tableTitle');
   const searchEl = document.getElementById('tableSearch');
   const query    = (searchEl?.value || '').trim().toLowerCase();
+
+  const payMode      = normalizeStatus(document.getElementById('filterPaymentMode')?.value || 'all') || 'all';
+  const statusFilter = normalizeStatus(document.getElementById('filterStatus')?.value || 'all') || 'all';
+
+  if (!rowsSource) {
+    const isExpenses = stream === 'expenses';
+    if (isExpenses || (payMode === 'all' && statusFilter === 'all')) {
+      dailyPlSource = Array.isArray(rpcPayload?.daily_pl) ? rpcPayload.daily_pl : [];
+      rowsSource    = rpcPayload?.transactions || { bookings: [], products: [], memberships: [], expenses: [] };
+    } else {
+      const sliced  = computeFilteredStats(payMode, statusFilter);
+      dailyPlSource = sliced.daily_pl;
+      rowsSource    = sliced.rows;
+    }
+  }
 
   let rawRows = [];
 
   if (stream === 'all') {
     if (titleEl)  titleEl.textContent  = 'Daily P&L Breakdown';
-    if (searchEl) searchEl.placeholder = 'Search date (e.g. 03 Dec)…';
+    if (searchEl) searchEl.placeholder = 'Search date (e.g. 29 Nov)…';
 
     currentColumns = [
       { key: 'date',        label: 'Date' },
@@ -585,29 +803,21 @@ function buildAndRenderTable(stream) {
       { key: 'margin',      label: 'Margin %' },
     ];
 
-    const byDate = {};
-    scopedTxns.forEach(t => {
-      if (!byDate[t.date]) byDate[t.date] = { date: t.date, bookings: 0, products: 0, memberships: 0, expenses: 0 };
-      const m = txnMetrics(t);
-      byDate[t.date][t.stream] += m.net;
-    });
-    scopedExpenses.forEach(e => {
-      if (!byDate[e.date]) byDate[e.date] = { date: e.date, bookings: 0, products: 0, memberships: 0, expenses: 0 };
-      byDate[e.date].expenses += Number(e.amount || 0);
-    });
-
-    rawRows = Object.values(byDate)
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .map(d => {
-        const totalRev  = d.bookings + d.products + d.memberships;
-        const netProfit = totalRev - d.expenses;
-        const marginPct = totalRev > 0 ? ((netProfit / totalRev) * 100).toFixed(1) : '0.0';
-        return { ...d, total_rev: totalRev, net_profit: netProfit, margin: `${marginPct}%` };
-      });
+    rawRows = (dailyPlSource || []).map(d => ({
+      raw_date:    d.raw_date || '',
+      date:        d.date || fmtShortDate(d.raw_date),
+      bookings:    Number(d.bookings_net || 0),
+      products:    Number(d.products_net || 0),
+      memberships: Number(d.memberships_net || 0),
+      total_rev:   Number(d.total_net_revenue || 0),
+      expenses:    Number(d.expenses || 0),
+      net_profit:  Number(d.net_profit || 0),
+      margin:      `${Number(d.margin_pct || 0).toFixed(1)}%`,
+    }));
 
     if (query) {
       rawRows = rawRows.filter(r =>
-        `${r.date} ${fmtShortDate(r.date)} ${r.margin}`.toLowerCase().includes(query)
+        `${r.raw_date} ${r.date} ${r.margin}`.toLowerCase().includes(query)
       );
     }
 
@@ -635,10 +845,10 @@ function buildAndRenderTable(stream) {
       { key: 'notes',    label: 'Notes' },
     ];
 
-    rawRows = [...scopedExpenses].sort((a, b) => b.date.localeCompare(a.date));
+    rawRows = Array.isArray(rowsSource.expenses) ? [...rowsSource.expenses] : [];
     if (query) {
       rawRows = rawRows.filter(e =>
-        `${e.date} ${fmtShortDate(e.date)} ${e.category || ''} ${e.staff || ''} ${e.notes || ''}`
+        `${e.raw_date || ''} ${e.date || ''} ${e.category || ''} ${e.staff || ''} ${e.notes || ''}`
           .toLowerCase()
           .includes(query)
       );
@@ -663,19 +873,22 @@ function buildAndRenderTable(stream) {
       { key: 'booking_status', label: 'Status' },
     ];
 
-    rawRows = scopedTxns
-      .filter(t => t.stream === 'bookings')
-      .sort((a, b) => b.date.localeCompare(a.date));
-
+    rawRows = Array.isArray(rowsSource.bookings) ? [...rowsSource.bookings] : [];
     if (query) {
       rawRows = rawRows.filter(t =>
-        `${t.date} ${fmtShortDate(t.date)} ${t.time || ''} ${t.customer} ${t.service_or_item} ${t.staff} ${t.status} ${t.booking_status || ''}`
+        `${t.raw_date || ''} ${t.date || ''} ${t.time || ''} ${t.customer || ''} ${t.service || ''} ${t.staff || ''} ${t.payment_status || ''} ${t.booking_status || ''}`
           .toLowerCase()
           .includes(query)
       );
     }
 
-    const sSum = summarizeStream(rawRows);
+    const sSum = rawRows.reduce((a, t) => {
+      const m = t._slice || bookingMetricsForSlice(t, 'all');
+      a.gross    += m.gross;
+      a.discount += m.discount;
+      a.net      += m.net;
+      return a;
+    }, { gross: 0, discount: 0, net: 0 });
     currentTotals = rawRows.length > 0 ? { mode: 'bookings', ...sSum } : null;
 
   } else if (stream === 'products') {
@@ -697,23 +910,26 @@ function buildAndRenderTable(stream) {
       { key: 'status',       label: 'Status' },
     ];
 
-    rawRows = scopedTxns
-      .filter(t => t.stream === 'products')
-      .sort((a, b) => b.date.localeCompare(a.date));
-
+    rawRows = Array.isArray(rowsSource.products) ? [...rowsSource.products] : [];
     if (query) {
       rawRows = rawRows.filter(t =>
-        `${t.date} ${fmtShortDate(t.date)} ${t.time || ''} ${t.customer} ${t.service_or_item} ${t.category || ''} ${t.staff} ${t.payment_mode} ${t.status}`
+        `${t.raw_date || ''} ${t.date || ''} ${t.time || ''} ${t.customer || ''} ${listFromField(t.products).join(' ')} ${listFromField(t.categories).join(' ')} ${t.staff || ''} ${t.payment_method || ''} ${t.payment_status || ''}`
           .toLowerCase()
           .includes(query)
       );
     }
 
-    const sSum = summarizeStream(rawRows);
+    const sSum = rawRows.reduce((a, t) => {
+      const m = t._slice || productMetricsForSlice(t);
+      a.gross    += m.gross;
+      a.discount += m.discount;
+      a.net      += m.net;
+      a.netUnits += m.units;
+      return a;
+    }, { gross: 0, discount: 0, net: 0, netUnits: 0 });
     currentTotals = rawRows.length > 0 ? { mode: 'products', ...sSum } : null;
 
   } else {
-    // ── MEMBERSHIPS TABLE (10 columns matching membership-report.html) ──────
     if (titleEl)  titleEl.textContent  = 'Membership Purchases';
     if (searchEl) searchEl.placeholder = 'Search customer, plan, staff, status…';
 
@@ -730,19 +946,22 @@ function buildAndRenderTable(stream) {
       { key: 'status',         label: 'Status' },
     ];
 
-    rawRows = scopedTxns
-      .filter(t => t.stream === 'memberships')
-      .sort((a, b) => b.date.localeCompare(a.date));
-
+    rawRows = Array.isArray(rowsSource.memberships) ? [...rowsSource.memberships] : [];
     if (query) {
       rawRows = rawRows.filter(t =>
-        `${t.date} ${fmtShortDate(t.date)} ${t.customer} ${t.service_or_item} ${t.staff} ${t.status} ${t.membership_status || ''}`
+        `${t.raw_date || ''} ${t.date || ''} ${t.customer || ''} ${t.plan_name || ''} ${t.staff || ''} ${t.payment_status || ''} ${t.status || ''}`
           .toLowerCase()
           .includes(query)
       );
     }
 
-    const sSum = summarizeStream(rawRows);
+    const sSum = rawRows.reduce((a, t) => {
+      const m = t._slice || membershipMetricsForSlice(t);
+      a.gross    += m.gross;
+      a.discount += m.discount;
+      a.net      += m.net;
+      return a;
+    }, { gross: 0, discount: 0, net: 0 });
     currentTotals = rawRows.length > 0 ? { mode: 'memberships', ...sSum } : null;
   }
 
@@ -751,7 +970,7 @@ function buildAndRenderTable(stream) {
   renderTable(stream);
 }
 
-function renderTable(stream = document.getElementById('filterStream')?.value || 'all') {
+function renderTable(stream = document.getElementById('filterStream')?.value || 'all', opts = {}) {
   const thead = document.getElementById('tableHead');
   const tbody = document.getElementById('tableBody');
   const tfoot = document.getElementById('tableFoot');
@@ -772,11 +991,24 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
     thead.innerHTML = `<tr>${currentColumns.map(c => `<th>${escHtml(c.label)}</th>`).join('')}</tr>`;
   }
 
+  if (opts.isError) {
+    if (info)  info.textContent = 'Showing 0 records';
+    if (tfoot) { tfoot.style.display = 'none'; tfoot.innerHTML = ''; }
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="${Math.max(1, currentColumns.length)}" class="empty-state" style="color:#b91c1c;">
+        <i data-feather="alert-circle"></i>${escHtml(opts.errorMessage || 'Failed to load financial report.')}
+      </td></tr>`;
+    }
+    if (window.feather) feather.replace();
+    renderPagination(1, stream);
+    return;
+  }
+
   if (total === 0) {
     if (info)  info.textContent = 'Showing 0 records';
     if (tfoot) { tfoot.style.display = 'none'; tfoot.innerHTML = ''; }
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${currentColumns.length}" class="empty-state">
+      tbody.innerHTML = `<tr><td colspan="${Math.max(1, currentColumns.length)}" class="empty-state">
         <i data-feather="dollar-sign"></i>No financial records match the selected filters.
       </td></tr>`;
     }
@@ -795,7 +1027,7 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
     tbody.innerHTML = slice.map(r => {
       const profitColor = r.net_profit < 0 ? '#b91c1c' : '#059669';
       return `<tr>
-        <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(fmtShortDate(r.date))}</strong></td>
+        <td><strong style="color:#0f172a;white-space:nowrap;">${escHtml(r.date)}</strong></td>
         <td>${fmt(r.bookings)}</td>
         <td>${fmt(r.products)}</td>
         <td>${fmt(r.memberships)}</td>
@@ -812,7 +1044,7 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
         ? `<span style="color:#475569;">${escHtml(e.notes)}</span>`
         : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
       return `<tr>
-        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(e.date))}</strong></td>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(e.date || fmtShortDate(e.raw_date))}</strong></td>
         <td>${expenseCategoryBadge(e.category)}</td>
         <td style="font-weight:700;color:#dc2626;white-space:nowrap;">${fmt(e.amount)}</td>
         <td><span class="chip">${escHtml(e.staff || 'Admin')}</span></td>
@@ -822,13 +1054,13 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
 
   } else if (stream === 'bookings') {
     tbody.innerHTML = slice.map(t => {
-      const paySt    = (t.status || '').toLowerCase();
-      const bkSt     = (t.booking_status || 'completed').toLowerCase();
-      const finalAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+      const paySt    = normalizeStatus(t.payment_status);
+      const bkSt     = normalizeStatus(t.booking_status || 'completed');
+      const finalAmt = Number(t.final_amount ?? Math.max(0, Number(t.amount || 0) - Number(t.discount || 0)));
 
       const amtColor = bkSt === 'completed' ? '#059669'
                      : bkSt === 'cancelled' ? '#dc2626'
-                     : (bkSt === 'no-show' || bkSt === 'noshow') ? '#d97706'
+                     : (bkSt === 'no-show' || bkSt === 'noshow' || bkSt === 'no_show') ? '#d97706'
                      : '#1d4ed8';
 
       const discHtml = Number(t.discount || 0) > 0
@@ -841,21 +1073,21 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
         ? '<span class="badge badge-refunded">Refunded</span>'
         : '<span class="badge badge-unpaid">Unpaid</span>';
 
-      const bkLabel = (bkSt === 'no-show' || bkSt === 'noshow')
+      const bkLabel = (bkSt === 'no-show' || bkSt === 'noshow' || bkSt === 'no_show')
         ? 'No-Show'
         : bkSt.charAt(0).toUpperCase() + bkSt.slice(1);
       const bkBadgeClass = bkSt === 'completed' ? 'badge-completed'
                          : bkSt === 'cancelled' ? 'badge-cancelled'
-                         : (bkSt === 'no-show' || bkSt === 'noshow') ? 'badge-noshow'
+                         : (bkSt === 'no-show' || bkSt === 'noshow' || bkSt === 'no_show') ? 'badge-noshow'
                          : 'badge-booked';
 
       return `<tr>
-        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(t.date || fmtShortDate(t.raw_date))}</strong></td>
         <td style="color:#64748b;font-size:0.84rem;white-space:nowrap;">${escHtml(t.time || '—')}</td>
-        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer)}</td>
-        <td><span class="chip">${escHtml(t.service_or_item)}</span></td>
-        <td><span class="chip">${escHtml(t.staff || '—')}</span></td>
-        <td style="font-weight:700;color:${amtColor};">${fmt(t.gross)}</td>
+        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer || 'Walk-in')}</td>
+        <td style="max-width:200px;">${chipCell(t.service)}</td>
+        <td style="max-width:170px;">${chipCell(t.staff, true)}</td>
+        <td style="font-weight:700;color:${amtColor};">${fmt(t.amount)}</td>
         <td style="color:#ef4444;font-weight:600;">${discHtml}</td>
         <td style="font-weight:700;color:${amtColor};">${fmt(finalAmt)}</td>
         <td>${payBadge}</td>
@@ -865,66 +1097,65 @@ function renderTable(stream = document.getElementById('filterStream')?.value || 
 
   } else if (stream === 'products') {
     tbody.innerHTML = slice.map(t => {
-      const m          = txnMetrics(t);
-      const isRefunded = (t.status || '').toLowerCase() === 'refunded';
+      const isRefunded = normalizeStatus(t.payment_status) === 'refunded';
       const amtColor   = isRefunded ? '#dc2626' : '#059669';
       const discHtml   = Number(t.discount || 0) > 0
         ? `−${fmt(t.discount)}`
         : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
+      const signedQty  = Number(t.signed_qty ?? (isRefunded ? -Math.abs(t.qty || 0) : (t.qty || 0)));
       const finalAmt   = isRefunded
-        ? -Number(t.refund || 0)
-        : Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+        ? -Math.abs(Number(t.final_amount || 0))
+        : Number(t.final_amount ?? Math.max(0, Number(t.amount || 0) - Number(t.discount || 0)));
       const payBadge   = isRefunded
         ? '<span class="badge badge-refunded">Refunded</span>'
         : '<span class="badge badge-paid">Paid</span>';
 
       return `<tr>
-        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(t.date || fmtShortDate(t.raw_date))}</strong></td>
         <td style="color:#64748b;font-size:0.84rem;white-space:nowrap;">${escHtml(t.time || '—')}</td>
         <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer || 'Walk-in')}</td>
-        <td><span class="chip">${escHtml(t.service_or_item)}</span></td>
-        <td><span class="chip">${escHtml(t.category || '—')}</span></td>
-        <td><span class="chip">${escHtml(t.staff || '—')}</span></td>
-        <td style="font-weight:600;color:${Number(t.units || 0) < 0 ? '#dc2626' : '#0f172a'};">${Number(t.units || 0).toLocaleString('en-IN')}</td>
-        <td style="font-weight:700;color:${amtColor};">${fmt(t.gross)}</td>
+        <td style="max-width:210px;">${chipCell(t.products)}</td>
+        <td style="max-width:160px;">${chipCell(t.categories, true)}</td>
+        <td style="max-width:150px;">${chipCell(t.staff, true)}</td>
+        <td style="font-weight:600;color:${signedQty < 0 ? '#dc2626' : '#0f172a'};">${signedQty.toLocaleString('en-IN')}</td>
+        <td style="font-weight:700;color:${amtColor};">${fmt(t.amount)}</td>
         <td style="color:#ef4444;font-weight:600;">${discHtml}</td>
         <td style="font-weight:700;color:${amtColor};">${fmt(finalAmt)}</td>
-        <td>${methodPill(t.payment_mode)}</td>
+        <td>${methodPill(t.payment_method)}</td>
         <td>${payBadge}</td>
       </tr>`;
     }).join('');
 
   } else {
-    // ── MEMBERSHIPS ROWS (10 columns matching membership-report.js) ──────────
     tbody.innerHTML = slice.map(t => {
-      const paySt      = (t.status || 'paid').toLowerCase();
-      const memSt      = (t.membership_status || 'active').toLowerCase();
-      const finalAmt   = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
-      const amtColor   = memSt === 'active' ? '#059669'
-                       : memSt === 'expired' ? '#64748b'
-                       : memSt === 'cancelled' ? '#d97706'
-                       : '#dc2626';
-      const discHtml   = Number(t.discount || 0) > 0
+      const paySt    = normalizeStatus(t.payment_status || 'paid');
+      const memSt    = normalizeStatus(t.status || 'active');
+      const finalAmt = Number(t.final_amount ?? Math.max(0, Number(t.amount || 0) - Number(t.discount || 0)));
+      const amtColor = memSt === 'active' ? '#059669'
+                     : memSt === 'expired' ? '#64748b'
+                     : memSt === 'cancelled' ? '#d97706'
+                     : '#dc2626';
+      const discHtml = Number(t.discount || 0) > 0
         ? `−${fmt(t.discount)}`
         : '<span style="color:#94a3b8;font-size:0.8rem;">N/A</span>';
-      const durText    = t.duration ? `${t.duration} Month${t.duration !== 1 ? 's' : ''}` : '—';
-      const payBadge   = paySt === 'paid'
+      const durText  = t.duration ? `${t.duration} Month${Number(t.duration) !== 1 ? 's' : ''}` : '—';
+      const payBadge = paySt === 'paid'
         ? '<span class="badge badge-paid">Paid</span>'
         : paySt === 'refunded'
         ? '<span class="badge badge-refunded">Refunded</span>'
         : '<span class="badge badge-unpaid">Unpaid</span>';
-      const memLabel   = memSt.charAt(0).toUpperCase() + memSt.slice(1);
-      const memClass   = memSt === 'active' ? 'badge-mem-active'
-                       : memSt === 'expired' ? 'badge-mem-expired'
-                       : memSt === 'cancelled' ? 'badge-mem-cancelled'
-                       : 'badge-mem-refunded';
+      const memLabel = memSt ? memSt.charAt(0).toUpperCase() + memSt.slice(1) : '—';
+      const memClass = memSt === 'active' ? 'badge-mem-active'
+                     : memSt === 'expired' ? 'badge-mem-expired'
+                     : memSt === 'cancelled' ? 'badge-mem-cancelled'
+                     : 'badge-mem-refunded';
 
       return `<tr>
-        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(fmtShortDate(t.date))}</strong></td>
-        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer)}</td>
-        <td><span style="font-weight:600;color:#4f46e5;">${escHtml(t.service_or_item)}</span></td>
+        <td><strong style="color:#0f172a;font-size:0.85rem;white-space:nowrap;">${escHtml(t.date || fmtShortDate(t.raw_date))}</strong></td>
+        <td style="font-weight:600;color:#0f172a;">${escHtml(t.customer || 'Walk-in')}</td>
+        <td><span style="font-weight:600;color:#4f46e5;">${escHtml(t.plan_name || '—')}</span></td>
         <td style="color:#64748b;white-space:nowrap;">${escHtml(durText)}</td>
-        <td style="font-weight:600;color:#0f172a;">${fmt(t.gross)}</td>
+        <td style="font-weight:600;color:#0f172a;">${fmt(t.amount)}</td>
         <td style="color:#ef4444;font-weight:600;">${discHtml}</td>
         <td style="font-weight:700;color:${amtColor};">${fmt(finalAmt)}</td>
         <td style="color:#334155;font-weight:500;white-space:nowrap;">${escHtml(t.staff || '—')}</td>
@@ -1021,8 +1252,12 @@ function renderPagination(pages, stream) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CSV EXPORT (Adapts cleanly to active stream view)
+// CSV EXPORT
 // ─────────────────────────────────────────────────────────────────────────────
+function csvCell(val) {
+  return `"${String(val ?? '').replace(/"/g, '""')}"`;
+}
+
 function exportCSV() {
   if (!tableRows.length) { showToast('No data to export.', 'error'); return; }
   const stream = document.getElementById('filterStream')?.value || 'all';
@@ -1033,75 +1268,72 @@ function exportCSV() {
 
   if (stream === 'all') {
     csvRows = tableRows.map(r => [
-      `"${r.date}"`,
+      csvCell(r.raw_date || r.date),
       Number(r.bookings).toFixed(2),
       Number(r.products).toFixed(2),
       Number(r.memberships).toFixed(2),
       Number(r.total_rev).toFixed(2),
       Number(r.expenses).toFixed(2),
       Number(r.net_profit).toFixed(2),
-      `"${r.margin}"`,
+      csvCell(r.margin),
     ].join(','));
   } else if (stream === 'expenses') {
     csvRows = tableRows.map(e => [
-      `"${e.date}"`,
-      `"${(e.category || '').replace(/"/g, '""')}"`,
+      csvCell(e.raw_date || e.date),
+      csvCell(e.category || 'Other'),
       Number(e.amount || 0).toFixed(2),
-      `"${(e.staff || 'Admin').replace(/"/g, '""')}"`,
-      `"${(e.notes || '').replace(/"/g, '""')}"`,
+      csvCell(e.staff || 'Admin'),
+      csvCell(e.notes || ''),
     ].join(','));
   } else if (stream === 'bookings') {
-    csvRows = tableRows.map(t => {
-      const finalAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
-      return [
-        `"${t.date}"`,
-        `"${t.time || ''}"`,
-        `"${(t.customer || '').replace(/"/g, '""')}"`,
-        `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
-        `"${(t.staff || '').replace(/"/g, '""')}"`,
-        Number(t.gross || 0).toFixed(2),
-        Number(t.discount || 0).toFixed(2),
-        finalAmt.toFixed(2),
-        `"${t.status || ''}"`,
-        `"${t.booking_status || ''}"`,
-      ].join(',');
-    });
+    csvRows = tableRows.map(t => [
+      csvCell(t.raw_date || t.date),
+      csvCell(t.time || ''),
+      csvCell(t.customer || 'Walk-in'),
+      csvCell(listFromField(t.service).join('; ')),
+      csvCell(listFromField(t.staff).join('; ')),
+      Number(t.amount || 0).toFixed(2),
+      Number(t.discount || 0).toFixed(2),
+      Number(t.final_amount || 0).toFixed(2),
+      csvCell(t.payment_status || ''),
+      csvCell(t.booking_status || ''),
+    ].join(','));
   } else if (stream === 'products') {
     csvRows = tableRows.map(t => {
-      const isRefunded = (t.status || '').toLowerCase() === 'refunded';
+      const isRefunded = normalizeStatus(t.payment_status) === 'refunded';
+      const signedQty  = Number(t.signed_qty ?? (isRefunded ? -Math.abs(t.qty || 0) : (t.qty || 0)));
       const finalAmt   = isRefunded
-        ? -Number(t.refund || 0)
-        : Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
+        ? -Math.abs(Number(t.final_amount || 0))
+        : Number(t.final_amount ?? 0);
       return [
-        `"${t.date}"`,
-        `"${t.time || ''}"`,
-        `"${(t.customer || 'Walk-in').replace(/"/g, '""')}"`,
-        `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
-        `"${(t.category || '').replace(/"/g, '""')}"`,
-        `"${(t.staff || '').replace(/"/g, '""')}"`,
-        Number(t.units || 0),
-        Number(t.gross || 0).toFixed(2),
+        csvCell(t.raw_date || t.date),
+        csvCell(t.time || ''),
+        csvCell(t.customer || 'Walk-in'),
+        csvCell(listFromField(t.products).join('; ')),
+        csvCell(listFromField(t.categories).join('; ')),
+        csvCell(listFromField(t.staff).join('; ')),
+        signedQty,
+        Number(t.amount || 0).toFixed(2),
         Number(t.discount || 0).toFixed(2),
         finalAmt.toFixed(2),
-        `"${(t.payment_mode || '').toUpperCase()}"`,
-        `"${t.status || ''}"`,
+        csvCell((t.payment_method || '').toUpperCase()),
+        csvCell(t.payment_status || ''),
       ].join(',');
     });
   } else {
     csvRows = tableRows.map(t => {
-      const finalAmt = Math.max(0, Number(t.gross || 0) - Number(t.discount || 0));
-      const durText  = t.duration ? `${t.duration} Month${t.duration !== 1 ? 's' : ''}` : '';
+      const durText = t.duration ? `${t.duration} Month${Number(t.duration) !== 1 ? 's' : ''}` : '';
       return [
-        `"${t.date}"`,
-        `"${(t.customer || '').replace(/"/g, '""')}"`,
-        `"${(t.service_or_item || '').replace(/"/g, '""')}"`,
-        `"${durText}"`,
-        Number(t.gross || 0).toFixed(2),
+        csvCell(t.raw_date || t.date),
+        csvCell(t.customer || 'Walk-in'),
+        csvCell(t.plan_name || ''),
+        csvCell(durText),
+        Number(t.amount || 0).toFixed(2),
         Number(t.discount || 0).toFixed(2),
-        finalAmt.toFixed(2),
-        `"${(t.staff || '').replace(/"/g, '""')}"`,
-        `"${t.status || ''}"`,
-        `"${t.membership_status || ''}"`,
+        Number(t.final_amount || 0).toFixed(2),
+        csvCell(t.staff || ''),
+        csvCell(t.payment_status || ''),
+        csvCell(t.status || ''),
       ].join(',');
     });
   }
@@ -1193,7 +1425,7 @@ function initDatePopover() {
       syncDateInputs(r.start, r.end);
       syncDateSelectWidth();
       closePop(false);
-      applyFilters();
+      loadData();
     }
   });
 
@@ -1223,7 +1455,7 @@ function initDatePopover() {
       if (customOption) customOption.textContent = `${fmtShortDate(s)} → ${fmtShortDate(eDate)}`;
       syncDateSelectWidth();
       closePop(false);
-      applyFilters();
+      loadData();
     });
   }
 
@@ -1239,7 +1471,7 @@ function initDatePopover() {
       syncDateInputs(r.start, r.end);
       syncDateSelectWidth();
       closePop(false);
-      applyFilters();
+      loadData();
     });
   }
 
@@ -1255,18 +1487,21 @@ function initDatePopover() {
 // ─────────────────────────────────────────────────────────────────────────────
 // BOOT
 // ─────────────────────────────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   setDefaultDates();
   initDatePopover();
 
-  document.getElementById('btnApplyFilters')?.addEventListener('click', applyFilters);
+  document.getElementById('btnApplyFilters')?.addEventListener('click', loadData);
+  window.addEventListener('branchChanged', loadData);
+  window.addEventListener('branch:changed', loadData);
+
   document.getElementById('filterStream')?.addEventListener('change', () => {
     const searchEl = document.getElementById('tableSearch');
     if (searchEl) searchEl.value = '';
-    applyFilters();
+    applyViewFilters();
   });
-  document.getElementById('filterPaymentMode')?.addEventListener('change', applyFilters);
-  document.getElementById('filterStatus')?.addEventListener('change', applyFilters);
+  document.getElementById('filterPaymentMode')?.addEventListener('change', applyViewFilters);
+  document.getElementById('filterStatus')?.addEventListener('change', applyViewFilters);
 
   document.getElementById('tableSearch')?.addEventListener('input', () => {
     buildAndRenderTable(document.getElementById('filterStream')?.value || 'all');
@@ -1275,6 +1510,5 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnExportCSV')?.addEventListener('click', exportCSV);
   document.getElementById('btnPrint')?.addEventListener('click', () => window.print());
 
-  // Initial load (mock data)
-  applyFilters();
+  await loadData();
 });
