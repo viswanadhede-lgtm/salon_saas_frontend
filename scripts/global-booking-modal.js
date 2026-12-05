@@ -700,16 +700,6 @@ export function initGlobalBookingModal() {
             const isExpanded = pkg.expanded !== false; // default true
             const priceDisplay = fmtPrice(pkg.price);
 
-            const assignedStaffIds = [...new Set(
-                incServices
-                    .map(svc => svc.staffId)
-                    .filter(Boolean)
-            )];
-
-            const showRevenueBreakdown = assignedStaffIds.length > 1;
-
-            console.log('Package staff IDs:', incServices.map(svc => svc.staffId), assignedStaffIds, showRevenueBreakdown);
-
             return `
             <div class="selected-package-card ${isExpanded ? 'expanded' : 'collapsed'}" data-uid="${pkg.uid}" data-index="${index}">
                 <div class="package-card-header" data-uid="${pkg.uid}">
@@ -739,17 +729,6 @@ export function initGlobalBookingModal() {
                         </button>
                     </div>
                 </div>
-
-                ${showRevenueBreakdown ? `
-                    <div class="package-revenue-breakdown-link">
-                        <button
-                            type="button"
-                            class="btn-package-revenue-breakdown"
-                            data-uid="${pkg.uid}">
-                            View Staff Revenue Breakdown
-                        </button>
-                    </div>
-                ` : ''}
 
                 ${isExpanded ? `
                     <div class="package-nested-services">
@@ -1285,7 +1264,6 @@ export function initGlobalBookingModal() {
                                 serviceName: ps.service_name,
                                 duration: dur,
                                 price: allocPrice,
-                                originalPrice: parseFloat(matchedSvc?.price) || 0,
                                 staffId: defaultStaff,
                                 staffName: defaultStaffName,
                                 categoryName: matchedSvc?.category_name || 'Package'
