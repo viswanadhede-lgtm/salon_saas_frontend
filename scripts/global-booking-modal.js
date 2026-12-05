@@ -708,6 +708,8 @@ export function initGlobalBookingModal() {
 
             const showRevenueBreakdown = assignedStaffIds.length > 1;
 
+            console.log('Package staff IDs:', incServices.map(svc => svc.staffId), assignedStaffIds, showRevenueBreakdown);
+
             return `
             <div class="selected-package-card ${isExpanded ? 'expanded' : 'collapsed'}" data-uid="${pkg.uid}" data-index="${index}">
                 <div class="package-card-header" data-uid="${pkg.uid}">
