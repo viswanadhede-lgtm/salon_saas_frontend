@@ -54,27 +54,27 @@ function getCategoryMeta(categoryName, serviceName) {
 // ----------------------------------------------------------------
 // GLOBAL STATE & DATA REGISTRIES
 // ----------------------------------------------------------------
-let liveCustomersDB       = [];
-let liveServicesDB        = [];
-let liveCategoriesDB      = [];
-let liveStaffDB           = [];
-let livePackagesDB        = [];
+let liveCustomersDB = [];
+let liveServicesDB = [];
+let liveCategoriesDB = [];
+let liveStaffDB = [];
+let livePackagesDB = [];
 let livePackageServicesDB = [];
 
 // Single Source of Truth for current booking items
-let selectedBookingItems  = [];
+let selectedBookingItems = [];
 // Working copy while Picker Modal is open
-let pickerDraftItems      = [];
+let pickerDraftItems = [];
 
 // Picker UI State
-let activePickerTab       = 'services'; // 'services' | 'packages' (LHS catalog)
-let activePickerRhsTab    = 'services'; // 'services' | 'packages' (RHS selected items)
-let activeMainRhsTab      = 'services'; // 'services' | 'packages' (Main Modal RHS selected items)
-let activeCategoryFilter  = 'all';      // 'all' | category_id
-let pickerSearchQuery     = '';
-let isStaffSyncAll        = false;
+let activePickerTab = 'services'; // 'services' | 'packages' (LHS catalog)
+let activePickerRhsTab = 'services'; // 'services' | 'packages' (RHS selected items)
+let activeMainRhsTab = 'services'; // 'services' | 'packages' (Main Modal RHS selected items)
+let activeCategoryFilter = 'all';      // 'all' | category_id
+let pickerSearchQuery = '';
+let isStaffSyncAll = false;
 
-let selectedCustomerId    = null;
+let selectedCustomerId = null;
 let isGlobalBookingModalInitialized = false;
 
 // Expose liveCustomersDB for external lookups
@@ -412,69 +412,69 @@ export function initGlobalBookingModal() {
 
     ensureBookingModalHtml();
 
-    const bookingModalOverlay    = document.getElementById('bookingModalOverlay');
-    const phoneSearch            = document.getElementById('phoneSearch');
+    const bookingModalOverlay = document.getElementById('bookingModalOverlay');
+    const phoneSearch = document.getElementById('phoneSearch');
     if (!bookingModalOverlay || !phoneSearch) return;
 
     isGlobalBookingModalInitialized = true;
 
     // Elements — Main Modal
-    const btnNewBooking          = document.getElementById('btnNewBooking');
-    const btnNewBookingPage      = document.getElementById('btnNewBookingPage');
-    const closeBookingModal      = document.getElementById('closeBookingModal');
-    const btnCancelBooking       = document.getElementById('btnCancelBooking');
-    const btnConfirmBooking      = document.getElementById('btnConfirmBooking');
-    const btnOpenAddServices     = document.getElementById('btnOpenAddServicesModal');
-    const btnOpenAddServicesTop  = document.getElementById('btnOpenAddServicesTop');
-    const mainSelectedList       = document.getElementById('mainSelectedServicesList');
-    const mainStaffSyncToggle    = document.getElementById('mainStaffSyncToggle');  // kept for picker sync, no UI in main modal
-    const mainTotalDurationVal   = document.getElementById('mainTotalDurationVal');
-    const mainTotalAmountVal     = document.getElementById('mainTotalAmountVal');
+    const btnNewBooking = document.getElementById('btnNewBooking');
+    const btnNewBookingPage = document.getElementById('btnNewBookingPage');
+    const closeBookingModal = document.getElementById('closeBookingModal');
+    const btnCancelBooking = document.getElementById('btnCancelBooking');
+    const btnConfirmBooking = document.getElementById('btnConfirmBooking');
+    const btnOpenAddServices = document.getElementById('btnOpenAddServicesModal');
+    const btnOpenAddServicesTop = document.getElementById('btnOpenAddServicesTop');
+    const mainSelectedList = document.getElementById('mainSelectedServicesList');
+    const mainStaffSyncToggle = document.getElementById('mainStaffSyncToggle');  // kept for picker sync, no UI in main modal
+    const mainTotalDurationVal = document.getElementById('mainTotalDurationVal');
+    const mainTotalAmountVal = document.getElementById('mainTotalAmountVal');
 
     // Elements — Customer form
-    const searchSuggestions         = document.getElementById('searchSuggestions');
+    const searchSuggestions = document.getElementById('searchSuggestions');
     const newCustomerBadgeContainer = document.getElementById('newCustomerBadgeContainer');
-    const customerBadgeContainer    = document.getElementById('customerBadgeContainer');
-    const customerBadge             = document.getElementById('customerBadge');
-    const customerName              = document.getElementById('customerName');
-    const customerEmail             = document.getElementById('customerEmail');
-    const emailOptionalLabel        = document.getElementById('emailOptionalLabel');
-    const bookingDate               = document.getElementById('bookingDate');
-    const bookingTime               = document.getElementById('bookingTime');
-    const bookingNotes              = document.getElementById('bookingNotes');
-    const btnTimeNow                = document.getElementById('btnTimeNow');
+    const customerBadgeContainer = document.getElementById('customerBadgeContainer');
+    const customerBadge = document.getElementById('customerBadge');
+    const customerName = document.getElementById('customerName');
+    const customerEmail = document.getElementById('customerEmail');
+    const emailOptionalLabel = document.getElementById('emailOptionalLabel');
+    const bookingDate = document.getElementById('bookingDate');
+    const bookingTime = document.getElementById('bookingTime');
+    const bookingNotes = document.getElementById('bookingNotes');
+    const btnTimeNow = document.getElementById('btnTimeNow');
 
     // Elements — Picker Modal
-    const pickerOverlay          = document.getElementById('addServicesModalOverlay');
-    const btnClosePicker         = document.getElementById('btnClosePickerModal');
-    const btnCancelPicker        = document.getElementById('btnCancelPickerModal');
-    const btnAddPickerToBooking  = document.getElementById('btnAddPickerToBooking');
-    const pickerTabServices      = document.getElementById('pickerTabServices');
-    const pickerTabPackages      = document.getElementById('pickerTabPackages');
-    const pickerSearchInput      = document.getElementById('pickerSearchInput');
-    const pickerCategoryPills    = document.getElementById('pickerCategoryPills');
-    const pickerCatalogList      = document.getElementById('pickerCatalogList');
-    const pickerSelectedList     = document.getElementById('pickerSelectedList');
-    const pickerCountBadge       = document.getElementById('pickerSelectedCountBadge');
-    const pickerRhsTabServices   = document.getElementById('pickerRhsTabServices');
-    const pickerRhsTabPackages   = document.getElementById('pickerRhsTabPackages');
+    const pickerOverlay = document.getElementById('addServicesModalOverlay');
+    const btnClosePicker = document.getElementById('btnClosePickerModal');
+    const btnCancelPicker = document.getElementById('btnCancelPickerModal');
+    const btnAddPickerToBooking = document.getElementById('btnAddPickerToBooking');
+    const pickerTabServices = document.getElementById('pickerTabServices');
+    const pickerTabPackages = document.getElementById('pickerTabPackages');
+    const pickerSearchInput = document.getElementById('pickerSearchInput');
+    const pickerCategoryPills = document.getElementById('pickerCategoryPills');
+    const pickerCatalogList = document.getElementById('pickerCatalogList');
+    const pickerSelectedList = document.getElementById('pickerSelectedList');
+    const pickerCountBadge = document.getElementById('pickerSelectedCountBadge');
+    const pickerRhsTabServices = document.getElementById('pickerRhsTabServices');
+    const pickerRhsTabPackages = document.getElementById('pickerRhsTabPackages');
     const pickerServicesCountBadge = document.getElementById('pickerServicesCountBadge');
     const pickerPackagesCountBadge = document.getElementById('pickerPackagesCountBadge');
-    const btnClearAllSelected    = document.getElementById('btnClearAllSelected');
-    const btnMainClearAll        = document.getElementById('btnMainClearAll');
-    const mainRhsTabs            = document.getElementById('mainRhsTabs');
-    const mainRhsTabServices     = document.getElementById('mainRhsTabServices');
-    const mainRhsTabPackages     = document.getElementById('mainRhsTabPackages');
-    const mainServicesTabCount   = document.getElementById('mainServicesTabCount');
-    const mainPackagesTabCount   = document.getElementById('mainPackagesTabCount');
-    const pickerStaffSyncToggle  = document.getElementById('pickerStaffSyncToggle');
+    const btnClearAllSelected = document.getElementById('btnClearAllSelected');
+    const btnMainClearAll = document.getElementById('btnMainClearAll');
+    const mainRhsTabs = document.getElementById('mainRhsTabs');
+    const mainRhsTabServices = document.getElementById('mainRhsTabServices');
+    const mainRhsTabPackages = document.getElementById('mainRhsTabPackages');
+    const mainServicesTabCount = document.getElementById('mainServicesTabCount');
+    const mainPackagesTabCount = document.getElementById('mainPackagesTabCount');
+    const pickerStaffSyncToggle = document.getElementById('pickerStaffSyncToggle');
     const pickerTotalDurationVal = document.getElementById('pickerTotalDurationVal');
-    const pickerTotalAmountVal   = document.getElementById('pickerTotalAmountVal');
+    const pickerTotalAmountVal = document.getElementById('pickerTotalAmountVal');
 
     // Elements — Override Modal
-    const overrideOverlay        = document.getElementById('staffOverrideConfirmOverlay');
-    const overrideReasonEl       = document.getElementById('staffOverrideReason');
-    const btnCancelOverride      = document.getElementById('btnCancelOverride');
+    const overrideOverlay = document.getElementById('staffOverrideConfirmOverlay');
+    const overrideReasonEl = document.getElementById('staffOverrideReason');
+    const btnCancelOverride = document.getElementById('btnCancelOverride');
 
     // ── Helper: Customer State ──────────────────────────────────────────
     function setNewCustomerState() {
@@ -538,7 +538,7 @@ export function initGlobalBookingModal() {
     async function populateBookingDropdowns() {
         try {
             const company_id = getCompanyId();
-            const branch_id  = getBranchId();
+            const branch_id = getBranchId();
 
             const [svcRes, staffRes, custRes, pkgRes, pkgSvcRes, catRes] = await Promise.all([
                 supabase.schema('app').from('services').select('*').eq('company_id', company_id).eq('branch_id', branch_id),
@@ -549,10 +549,10 @@ export function initGlobalBookingModal() {
                 supabase.schema('app').from('service_categories').select('category_id, category_name').eq('company_id', company_id).eq('branch_id', branch_id).neq('status', 'deleted')
             ]);
 
-            liveCategoriesDB      = catRes.data || [];
-            liveStaffDB           = (staffRes.data || []).filter(s => s.status !== 'deleted');
-            liveCustomersDB       = custRes.data || [];
-            livePackagesDB        = pkgRes.data || [];
+            liveCategoriesDB = catRes.data || [];
+            liveStaffDB = (staffRes.data || []).filter(s => s.status !== 'deleted');
+            liveCustomersDB = custRes.data || [];
+            livePackagesDB = pkgRes.data || [];
             livePackageServicesDB = pkgSvcRes.data || [];
 
             // Map category_name into services for filtering and badges
@@ -700,6 +700,14 @@ export function initGlobalBookingModal() {
             const isExpanded = pkg.expanded !== false; // default true
             const priceDisplay = fmtPrice(pkg.price);
 
+            const assignedStaffIds = [...new Set(
+                incServices
+                    .map(svc => svc.staffId)
+                    .filter(Boolean)
+            )];
+
+            const showRevenueBreakdown = assignedStaffIds.length > 1;
+
             return `
             <div class="selected-package-card ${isExpanded ? 'expanded' : 'collapsed'}" data-uid="${pkg.uid}" data-index="${index}">
                 <div class="package-card-header" data-uid="${pkg.uid}">
@@ -729,6 +737,17 @@ export function initGlobalBookingModal() {
                         </button>
                     </div>
                 </div>
+
+                ${showRevenueBreakdown ? `
+                    <div class="package-revenue-breakdown-link">
+                        <button
+                            type="button"
+                            class="btn-package-revenue-breakdown"
+                            data-uid="${pkg.uid}">
+                            View Staff Revenue Breakdown
+                        </button>
+                    </div>
+                ` : ''}
 
                 ${isExpanded ? `
                     <div class="package-nested-services">
@@ -1002,7 +1021,7 @@ export function initGlobalBookingModal() {
     function updateTotals() {
         const calculateMetrics = (arr) => {
             let duration = 0;
-            let amount   = 0;
+            let amount = 0;
             let svcCount = 0;
             let pkgCount = 0;
 
@@ -1010,7 +1029,7 @@ export function initGlobalBookingModal() {
                 if (item.type === 'service') {
                     svcCount++;
                     duration += (parseInt(item.duration) || 0);
-                    amount   += (parseFloat(item.price) || 0);
+                    amount += (parseFloat(item.price) || 0);
                 } else if (item.type === 'package') {
                     pkgCount++;
                     amount += (parseFloat(item.price) || 0);
@@ -1118,13 +1137,13 @@ export function initGlobalBookingModal() {
                     </div>
                     <div>
                         ${isAdded
-                            ? `<button type="button" class="btn-catalog-action action-added" data-id="${svc.service_id}" data-type="service">
+                        ? `<button type="button" class="btn-catalog-action action-added" data-id="${svc.service_id}" data-type="service">
                                    <i data-feather="check"></i> <span>Added</span>
                                </button>`
-                            : `<button type="button" class="btn-catalog-action action-add" data-id="${svc.service_id}" data-type="service">
+                        : `<button type="button" class="btn-catalog-action action-add" data-id="${svc.service_id}" data-type="service">
                                    <i data-feather="plus"></i> <span>Add</span>
                                </button>`
-                        }
+                    }
                     </div>
                 </div>
                 `;
@@ -1165,13 +1184,13 @@ export function initGlobalBookingModal() {
                     </div>
                     <div>
                         ${isAdded
-                            ? `<button type="button" class="btn-catalog-action action-added" data-id="${pkg.package_id}" data-type="package">
+                        ? `<button type="button" class="btn-catalog-action action-added" data-id="${pkg.package_id}" data-type="package">
                                    <i data-feather="check"></i> <span>Added</span>
                                </button>`
-                            : `<button type="button" class="btn-catalog-action action-add" data-id="${pkg.package_id}" data-type="package">
+                        : `<button type="button" class="btn-catalog-action action-add" data-id="${pkg.package_id}" data-type="package">
                                    <i data-feather="plus"></i> <span>Add</span>
                                </button>`
-                        }
+                    }
                     </div>
                 </div>
                 `;
@@ -1185,7 +1204,7 @@ export function initGlobalBookingModal() {
         // Attach Click Listeners to + Add / ✓ Added buttons
         pickerCatalogList.querySelectorAll('.btn-catalog-action').forEach(btn => {
             btn.addEventListener('click', () => {
-                const id   = btn.dataset.id;
+                const id = btn.dataset.id;
                 const type = btn.dataset.type;
 
                 if (type === 'service') {
@@ -1264,6 +1283,7 @@ export function initGlobalBookingModal() {
                                 serviceName: ps.service_name,
                                 duration: dur,
                                 price: allocPrice,
+                                originalPrice: parseFloat(matchedSvc?.price) || 0,
                                 staffId: defaultStaff,
                                 staffName: defaultStaffName,
                                 categoryName: matchedSvc?.category_name || 'Package'
@@ -1337,12 +1357,12 @@ export function initGlobalBookingModal() {
     // ----------------------------------------------------------------
     // MODAL OPEN / CLOSE LIFECYCLE
     // ----------------------------------------------------------------
-    let editModeBookingId   = null; // null = create mode, string = edit mode
+    let editModeBookingId = null; // null = create mode, string = edit mode
     let editModeBookingData = null; // first row of the booking (for payment status etc.)
 
     async function openModal() {
         // Reset edit mode
-        editModeBookingId   = null;
+        editModeBookingId = null;
         editModeBookingData = null;
 
         // Reset header to create mode
@@ -1366,8 +1386,8 @@ export function initGlobalBookingModal() {
                 el.removeAttribute('readonly');
                 el.removeAttribute('disabled');
                 el.style.background = '';
-                el.style.cursor     = '';
-                el.style.color      = '';
+                el.style.cursor = '';
+                el.style.color = '';
             }
         });
 
@@ -1379,9 +1399,9 @@ export function initGlobalBookingModal() {
 
         // Default date to today
         const today = new Date();
-        const yyyy  = today.getFullYear();
-        const mm    = String(today.getMonth() + 1).padStart(2, '0');
-        const dd    = String(today.getDate()).padStart(2, '0');
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
         if (bookingDate) {
             bookingDate.setAttribute('min', `${yyyy}-${mm}-${dd}`);
             bookingDate.value = `${yyyy}-${mm}-${dd}`;
@@ -1389,14 +1409,14 @@ export function initGlobalBookingModal() {
 
         if (searchSuggestions) searchSuggestions.style.display = 'none';
         if (newCustomerBadgeContainer) newCustomerBadgeContainer.style.display = 'none';
-        if (customerBadgeContainer)    customerBadgeContainer.style.display    = 'none';
+        if (customerBadgeContainer) customerBadgeContainer.style.display = 'none';
 
         selectedCustomerId = null;
         selectedBookingItems = [];
-        pickerDraftItems     = [];
-        isStaffSyncAll       = false;
-        activePickerRhsTab   = 'services';
-        activeMainRhsTab     = 'services';
+        pickerDraftItems = [];
+        isStaffSyncAll = false;
+        activePickerRhsTab = 'services';
+        activeMainRhsTab = 'services';
 
         if (pickerStaffSyncToggle) pickerStaffSyncToggle.checked = false;
 
@@ -1454,8 +1474,8 @@ export function initGlobalBookingModal() {
                 el.setAttribute('readonly', 'true');
                 el.removeAttribute('disabled');
                 el.style.background = '#f8fafc';
-                el.style.cursor     = 'not-allowed';
-                el.style.color      = '#334155';
+                el.style.cursor = 'not-allowed';
+                el.style.color = '#334155';
             }
         });
 
@@ -1509,27 +1529,27 @@ export function initGlobalBookingModal() {
             bookingDate.removeAttribute('min');
             if (firstRow.booking_date) bookingDate.value = firstRow.booking_date;
         }
-        if (bookingTime && firstRow.start_time)   bookingTime.value = firstRow.start_time.slice(0, 5);
-        if (bookingNotes && firstRow.notes)        bookingNotes.value = firstRow.notes;
+        if (bookingTime && firstRow.start_time) bookingTime.value = firstRow.start_time.slice(0, 5);
+        if (bookingNotes && firstRow.notes) bookingNotes.value = firstRow.notes;
 
         // 11. Convert DB rows → selectedBookingItems
-        const packageMap     = new Map();
+        const packageMap = new Map();
         const standaloneRows = [];
 
         for (const row of allRows) {
             if (row.package_id) {
                 if (!packageMap.has(row.package_id)) {
                     packageMap.set(row.package_id, {
-                        uid:         'pkg_' + generateUUID(),
-                        type:        'package',
-                        id:          row.package_id,
-                        packageId:   row.package_id,
-                        name:        '',
+                        uid: 'pkg_' + generateUUID(),
+                        type: 'package',
+                        id: row.package_id,
+                        packageId: row.package_id,
+                        name: '',
                         packageName: '',
-                        price:       0,
-                        duration:    0,
-                        syncStaff:   false,
-                        services:    []
+                        price: 0,
+                        duration: 0,
+                        syncStaff: false,
+                        services: []
                     });
                 }
                 const pkg = packageMap.get(row.package_id);
@@ -1542,19 +1562,19 @@ export function initGlobalBookingModal() {
                 const matchedSvc = liveServicesDB.find(s => s.service_id === row.service_id);
                 const dur = matchedSvc ? (parseInt(matchedSvc.duration) || 0) : 0;
                 pkg.duration += dur;
-                pkg.price    += Number(row.price) || 0;
+                pkg.price += Number(row.price) || 0;
 
                 pkg.services.push({
-                    uid:         'svc_' + generateUUID(),
-                    serviceId:   row.service_id,
-                    packageId:   row.package_id,
+                    uid: 'svc_' + generateUUID(),
+                    serviceId: row.service_id,
+                    packageId: row.package_id,
                     serviceName: matchedSvc
                         ? matchedSvc.service_name
                         : (row.service_name || '').replace(/\s*\([^)]*\)$/, ''),
-                    duration:    dur,
-                    price:       Number(row.price) || 0,
-                    staffId:     row.staff_id   || '',
-                    staffName:   row.staff_name || ''
+                    duration: dur,
+                    price: Number(row.price) || 0,
+                    staffId: row.staff_id || '',
+                    staffName: row.staff_name || ''
                 });
             } else {
                 standaloneRows.push(row);
@@ -1565,17 +1585,17 @@ export function initGlobalBookingModal() {
         for (const row of standaloneRows) {
             const matchedSvc = liveServicesDB.find(s => s.service_id === row.service_id);
             selectedBookingItems.push({
-                uid:          'item_' + generateUUID(),
-                type:         'service',
-                id:           row.service_id,
-                name:         row.service_name || (matchedSvc ? matchedSvc.service_name : ''),
+                uid: 'item_' + generateUUID(),
+                type: 'service',
+                id: row.service_id,
+                name: row.service_name || (matchedSvc ? matchedSvc.service_name : ''),
                 categoryName: matchedSvc ? matchedSvc.category_name : '',
-                duration:     matchedSvc ? (parseInt(matchedSvc.duration) || 0) : 0,
-                price:        Number(row.price) || 0,
-                staffId:      row.staff_id   || '',
-                staffName:    row.staff_name || '',
-                packageId:    null,
-                packageName:  null
+                duration: matchedSvc ? (parseInt(matchedSvc.duration) || 0) : 0,
+                price: Number(row.price) || 0,
+                staffId: row.staff_id || '',
+                staffName: row.staff_name || '',
+                packageId: null,
+                packageName: null
             });
         }
         for (const [, pkg] of packageMap) {
@@ -1595,12 +1615,12 @@ export function initGlobalBookingModal() {
         // Clone current confirmed items into picker working draft
         pickerDraftItems = JSON.parse(JSON.stringify(selectedBookingItems));
 
-        activePickerTab      = 'services';
-        activePickerRhsTab   = pickerDraftItems.some(it => it.type === 'service')
+        activePickerTab = 'services';
+        activePickerRhsTab = pickerDraftItems.some(it => it.type === 'service')
             ? 'services'
             : (pickerDraftItems.some(it => it.type === 'package') ? 'packages' : 'services');
         activeCategoryFilter = 'all';
-        pickerSearchQuery    = '';
+        pickerSearchQuery = '';
 
         if (pickerSearchInput) {
             pickerSearchInput.value = '';
@@ -1750,7 +1770,7 @@ export function initGlobalBookingModal() {
     // ── Phone Search & Autocomplete ─────────────────────────────────
     phoneSearch.addEventListener('input', (e) => {
         const val = e.target.value.trim();
-        if (customerBadgeContainer)    customerBadgeContainer.style.display    = 'none';
+        if (customerBadgeContainer) customerBadgeContainer.style.display = 'none';
         if (newCustomerBadgeContainer) newCustomerBadgeContainer.style.display = 'none';
         selectedCustomerId = null;
 
@@ -1769,13 +1789,13 @@ export function initGlobalBookingModal() {
             searchSuggestions.innerHTML = '';
             matches.forEach(m => {
                 const phoneStr = String(m.phone || m.customer_phone || '');
-                const nameStr  = m.name || m.customer_name || '';
+                const nameStr = m.name || m.customer_name || '';
                 const emailStr = m.email || m.customer_email || '';
                 const div = document.createElement('div');
                 div.className = 'suggestion-item';
                 div.innerHTML = `<span class="sugg-name">${nameStr}</span><span class="sugg-phone">${phoneStr}</span>`;
                 div.addEventListener('click', () => {
-                    phoneSearch.value  = phoneStr;
+                    phoneSearch.value = phoneStr;
                     selectedCustomerId = m.id || m.customer_id;
                     setExistingCustomerState(nameStr, emailStr);
                     searchSuggestions.style.display = 'none';
@@ -1809,7 +1829,7 @@ export function initGlobalBookingModal() {
     [customerName, bookingDate, bookingTime].forEach(el => {
         if (el) {
             el.addEventListener('change', validateForm);
-            el.addEventListener('input',  validateForm);
+            el.addEventListener('input', validateForm);
         }
     });
 
@@ -1817,25 +1837,25 @@ export function initGlobalBookingModal() {
     btnTimeNow?.addEventListener('click', () => {
         if (!bookingDate.value) {
             const t = new Date();
-            bookingDate.value = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+            bookingDate.value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
         }
         const now = new Date();
-        bookingTime.value = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        bookingTime.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         validateForm();
     });
 
     // ── Form Validation ─────────────────────────────────────────────
     function validateForm() {
-        const hasPhone      = phoneSearch.value.trim().length >= 10;
-        const hasName       = selectedCustomerId || (customerName && customerName.value.trim().length > 0);
+        const hasPhone = phoneSearch.value.trim().length >= 10;
+        const hasName = selectedCustomerId || (customerName && customerName.value.trim().length > 0);
         const validCustomer = hasPhone && hasName;
 
         const assignableEntries = getAllAssignableEntries(selectedBookingItems);
-        const hasItems          = assignableEntries.length > 0;
-        const allStaffSet       = hasItems && assignableEntries.every(entry => entry.get() && entry.get().trim().length > 0);
+        const hasItems = assignableEntries.length > 0;
+        const allStaffSet = hasItems && assignableEntries.every(entry => entry.get() && entry.get().trim().length > 0);
 
-        const hasDate       = bookingDate?.value !== '';
-        const hasTime       = bookingTime?.value !== '';
+        const hasDate = bookingDate?.value !== '';
+        const hasTime = bookingTime?.value !== '';
 
         if (validCustomer && hasItems && allStaffSet && hasDate && hasTime) {
             btnConfirmBooking.disabled = false;
@@ -1846,9 +1866,9 @@ export function initGlobalBookingModal() {
         // Block past times for today
         if (bookingDate?.value) {
             const t = new Date();
-            const todayStr = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+            const todayStr = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
             if (bookingDate.value === todayStr) {
-                const currentTime = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+                const currentTime = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
                 bookingTime.setAttribute('min', currentTime);
                 if (bookingTime.value && bookingTime.value < currentTime) {
                     bookingTime.value = '';
@@ -1871,60 +1891,60 @@ export function initGlobalBookingModal() {
             if (item.type === 'service') {
                 const itemDuration = parseInt(item.duration) || 0;
                 const startTimeStr = minsToTime24(currentStartMins);
-                const endTimeStr   = minsToTime24(currentStartMins + itemDuration);
+                const endTimeStr = minsToTime24(currentStartMins + itemDuration);
                 currentStartMins += itemDuration;
 
                 payloads.push({
-                    company_id:      getCompanyId(),
-                    branch_id:       getBranchId(),
-                    booking_id:      groupBookingId,
-                    customer_id:     targetId || null,
-                    customer_name:   targetName,
-                    customer_mail:   customerEmail?.value.trim() || null,
-                    customer_phone:  phoneSearch.value.trim(),
-                    service_id:      item.id,
-                    package_id:      null,
-                    service_name:    item.name,
-                    staff_id:        item.staffId,
-                    staff_name:      item.staffName,
-                    booking_date:    bookingDate.value,
-                    start_time:      startTimeStr,
-                    end_time:        endTimeStr,
-                    duration:        itemDuration,
-                    notes:           bookingNotes?.value.trim() || '',
-                    price:           Number(item.price) || 0,
-                    status:          'booked',
-                    booking_type:    'walk-in'
+                    company_id: getCompanyId(),
+                    branch_id: getBranchId(),
+                    booking_id: groupBookingId,
+                    customer_id: targetId || null,
+                    customer_name: targetName,
+                    customer_mail: customerEmail?.value.trim() || null,
+                    customer_phone: phoneSearch.value.trim(),
+                    service_id: item.id,
+                    package_id: null,
+                    service_name: item.name,
+                    staff_id: item.staffId,
+                    staff_name: item.staffName,
+                    booking_date: bookingDate.value,
+                    start_time: startTimeStr,
+                    end_time: endTimeStr,
+                    duration: itemDuration,
+                    notes: bookingNotes?.value.trim() || '',
+                    price: Number(item.price) || 0,
+                    status: 'booked',
+                    booking_type: 'walk-in'
                 });
             } else if (item.type === 'package') {
                 const incServices = Array.isArray(item.services) ? item.services : [];
                 incServices.forEach((svc) => {
                     const svcDuration = parseInt(svc.duration) || 0;
                     const startTimeStr = minsToTime24(currentStartMins);
-                    const endTimeStr   = minsToTime24(currentStartMins + svcDuration);
+                    const endTimeStr = minsToTime24(currentStartMins + svcDuration);
                     currentStartMins += svcDuration;
 
                     payloads.push({
-                        company_id:      getCompanyId(),
-                        branch_id:       getBranchId(),
-                        booking_id:      groupBookingId,
-                        customer_id:     targetId || null,
-                        customer_name:   targetName,
-                        customer_mail:   customerEmail?.value.trim() || null,
-                        customer_phone:  phoneSearch.value.trim(),
-                        service_id:      svc.serviceId,
-                        package_id:      svc.packageId || item.packageId || null,
-                        service_name:    `${svc.serviceName} (${item.packageName || item.name})`,
-                        staff_id:        svc.staffId,
-                        staff_name:      svc.staffName,
-                        booking_date:    bookingDate.value,
-                        start_time:      startTimeStr,
-                        end_time:        endTimeStr,
-                        duration:        svcDuration,
-                        notes:           bookingNotes?.value.trim() || '',
-                        price:           Number(svc.price) || 0,
-                        status:          'booked',
-                        booking_type:    'walk-in'
+                        company_id: getCompanyId(),
+                        branch_id: getBranchId(),
+                        booking_id: groupBookingId,
+                        customer_id: targetId || null,
+                        customer_name: targetName,
+                        customer_mail: customerEmail?.value.trim() || null,
+                        customer_phone: phoneSearch.value.trim(),
+                        service_id: svc.serviceId,
+                        package_id: svc.packageId || item.packageId || null,
+                        service_name: `${svc.serviceName} (${item.packageName || item.name})`,
+                        staff_id: svc.staffId,
+                        staff_name: svc.staffName,
+                        booking_date: bookingDate.value,
+                        start_time: startTimeStr,
+                        end_time: endTimeStr,
+                        duration: svcDuration,
+                        notes: bookingNotes?.value.trim() || '',
+                        price: Number(svc.price) || 0,
+                        status: 'booked',
+                        booking_type: 'walk-in'
                     });
                 });
             }
@@ -1941,32 +1961,32 @@ export function initGlobalBookingModal() {
 
             // Build services array for RPC
             const services = payloads.map(p => ({
-                service_id:   p.service_id,
-                package_id:   p.package_id || null,
-                staff_id:     p.staff_id,
+                service_id: p.service_id,
+                package_id: p.package_id || null,
+                staff_id: p.staff_id,
                 service_name: p.service_name,
-                staff_name:   p.staff_name,
-                start_time:   p.start_time,
-                end_time:     p.end_time || null,
-                duration:     p.duration || 30,
-                price:        Number(p.price) || 0,
+                staff_name: p.staff_name,
+                start_time: p.start_time,
+                end_time: p.end_time || null,
+                duration: p.duration || 30,
+                price: Number(p.price) || 0,
                 booking_status: p.booking_status || 'booked'
             }));
 
             // Atomic RPC
             const { data, error } = await supabase.rpc('create_booking_atomic', {
-                p_booking_id:      payloads[0].booking_id,
-                p_company_id:      payloads[0].company_id,
-                p_branch_id:       payloads[0].branch_id,
-                p_customer_id:     payloads[0].customer_id || null,
-                p_customer_name:   payloads[0].customer_name || 'Walk-in Customer',
-                p_customer_email:  payloads[0].customer_mail || null,
-                p_customer_phone:  payloads[0].customer_phone || '',
+                p_booking_id: payloads[0].booking_id,
+                p_company_id: payloads[0].company_id,
+                p_branch_id: payloads[0].branch_id,
+                p_customer_id: payloads[0].customer_id || null,
+                p_customer_name: payloads[0].customer_name || 'Walk-in Customer',
+                p_customer_email: payloads[0].customer_mail || null,
+                p_customer_phone: payloads[0].customer_phone || '',
                 p_is_new_customer: false,
-                p_services:        services,
-                p_booking_date:    payloads[0].booking_date,
-                p_notes:           payloads[0].notes || null,
-                p_booking_type:    payloads[0].booking_type || 'walk-in'
+                p_services: services,
+                p_booking_date: payloads[0].booking_date,
+                p_notes: payloads[0].notes || null,
+                p_booking_type: payloads[0].booking_type || 'walk-in'
             });
 
             console.log('[createBookings] RPC result:', { data, error });
@@ -2022,7 +2042,7 @@ export function initGlobalBookingModal() {
                 try {
                     localStorage.setItem('app_payment_sync', JSON.stringify({ type: 'booking-created', timestamp: Date.now() }));
                     window.dispatchEvent(new CustomEvent('booking-created', { detail: { bookingId: payloads[0]?.booking_id } }));
-                } catch (_) {}
+                } catch (_) { }
 
                 // Refresh table & dashboard in background (non-blocking)
                 (async () => {
@@ -2060,7 +2080,7 @@ export function initGlobalBookingModal() {
     btnConfirmBooking.addEventListener('click', async () => {
         const originalText = btnConfirmBooking.textContent;
         btnConfirmBooking.textContent = 'Saving...';
-        btnConfirmBooking.disabled    = true;
+        btnConfirmBooking.disabled = true;
 
         // ── EDIT MODE ──────────────────────────────────────────────
         if (editModeBookingId) {
@@ -2075,54 +2095,54 @@ export function initGlobalBookingModal() {
 
                 for (const item of selectedBookingItems) {
                     if (item.type === 'service') {
-                        const dur          = parseInt(item.duration) || 0;
+                        const dur = parseInt(item.duration) || 0;
                         const startTimeStr = minsToTime24(currentMins);
-                        const endTimeStr   = minsToTime24(currentMins + dur);
-                        currentMins       += dur;
+                        const endTimeStr = minsToTime24(currentMins + dur);
+                        currentMins += dur;
                         services.push({
-                            service_id:   item.id,
-                            package_id:   null,
-                            staff_id:     item.staffId   || '',
-                            service_name: item.name      || '',
-                            staff_name:   item.staffName || '',
-                            start_time:   startTimeStr,
-                            end_time:     endTimeStr,
-                            duration:     dur,
-                            price:        Number(item.price) || 0,
-                            status:       currentStatus
+                            service_id: item.id,
+                            package_id: null,
+                            staff_id: item.staffId || '',
+                            service_name: item.name || '',
+                            staff_name: item.staffName || '',
+                            start_time: startTimeStr,
+                            end_time: endTimeStr,
+                            duration: dur,
+                            price: Number(item.price) || 0,
+                            status: currentStatus
                         });
                     } else if (item.type === 'package') {
                         const incServices = Array.isArray(item.services) ? item.services : [];
                         for (const svc of incServices) {
-                            const dur          = parseInt(svc.duration) || 0;
+                            const dur = parseInt(svc.duration) || 0;
                             const startTimeStr = minsToTime24(currentMins);
-                            const endTimeStr   = minsToTime24(currentMins + dur);
-                            currentMins       += dur;
+                            const endTimeStr = minsToTime24(currentMins + dur);
+                            currentMins += dur;
                             services.push({
-                                service_id:   svc.serviceId,
-                                package_id:   svc.packageId || item.packageId || null,
-                                staff_id:     svc.staffId   || '',
+                                service_id: svc.serviceId,
+                                package_id: svc.packageId || item.packageId || null,
+                                staff_id: svc.staffId || '',
                                 service_name: `${svc.serviceName} (${item.packageName || item.name})`,
-                                staff_name:   svc.staffName || '',
-                                start_time:   startTimeStr,
-                                end_time:     endTimeStr,
-                                duration:     dur,
-                                price:        Number(svc.price) || 0,
-                                status:       currentStatus
+                                staff_name: svc.staffName || '',
+                                start_time: startTimeStr,
+                                end_time: endTimeStr,
+                                duration: dur,
+                                price: Number(svc.price) || 0,
+                                status: currentStatus
                             });
                         }
                     }
                 }
 
                 const { error: updateErr } = await supabase.rpc('update_booking_atomic', {
-                    p_booking_id:   editModeBookingId,
-                    p_company_id:   getCompanyId(),
-                    p_branch_id:    getBranchId(),
+                    p_booking_id: editModeBookingId,
+                    p_company_id: getCompanyId(),
+                    p_branch_id: getBranchId(),
                     p_booking_date: bookingDate?.value || '',
-                    p_start_time:   bookingTime?.value || '',
-                    p_notes:        bookingNotes?.value?.trim() || null,
-                    p_status:       currentStatus,
-                    p_services:     services
+                    p_start_time: bookingTime?.value || '',
+                    p_notes: bookingNotes?.value?.trim() || null,
+                    p_status: currentStatus,
+                    p_services: services
                 });
 
                 if (updateErr) throw updateErr;
@@ -2147,14 +2167,14 @@ export function initGlobalBookingModal() {
                 else showMsg('Error updating booking: ' + err.message, true);
             } finally {
                 btnConfirmBooking.textContent = originalText;
-                btnConfirmBooking.disabled    = false;
+                btnConfirmBooking.disabled = false;
             }
             return;
         }
 
         // ── CREATE MODE (existing flow) ────────────────────────────
         let targetName = customerName?.value.trim();
-        let targetId   = selectedCustomerId;
+        let targetId = selectedCustomerId;
         const groupBookingId = generateUUID();
 
         // Auto-create new customer if needed
@@ -2170,15 +2190,15 @@ export function initGlobalBookingModal() {
             if (existingCust) {
                 showMsg('Customer with this phone number already exists! Please select them from the suggestions.', true);
                 btnConfirmBooking.textContent = originalText;
-                btnConfirmBooking.disabled    = false;
+                btnConfirmBooking.disabled = false;
                 return;
             }
 
             try {
                 const { data: createdCust, error: custErr } = await supabase.rpc('create_customer_atomic', {
-                    p_company_id:     getCompanyId(),
-                    p_branch_id:      getBranchId(),
-                    p_customer_name:  targetName || 'Unknown Customer',
+                    p_company_id: getCompanyId(),
+                    p_branch_id: getBranchId(),
+                    p_customer_name: targetName || 'Unknown Customer',
                     p_customer_phone: typedPhone,
                     p_customer_email: customerEmail?.value.trim() || null
                 });
@@ -2198,7 +2218,7 @@ export function initGlobalBookingModal() {
                 console.error('[Booking] Error creating customer:', err);
                 showMsg('Failed to create customer record: ' + err.message, true);
                 btnConfirmBooking.textContent = originalText;
-                btnConfirmBooking.disabled    = false;
+                btnConfirmBooking.disabled = false;
                 return;
             }
         }
@@ -2208,7 +2228,7 @@ export function initGlobalBookingModal() {
         try {
             // Staff overlap check against first service row
             const first = payloads[0];
-            let isAvailable   = true;
+            let isAvailable = true;
             let overlapReason = '';
 
             if (first && first.staff_id) {
@@ -2229,12 +2249,12 @@ export function initGlobalBookingModal() {
 
                 if (!bErr && existing && existing.length > 0) {
                     const newStart = timeToMins(first.start_time);
-                    const newEnd   = newStart + (parseInt(first.duration) || 0);
+                    const newEnd = newStart + (parseInt(first.duration) || 0);
                     for (const eb of existing) {
                         const ebStart = timeToMins(eb.start_time);
-                        const ebEnd   = ebStart + (eb.duration || 0);
+                        const ebEnd = ebStart + (eb.duration || 0);
                         if (newStart < ebEnd && newEnd > ebStart) {
-                            isAvailable   = false;
+                            isAvailable = false;
                             overlapReason = `Staff is already booked from ${minsToDisplay(ebStart)} to ${minsToDisplay(ebEnd)}.`;
                             break;
                         }
@@ -2245,7 +2265,7 @@ export function initGlobalBookingModal() {
             if (isAvailable) {
                 await createBookings(payloads);
                 btnConfirmBooking.textContent = originalText;
-                btnConfirmBooking.disabled    = false;
+                btnConfirmBooking.disabled = false;
                 return;
             }
 
@@ -2257,31 +2277,31 @@ export function initGlobalBookingModal() {
             overrideOverlay?.classList.add('active');
             if (window.feather) feather.replace();
 
-            const oldBtn       = document.getElementById('btnConfirmOverride');
+            const oldBtn = document.getElementById('btnConfirmOverride');
             const freshConfirm = oldBtn?.cloneNode(true);
             oldBtn?.parentNode.replaceChild(freshConfirm, oldBtn);
 
             freshConfirm?.addEventListener('click', async () => {
                 overrideOverlay.classList.remove('active');
                 freshConfirm.textContent = 'Saving...';
-                freshConfirm.disabled    = true;
+                freshConfirm.disabled = true;
                 await createBookings(payloads);
-                freshConfirm.textContent   = 'Yes, Confirm';
-                freshConfirm.disabled      = false;
+                freshConfirm.textContent = 'Yes, Confirm';
+                freshConfirm.disabled = false;
                 btnConfirmBooking.textContent = originalText;
-                btnConfirmBooking.disabled    = false;
+                btnConfirmBooking.disabled = false;
             });
 
         } catch (err) {
             console.error('[Booking] Submit error:', err);
             showMsg('Booking failed: ' + (err.message || 'Unknown error'), true);
             btnConfirmBooking.textContent = originalText;
-            btnConfirmBooking.disabled    = false;
+            btnConfirmBooking.disabled = false;
         }
     });
 
     // ── External API Hook for Pre-filling (Rebook feature) ──────────
-    window.openAndPrefillBooking = async function({ customerId, name, phone, email, serviceIds = [], staffIds = [] }) {
+    window.openAndPrefillBooking = async function ({ customerId, name, phone, email, serviceIds = [], staffIds = [] }) {
         await openModal();
 
         if (customerId) {
@@ -2316,7 +2336,7 @@ export function initGlobalBookingModal() {
         validateForm();
     };
 
-    window.setGlobalBookingCustomer = function(customerId, name, phone, email) {
+    window.setGlobalBookingCustomer = function (customerId, name, phone, email) {
         if (!customerId) return;
         selectedCustomerId = customerId;
         phoneSearch.value = phone || '';
@@ -2332,7 +2352,7 @@ export function initGlobalBookingModal() {
     };
 
     // ── Triggers ────────────────────────────────────────────────────
-    window.openGlobalBookingModal     = openModal;
+    window.openGlobalBookingModal = openModal;
     window.openGlobalEditBookingModal = openEditModal;
 
     btnNewBooking?.addEventListener('click', (e) => {
@@ -2377,11 +2397,11 @@ export function initGlobalBookingModal() {
         if (bookingModalOverlay.classList.contains('active')) {
             await populateBookingDropdowns();
         } else {
-            liveCustomersDB       = [];
-            liveServicesDB        = [];
-            liveCategoriesDB      = [];
-            liveStaffDB           = [];
-            livePackagesDB        = [];
+            liveCustomersDB = [];
+            liveServicesDB = [];
+            liveCategoriesDB = [];
+            liveStaffDB = [];
+            livePackagesDB = [];
             livePackageServicesDB = [];
         }
     });
