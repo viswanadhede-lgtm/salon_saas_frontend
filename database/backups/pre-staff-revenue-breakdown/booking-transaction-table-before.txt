@@ -1,0 +1,131 @@
+================================================================================
+TABLE SCHEMA BACKUP (BEFORE STAFF REVENUE BREAKDOWN)
+================================================================================
+Captured At      : 2026-12-06T09:32:48.421Z
+Supabase Project : BharathBots (qxmgyxjwpxkdbgldpdil)
+Region           : ap-south-1
+
+IMPORTANT TABLE NAME NOTICE:
+  Requested Name : app.bookings_for_business_transactions (plural)
+  Live DB Check  : app.bookings_for_business_transactions DOES NOT EXIST in pg_class.
+  Actual Table   : app.bookings_for_business_transaction (singular, OID 25975)
+  Snapshot Below : Exact schema of live app.bookings_for_business_transaction.
+
+--------------------------------------------------------------------------------
+1. TABLE OVERVIEW & SECURITY
+--------------------------------------------------------------------------------
+  Schema             : app
+  Table Name         : bookings_for_business_transaction
+  OID                : 25975
+  Relation Kind      : r (ordinary table)
+  Owner              : postgres
+  Comment            : This is a duplicate of bookings
+  Protection Status  : LOCKED
+  RLS Enabled        : true
+  RLS Forced         : false
+  Raw ACL (relacl)   : postgres=arwdDxtm/postgres, anon=arwdDxtm/postgres, authenticated=arwdDxtm/postgres, service_role=arwdDxtm/postgres
+
+  Effective Table Privileges:
+    - postgres: DELETE (grantable=false)
+    - postgres: INSERT (grantable=false)
+    - postgres: MAINTAIN (grantable=false)
+    - postgres: REFERENCES (grantable=false)
+    - postgres: SELECT (grantable=false)
+    - postgres: TRIGGER (grantable=false)
+    - postgres: TRUNCATE (grantable=false)
+    - postgres: UPDATE (grantable=false)
+    - anon: DELETE (grantable=false)
+    - anon: INSERT (grantable=false)
+    - anon: MAINTAIN (grantable=false)
+    - anon: REFERENCES (grantable=false)
+    - anon: SELECT (grantable=false)
+    - anon: TRIGGER (grantable=false)
+    - anon: TRUNCATE (grantable=false)
+    - anon: UPDATE (grantable=false)
+    - authenticated: DELETE (grantable=false)
+    - authenticated: INSERT (grantable=false)
+    - authenticated: MAINTAIN (grantable=false)
+    - authenticated: REFERENCES (grantable=false)
+    - authenticated: SELECT (grantable=false)
+    - authenticated: TRIGGER (grantable=false)
+    - authenticated: TRUNCATE (grantable=false)
+    - authenticated: UPDATE (grantable=false)
+    - service_role: DELETE (grantable=false)
+    - service_role: INSERT (grantable=false)
+    - service_role: MAINTAIN (grantable=false)
+    - service_role: REFERENCES (grantable=false)
+    - service_role: SELECT (grantable=false)
+    - service_role: TRIGGER (grantable=false)
+    - service_role: TRUNCATE (grantable=false)
+    - service_role: UPDATE (grantable=false)
+
+--------------------------------------------------------------------------------
+2. COLUMNS (32 total)
+--------------------------------------------------------------------------------
+  #  | Column Name                  | Data Type                    | Nullable | Default
+  ---+------------------------------+------------------------------+----------+---------------------------
+   1 | booking_id                   | uuid                         | NO       | NULL
+   2 | company_id                   | uuid                         | YES      | NULL
+   3 | branch_id                    | uuid                         | YES      | NULL
+   4 | customer_id                  | uuid                         | YES      | NULL
+   5 | service_id                   | text                         | YES      | NULL
+   6 | staff_id                     | text                         | YES      | NULL
+   7 | customer_name                | text                         | YES      | NULL
+   8 | customer_mail                | text                         | YES      | NULL
+   9 | customer_phone               | text                         | YES      | NULL
+  10 | service_name                 | text                         | YES      | NULL
+  11 | staff_name                   | text                         | YES      | NULL
+  12 | booking_date                 | date                         | YES      | NULL
+  13 | start_time                   | time without time zone       | NO       | NULL
+  14 | end_time                     | time without time zone       | YES      | NULL
+  15 | notes                        | text                         | YES      | NULL
+  16 | total_price                  | numeric                      | YES      | NULL
+  17 | booking_status               | text                         | YES      | NULL
+  18 | payment_status               | text                         | YES      | NULL
+  19 | booking_type                 | text                         | YES      | NULL
+  20 | created_at                   | timestamp with time zone     | YES      | now()
+  21 | updated_at                   | timestamp with time zone     | YES      | NULL
+  22 | id                           | uuid                         | NO       | gen_random_uuid()
+  23 | discount_type                | text                         | YES      | NULL
+  24 | discount_name                | text                         | YES      | NULL
+  25 | discount_amount              | numeric                      | YES      | NULL
+  26 | final_amount                 | numeric                      | YES      | NULL
+  27 | total_duration               | integer                      | YES      | NULL
+  28 | created_by_user_id           | uuid                         | YES      | NULL
+  29 | created_by_user_name         | text                         | YES      | NULL
+  30 | payment_method               | text                         | YES      | NULL
+  31 | refund_method                | text                         | YES      | NULL
+  32 | staff_revenue_breakdown      | jsonb                        | YES      | NULL
+
+  Note: Live DB already contains column #32 `staff_revenue_breakdown` (jsonb, nullable, default NULL).
+
+--------------------------------------------------------------------------------
+3. PRIMARY KEY, FOREIGN KEYS & CONSTRAINTS (3 total)
+--------------------------------------------------------------------------------
+  - [CHECK] chk_bfbt_payment_method: CHECK (payment_method IS NULL OR (payment_method = ANY (ARRAY['cash'::text, 'upi'::text, 'card'::text, 'other'::text]))) (deferrable=false, deferred=false)
+  - [CHECK] chk_bfbt_refund_method: CHECK (refund_method IS NULL OR (refund_method = ANY (ARRAY['cash'::text, 'upi'::text, 'card'::text, 'other'::text]))) (deferrable=false, deferred=false)
+  - [PRIMARY KEY] bookings_for_business_transaction_pkey: PRIMARY KEY (id) (deferrable=false, deferred=false)
+  - Outgoing Foreign Keys : 0
+  - Incoming Foreign Keys : 0
+
+--------------------------------------------------------------------------------
+4. INDEXES (2 total)
+--------------------------------------------------------------------------------
+  - bookings_for_business_transaction_pkey (primary=true, unique=true, valid=true):
+      CREATE UNIQUE INDEX bookings_for_business_transaction_pkey ON app.bookings_for_business_transaction USING btree (id)
+  - idx_bfbt_company_booking_date (primary=false, unique=false, valid=true):
+      CREATE INDEX idx_bfbt_company_booking_date ON app.bookings_for_business_transaction USING btree (company_id, booking_date DESC, branch_id)
+
+--------------------------------------------------------------------------------
+5. TRIGGERS (2 non-internal triggers)
+--------------------------------------------------------------------------------
+  - trigger_update_total_spent_bookings_paid (enabled=O, fn=app.fn_trigger_customer_spending_sync):
+      CREATE TRIGGER trigger_update_total_spent_bookings_paid AFTER INSERT OR UPDATE OF payment_status ON app.bookings_for_business_transaction FOR EACH ROW WHEN (new.payment_status = 'paid'::text) EXECUTE FUNCTION app.fn_trigger_customer_spending_sync()
+  - trigger_update_total_spent_bookings_refund (enabled=O, fn=app.fn_trigger_customer_spending_sync):
+      CREATE TRIGGER trigger_update_total_spent_bookings_refund AFTER UPDATE OF payment_status ON app.bookings_for_business_transaction FOR EACH ROW WHEN (new.payment_status = 'refunded'::text) EXECUTE FUNCTION app.fn_trigger_customer_spending_sync()
+
+--------------------------------------------------------------------------------
+6. RLS POLICIES (1 total)
+--------------------------------------------------------------------------------
+  - tenant_select_bookings_summary (cmd=r, permissive=true, roles=[authenticated, anon]):
+      USING (shared.verify_tenant_access(company_id, NULL::uuid))

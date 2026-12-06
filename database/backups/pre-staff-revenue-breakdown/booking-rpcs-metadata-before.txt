@@ -1,0 +1,261 @@
+================================================================================
+BOOKING RPCs SYSTEM CATALOG METADATA BACKUP (BEFORE STAFF REVENUE BREAKDOWN)
+================================================================================
+Captured At      : 2026-12-06T09:32:48.421Z
+Supabase Project : BharathBots (qxmgyxjwpxkdbgldpdil)
+Region           : ap-south-1
+Postgres Version : 17.6.1.104
+Overloads Found  : 4 in app schema (1 overload per requested RPC name)
+
+SECTION 1: TARGET RPCs IN `app` SCHEMA
+
+--------------------------------------------------------------------------------
+[1/4] app.create_booking_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44794
+  Schema                   : app
+  Function Name            : create_booking_atomic
+  Exact Identity Signature : app.create_booking_atomic(p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_customer_id uuid, p_customer_name text, p_customer_email text, p_customer_phone text, p_is_new_customer boolean, p_services jsonb, p_booking_date date, p_notes text, p_booking_type text)
+  Identity Arguments       : p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_customer_id uuid, p_customer_name text, p_customer_email text, p_customer_phone text, p_is_new_customer boolean, p_services jsonb, p_booking_date date, p_notes text, p_booking_type text
+  Full Arguments (Defaults): p_booking_id uuid DEFAULT NULL::uuid, p_company_id uuid DEFAULT NULL::uuid, p_branch_id uuid DEFAULT NULL::uuid, p_customer_id uuid DEFAULT NULL::uuid, p_customer_name text DEFAULT NULL::text, p_customer_email text DEFAULT NULL::text, p_customer_phone text DEFAULT NULL::text, p_is_new_customer boolean DEFAULT false, p_services jsonb DEFAULT '[]'::jsonb, p_booking_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text, p_booking_type text DEFAULT 'walk-in'::text
+  Return Type              : uuid
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : UNLOCKED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, authenticated=X/postgres, anon=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 10377 chars
+
+--------------------------------------------------------------------------------
+[2/4] app.update_booking_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44812
+  Schema                   : app
+  Function Name            : update_booking_atomic
+  Exact Identity Signature : app.update_booking_atomic(p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date, p_start_time time without time zone, p_notes text, p_status text, p_services jsonb)
+  Identity Arguments       : p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date, p_start_time time without time zone, p_notes text, p_status text, p_services jsonb
+  Full Arguments (Defaults): p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date DEFAULT NULL::date, p_start_time time without time zone DEFAULT NULL::time without time zone, p_notes text DEFAULT NULL::text, p_status text DEFAULT 'booked'::text, p_services jsonb DEFAULT '[]'::jsonb
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : UNLOCKED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, authenticated=X/postgres, anon=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 10822 chars
+
+--------------------------------------------------------------------------------
+[3/4] app.process_booking_payment_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44827
+  Schema                   : app
+  Function Name            : process_booking_payment_atomic
+  Exact Identity Signature : app.process_booking_payment_atomic(p_booking_id uuid, p_payment_method text, p_discount_type text, p_discount_name text, p_discount_amount numeric, p_final_amount numeric, p_notes text, p_discount_id uuid)
+  Identity Arguments       : p_booking_id uuid, p_payment_method text, p_discount_type text, p_discount_name text, p_discount_amount numeric, p_final_amount numeric, p_notes text, p_discount_id uuid
+  Full Arguments (Defaults): p_booking_id uuid, p_payment_method text, p_discount_type text DEFAULT NULL::text, p_discount_name text DEFAULT NULL::text, p_discount_amount numeric DEFAULT NULL::numeric, p_final_amount numeric DEFAULT NULL::numeric, p_notes text DEFAULT NULL::text, p_discount_id uuid DEFAULT NULL::uuid
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : UNLOCKED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, authenticated=X/postgres, anon=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 9448 chars
+
+--------------------------------------------------------------------------------
+[4/4] app.process_booking_refund_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44845
+  Schema                   : app
+  Function Name            : process_booking_refund_atomic
+  Exact Identity Signature : app.process_booking_refund_atomic(p_booking_id uuid, p_refund_reason text, p_refund_notes text, p_refund_method text, p_company_id uuid, p_branch_id uuid, p_refund_amount numeric)
+  Identity Arguments       : p_booking_id uuid, p_refund_reason text, p_refund_notes text, p_refund_method text, p_company_id uuid, p_branch_id uuid, p_refund_amount numeric
+  Full Arguments (Defaults): p_booking_id uuid, p_refund_reason text DEFAULT NULL::text, p_refund_notes text DEFAULT NULL::text, p_refund_method text DEFAULT 'cash'::text, p_company_id uuid DEFAULT NULL::uuid, p_branch_id uuid DEFAULT NULL::uuid, p_refund_amount numeric DEFAULT NULL::numeric
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : UNLOCKED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : postgres=X/postgres, authenticated=X/postgres, anon=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 7431 chars
+
+================================================================================
+SECTION 2: REFERENCE ONLY - COMPANION `public.*` PASS-THROUGH WRAPPERS
+(Discovered during catalog scan; these pass parameters directly to `app.*`.)
+================================================================================
+
+--------------------------------------------------------------------------------
+[1/4] public.create_booking_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44796
+  Schema                   : public
+  Function Name            : create_booking_atomic
+  Exact Identity Signature : public.create_booking_atomic(p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_customer_id uuid, p_customer_name text, p_customer_email text, p_customer_phone text, p_is_new_customer boolean, p_services jsonb, p_booking_date date, p_notes text, p_booking_type text)
+  Identity Arguments       : p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_customer_id uuid, p_customer_name text, p_customer_email text, p_customer_phone text, p_is_new_customer boolean, p_services jsonb, p_booking_date date, p_notes text, p_booking_type text
+  Full Arguments (Defaults): p_booking_id uuid DEFAULT NULL::uuid, p_company_id uuid DEFAULT NULL::uuid, p_branch_id uuid DEFAULT NULL::uuid, p_customer_id uuid DEFAULT NULL::uuid, p_customer_name text DEFAULT NULL::text, p_customer_email text DEFAULT NULL::text, p_customer_phone text DEFAULT NULL::text, p_is_new_customer boolean DEFAULT false, p_services jsonb DEFAULT '[]'::jsonb, p_booking_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text, p_booking_type text DEFAULT 'walk-in'::text
+  Return Type              : uuid
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : NOT LISTED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 1006 chars
+
+--------------------------------------------------------------------------------
+[2/4] public.update_booking_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44814
+  Schema                   : public
+  Function Name            : update_booking_atomic
+  Exact Identity Signature : public.update_booking_atomic(p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date, p_start_time time without time zone, p_notes text, p_status text, p_services jsonb)
+  Identity Arguments       : p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date, p_start_time time without time zone, p_notes text, p_status text, p_services jsonb
+  Full Arguments (Defaults): p_booking_id uuid, p_company_id uuid, p_branch_id uuid, p_booking_date date DEFAULT NULL::date, p_start_time time without time zone DEFAULT NULL::time without time zone, p_notes text DEFAULT NULL::text, p_status text DEFAULT 'booked'::text, p_services jsonb DEFAULT '[]'::jsonb
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : NOT LISTED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 701 chars
+
+--------------------------------------------------------------------------------
+[3/4] public.process_booking_payment_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44829
+  Schema                   : public
+  Function Name            : process_booking_payment_atomic
+  Exact Identity Signature : public.process_booking_payment_atomic(p_booking_id uuid, p_payment_method text, p_discount_type text, p_discount_name text, p_discount_amount numeric, p_final_amount numeric, p_notes text, p_discount_id uuid)
+  Identity Arguments       : p_booking_id uuid, p_payment_method text, p_discount_type text, p_discount_name text, p_discount_amount numeric, p_final_amount numeric, p_notes text, p_discount_id uuid
+  Full Arguments (Defaults): p_booking_id uuid, p_payment_method text, p_discount_type text DEFAULT NULL::text, p_discount_name text DEFAULT NULL::text, p_discount_amount numeric DEFAULT 0, p_final_amount numeric DEFAULT NULL::numeric, p_notes text DEFAULT NULL::text, p_discount_id uuid DEFAULT NULL::uuid
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : NOT LISTED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : =X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - PUBLIC: EXECUTE (grantable=false)
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 742 chars
+
+--------------------------------------------------------------------------------
+[4/4] public.process_booking_refund_atomic
+--------------------------------------------------------------------------------
+  OID                      : 44847
+  Schema                   : public
+  Function Name            : process_booking_refund_atomic
+  Exact Identity Signature : public.process_booking_refund_atomic(p_booking_id uuid, p_refund_reason text, p_refund_notes text, p_refund_method text, p_company_id uuid, p_branch_id uuid, p_refund_amount numeric)
+  Identity Arguments       : p_booking_id uuid, p_refund_reason text, p_refund_notes text, p_refund_method text, p_company_id uuid, p_branch_id uuid, p_refund_amount numeric
+  Full Arguments (Defaults): p_booking_id uuid, p_refund_reason text DEFAULT NULL::text, p_refund_notes text DEFAULT NULL::text, p_refund_method text DEFAULT 'cash'::text, p_company_id uuid DEFAULT NULL::uuid, p_branch_id uuid DEFAULT NULL::uuid, p_refund_amount numeric DEFAULT NULL::numeric
+  Return Type              : jsonb
+  Language                 : plpgsql
+  Security Mode            : SECURITY DEFINER (prosecdef=true)
+  Owner                    : postgres
+  Protection Status        : NOT LISTED
+  Function Configuration   :
+      - search_path=platform, shared, app, public, pg_temp
+  Raw ACL (pg_proc.proacl) : postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres
+  Effective Privileges     :
+      - postgres: EXECUTE (grantable=false)
+      - anon: EXECUTE (grantable=false)
+      - authenticated: EXECUTE (grantable=false)
+      - service_role: EXECUTE (grantable=false)
+  Other Catalog Settings   :
+      - Volatility    : VOLATILE (v)
+      - Strict (Nulls): CALLED ON NULL INPUT
+      - Parallel Safe : UNSAFE (u)
+      - Cost / Rows   : cost=100, rows=0
+      - Comment       : (none)
+      - DDL Length    : 701 chars

@@ -232,6 +232,219 @@ function calculatePackageStaffRevenue(packageItem) {
     };
 }
 
+/**
+ * Parses a currency amount into non-negative integer cents.
+ */
+function toNonNegativeCents(rawValue, fieldLabel) {
+    if (
+        rawValue === null ||
+        rawValue === undefined ||
+        String(rawValue).trim() === ''
+    ) {
+        return { ok: false, error: `${fieldLabel} is missing.` };
+    }
+
+    const num = Number(rawValue);
+    if (!Number.isFinite(num) || num < 0) {
+        return { ok: false, error: `${fieldLabel} is invalid.` };
+    }
+
+    const cents = Math.round(num * 100);
+    if (!Number.isSafeInteger(cents)) {
+        return { ok: false, error: `${fieldLabel} is outside the supported range.` };
+    }
+
+    return { ok: true, cents, amount: cents / 100 };
+}
+
+/**
+ * Builds the direct allocation JSONB object for a standalone service entry.
+ */
+function buildStandaloneRevenueBreakdown(item) {
+    const label = String(item?.name || item?.serviceName || 'Standalone service').trim();
+    const staffId = String(item?.staffId ?? '').trim();
+    if (!staffId) {
+        return { ok: false, error: `Please assign a staff member for "${label}".` };
+    }
+
+    const parsed = toNonNegativeCents(item?.price, `Price for "${label}"`);
+    if (!parsed.ok) return parsed;
+
+    return {
+        ok: true,
+        breakdown: {
+            schema_version: 1,
+            source_type: 'standalone_service',
+            allocation_method: 'direct',
+            source_selling_price: parsed.amount,
+            allocation_percentage: 100,
+            allocated_revenue: parsed.amount
+        }
+    };
+}
+
+/**
+ * Matches an allocation row from calculatePackageStaffRevenue() to a package service item
+ * by unique service uid/id first, falling back safely to positional order.
+ */
+function findMatchingAllocationIndex(svc, preferredIdx, allocations, usedIndices) {
+    const svcUid = String(svc?.uid ?? '').trim();
+    if (svcUid) {
+        const uidIdx = allocations.findIndex(
+            (a, idx) => !usedIndices.has(idx) && String(a?.uid ?? '').trim() === svcUid
+        );
+        if (uidIdx !== -1) return uidIdx;
+    }
+
+    const svcId = String(svc?.serviceId ?? svc?.service_id ?? svc?.id ?? '').trim();
+    const prefAlloc = allocations[preferredIdx];
+    if (
+        prefAlloc &&
+        !usedIndices.has(preferredIdx) &&
+        String(prefAlloc?.serviceId ?? prefAlloc?.service_id ?? prefAlloc?.id ?? '').trim() === svcId
+    ) {
+        return preferredIdx;
+    }
+
+    return allocations.findIndex(
+        (a, idx) =>
+            !usedIndices.has(idx) &&
+            String(a?.serviceId ?? a?.service_id ?? a?.id ?? '').trim() === svcId
+    );
+}
+
+/**
+ * Computes and reconciles proportional staff_revenue_breakdown metadata for a whole
+ * package item once via calculatePackageStaffRevenue(), mapping results to each service.
+ */
+function buildPackageRevenueBreakdowns(packageItem, packagesCatalog = []) {
+    const pkgNameRaw = String(packageItem?.packageName || packageItem?.name || '').trim();
+    const pkgId = String(packageItem?.packageId || packageItem?.id || '').trim();
+    if (!pkgId) {
+        return { ok: false, error: `Package identifier is missing for "${pkgNameRaw || 'Package'}".` };
+    }
+
+    const incServices = Array.isArray(packageItem?.services) ? packageItem.services : [];
+    if (incServices.length === 0) {
+        return { ok: false, error: `Package "${pkgNameRaw || pkgId}" has no included services.` };
+    }
+
+    for (let i = 0; i < incServices.length; i++) {
+        const svc = incServices[i];
+        const staffId = String(svc?.staffId ?? '').trim();
+        if (!staffId) {
+            const svcLabel = String(svc?.serviceName || svc?.name || `service ${i + 1}`).trim();
+            return {
+                ok: false,
+                error: `Please assign a staff member for "${svcLabel}" in "${pkgNameRaw || 'Package'}".`
+            };
+        }
+    }
+
+    const allocationResult = calculatePackageStaffRevenue(packageItem);
+    if (!allocationResult.ok) {
+        return { ok: false, error: allocationResult.error };
+    }
+
+    const allocations = allocationResult.allocations || [];
+    if (allocations.length !== incServices.length) {
+        return { ok: false, error: 'Package allocation count mismatch.' };
+    }
+
+    const totalOriginalCents = allocations.reduce(
+        (sum, a) => sum + (Number.isSafeInteger(a.originalPriceCents) ? a.originalPriceCents : 0),
+        0
+    );
+    const totalAllocatedCents = allocations.reduce(
+        (sum, a) => sum + (Number.isSafeInteger(a.allocatedRevenueCents) ? a.allocatedRevenueCents : 0),
+        0
+    );
+
+    if (totalOriginalCents <= 0 || totalAllocatedCents !== allocationResult.packagePriceCents) {
+        return { ok: false, error: `Package "${pkgNameRaw || pkgId}" allocation failed reconciliation.` };
+    }
+
+    const catalogPkg = Array.isArray(packagesCatalog)
+        ? packagesCatalog.find(p => String(p.package_id) === pkgId)
+        : null;
+    const resolvedPkgName = pkgNameRaw || String(catalogPkg?.package_name || 'Package').trim();
+    const pkgSellingPrice = allocationResult.packagePriceCents / 100;
+    const pkgOriginalTotal = totalOriginalCents / 100;
+
+    const usedIndices = new Set();
+    const serviceBreakdowns = [];
+
+    for (let i = 0; i < incServices.length; i++) {
+        const svc = incServices[i];
+        const matchIdx = findMatchingAllocationIndex(svc, i, allocations, usedIndices);
+        if (matchIdx === -1) {
+            return { ok: false, error: `Could not map package revenue allocation for "${resolvedPkgName}".` };
+        }
+        usedIndices.add(matchIdx);
+
+        const alloc = allocations[matchIdx];
+        serviceBreakdowns.push({
+            schema_version: 1,
+            source_type: 'package_service',
+            allocation_method: 'proportional_original_service_price',
+            package_id: pkgId,
+            package_name: resolvedPkgName,
+            package_selling_price: pkgSellingPrice,
+            original_service_price: alloc.originalPriceCents / 100,
+            package_original_services_total: pkgOriginalTotal,
+            allocation_percentage: Number(Number(alloc.allocationPercentage).toFixed(6)),
+            allocated_revenue: alloc.allocatedRevenueCents / 100
+        });
+    }
+
+    return { ok: true, serviceBreakdowns };
+}
+
+/**
+ * Validates all selected booking items and builds ordered staff_revenue_breakdown
+ * metadata across standalone services and packages without side effects.
+ */
+function prepareBookingStaffRevenueBreakdowns(itemsArray, packagesCatalog = []) {
+    if (!Array.isArray(itemsArray) || itemsArray.length === 0) {
+        return { ok: false, error: 'Please add at least one service or package to the booking.' };
+    }
+
+    const byItemKey = new Map();
+    const flatBreakdowns = [];
+
+    for (let i = 0; i < itemsArray.length; i++) {
+        const item = itemsArray[i];
+        if (!item) continue;
+
+        if (item.type === 'service') {
+            const res = buildStandaloneRevenueBreakdown(item);
+            if (!res.ok) return res;
+            const key = item.uid || `svc_${i}`;
+            byItemKey.set(key, res.breakdown);
+            flatBreakdowns.push(res.breakdown);
+        } else if (item.type === 'package') {
+            const res = buildPackageRevenueBreakdowns(item, packagesCatalog);
+            if (!res.ok) return res;
+
+            const incServices = Array.isArray(item.services) ? item.services : [];
+            const pkgKey = item.uid || `pkg_${i}`;
+            incServices.forEach((svc, svcIdx) => {
+                const svcKey = svc?.uid || `${pkgKey}_svc_${svcIdx}`;
+                byItemKey.set(svcKey, res.serviceBreakdowns[svcIdx]);
+                flatBreakdowns.push(res.serviceBreakdowns[svcIdx]);
+            });
+        } else {
+            return { ok: false, error: `Unsupported booking item type: "${item.type}".` };
+        }
+    }
+
+    if (flatBreakdowns.length === 0) {
+        return { ok: false, error: 'Please add at least one valid service to the booking.' };
+    }
+
+    return { ok: true, byItemKey, flatBreakdowns };
+}
+
 
 // ----------------------------------------------------------------
 // GLOBAL STATE & DATA REGISTRIES
@@ -1789,15 +2002,16 @@ export function initGlobalBookingModal() {
                 }
                 const pkg = packageMap.get(row.package_id);
                 if (!pkg.packageName) {
+                    const matchedPkg = livePackagesDB.find(p => String(p.package_id) === String(row.package_id));
                     const match = (row.service_name || '').match(/\(([^)]+)\)$/);
-                    pkg.packageName = match ? match[1] : (row.service_name || '');
+                    pkg.packageName = matchedPkg?.package_name || (match ? match[1] : (row.service_name || ''));
                 }
                 if (!pkg.name) pkg.name = pkg.packageName;
 
                 const matchedSvc = liveServicesDB.find(s => s.service_id === row.service_id);
                 const dur = matchedSvc ? (parseInt(matchedSvc.duration) || 0) : 0;
                 pkg.duration += dur;
-                pkg.price += Number(row.price) || 0;
+                pkg.price = Math.round((pkg.price + (Number(row.price) || 0)) * 100) / 100;
 
                 pkg.services.push({
                     uid: 'svc_' + generateUUID(),
@@ -2332,16 +2546,22 @@ export function initGlobalBookingModal() {
     // ----------------------------------------------------------------
     // PAYLOAD BUILDER & SUBMISSION
     // ----------------------------------------------------------------
-    function buildPayloads(targetId, targetName, groupBookingId) {
+    function buildPayloads(targetId, targetName, groupBookingId, revenuePlan = null) {
+        const plan = revenuePlan || prepareBookingStaffRevenueBreakdowns(selectedBookingItems, livePackagesDB);
+        if (!plan.ok) {
+            throw new Error(plan.error || 'Failed to compute staff revenue breakdown.');
+        }
+
         let currentStartMins = timeToMins(bookingTime.value);
         const payloads = [];
 
-        selectedBookingItems.forEach((item) => {
+        selectedBookingItems.forEach((item, itemIdx) => {
             if (item.type === 'service') {
                 const itemDuration = parseInt(item.duration) || 0;
                 const startTimeStr = minsToTime24(currentStartMins);
                 const endTimeStr = minsToTime24(currentStartMins + itemDuration);
                 currentStartMins += itemDuration;
+                const breakdown = plan.byItemKey.get(item.uid || `svc_${itemIdx}`);
 
                 payloads.push({
                     company_id: getCompanyId(),
@@ -2363,15 +2583,18 @@ export function initGlobalBookingModal() {
                     notes: bookingNotes?.value.trim() || '',
                     price: Number(item.price) || 0,
                     status: 'booked',
-                    booking_type: 'walk-in'
+                    booking_type: 'walk-in',
+                    staff_revenue_breakdown: breakdown
                 });
             } else if (item.type === 'package') {
                 const incServices = Array.isArray(item.services) ? item.services : [];
-                incServices.forEach((svc) => {
+                const pkgKey = item.uid || `pkg_${itemIdx}`;
+                incServices.forEach((svc, svcIdx) => {
                     const svcDuration = parseInt(svc.duration) || 0;
                     const startTimeStr = minsToTime24(currentStartMins);
                     const endTimeStr = minsToTime24(currentStartMins + svcDuration);
                     currentStartMins += svcDuration;
+                    const breakdown = plan.byItemKey.get(svc?.uid || `${pkgKey}_svc_${svcIdx}`);
 
                     payloads.push({
                         company_id: getCompanyId(),
@@ -2393,7 +2616,8 @@ export function initGlobalBookingModal() {
                         notes: bookingNotes?.value.trim() || '',
                         price: Number(svc.price) || 0,
                         status: 'booked',
-                        booking_type: 'walk-in'
+                        booking_type: 'walk-in',
+                        staff_revenue_breakdown: breakdown
                     });
                 });
             }
@@ -2419,7 +2643,8 @@ export function initGlobalBookingModal() {
                 end_time: p.end_time || null,
                 duration: p.duration || 30,
                 price: Number(p.price) || 0,
-                booking_status: p.booking_status || 'booked'
+                booking_status: p.booking_status || 'booked',
+                staff_revenue_breakdown: p.staff_revenue_breakdown
             }));
 
             // Atomic RPC
@@ -2534,6 +2759,14 @@ export function initGlobalBookingModal() {
         // ── EDIT MODE ──────────────────────────────────────────────
         if (editModeBookingId) {
             try {
+                // Pre-validate & calculate allocations before building update payload
+                const revenuePlan = prepareBookingStaffRevenueBreakdowns(selectedBookingItems, livePackagesDB);
+                if (!revenuePlan.ok) {
+                    if (window.toast) window.toast(revenuePlan.error, 'error');
+                    showMsg(revenuePlan.error, true);
+                    return;
+                }
+
                 // Build services array from selectedBookingItems
                 let currentMins = bookingTime?.value
                     ? timeToMins(bookingTime.value)
@@ -2542,12 +2775,14 @@ export function initGlobalBookingModal() {
                 const services = [];
                 const currentStatus = editModeBookingData?.booking_status || 'booked';
 
-                for (const item of selectedBookingItems) {
+                for (let itemIdx = 0; itemIdx < selectedBookingItems.length; itemIdx++) {
+                    const item = selectedBookingItems[itemIdx];
                     if (item.type === 'service') {
                         const dur = parseInt(item.duration) || 0;
                         const startTimeStr = minsToTime24(currentMins);
                         const endTimeStr = minsToTime24(currentMins + dur);
                         currentMins += dur;
+                        const breakdown = revenuePlan.byItemKey.get(item.uid || `svc_${itemIdx}`);
                         services.push({
                             service_id: item.id,
                             package_id: null,
@@ -2558,15 +2793,19 @@ export function initGlobalBookingModal() {
                             end_time: endTimeStr,
                             duration: dur,
                             price: Number(item.price) || 0,
-                            status: currentStatus
+                            status: currentStatus,
+                            staff_revenue_breakdown: breakdown
                         });
                     } else if (item.type === 'package') {
                         const incServices = Array.isArray(item.services) ? item.services : [];
-                        for (const svc of incServices) {
+                        const pkgKey = item.uid || `pkg_${itemIdx}`;
+                        for (let svcIdx = 0; svcIdx < incServices.length; svcIdx++) {
+                            const svc = incServices[svcIdx];
                             const dur = parseInt(svc.duration) || 0;
                             const startTimeStr = minsToTime24(currentMins);
                             const endTimeStr = minsToTime24(currentMins + dur);
                             currentMins += dur;
+                            const breakdown = revenuePlan.byItemKey.get(svc?.uid || `${pkgKey}_svc_${svcIdx}`);
                             services.push({
                                 service_id: svc.serviceId,
                                 package_id: svc.packageId || item.packageId || null,
@@ -2577,7 +2816,8 @@ export function initGlobalBookingModal() {
                                 end_time: endTimeStr,
                                 duration: dur,
                                 price: Number(svc.price) || 0,
-                                status: currentStatus
+                                status: currentStatus,
+                                staff_revenue_breakdown: breakdown
                             });
                         }
                     }
@@ -2622,6 +2862,15 @@ export function initGlobalBookingModal() {
         }
 
         // ── CREATE MODE (existing flow) ────────────────────────────
+        // Validate staff & revenue allocations BEFORE any persistent customer/booking writes
+        const preflightRevenuePlan = prepareBookingStaffRevenueBreakdowns(selectedBookingItems, livePackagesDB);
+        if (!preflightRevenuePlan.ok) {
+            showMsg(preflightRevenuePlan.error, true);
+            btnConfirmBooking.textContent = originalText;
+            btnConfirmBooking.disabled = false;
+            return;
+        }
+
         let targetName = customerName?.value.trim();
         let targetId = selectedCustomerId;
         const groupBookingId = generateUUID();
@@ -2672,7 +2921,7 @@ export function initGlobalBookingModal() {
             }
         }
 
-        const payloads = buildPayloads(targetId, targetName, groupBookingId);
+        const payloads = buildPayloads(targetId, targetName, groupBookingId, preflightRevenuePlan);
 
         try {
             // Staff overlap check against first service row
