@@ -51,77 +51,185 @@ function getCategoryMeta(categoryName, serviceName) {
     return { icon: 'tag', theme: 'theme-indigo' };
 }
 
+
 /**
  * Calculates proportional staff revenue allocation for a package.
- * Uses valid original service prices as allocation weights.
- * Allocates package revenue in integer cents to avoid floating-point drift.
- * Does not modify the actual package selling price.
+ * Uses each included service's original catalogue price as its weight.
+ * Allocates the complete package selling price in integer cents using
+ * the largest-remainder method, ensuring the allocations add up exactly.
+ * This is display-only and does not modify package or booking prices.
  */
 function calculatePackageStaffRevenue(packageItem) {
-    if (!packageItem || !Array.isArray(packageItem.services)) {
-        return [];
+    const fail = error => ({
+        ok: false,
+        error,
+        allocations: []
+    });
+
+    if (
+        !packageItem ||
+        !Array.isArray(packageItem.services) ||
+        packageItem.services.length === 0
+    ) {
+        return fail('This package has no included services to allocate.');
     }
 
-    const packagePrice = Number(packageItem.price);
+    const rawPackagePrice = packageItem.price;
+
+    if (
+        rawPackagePrice === null ||
+        rawPackagePrice === undefined ||
+        String(rawPackagePrice).trim() === ''
+    ) {
+        return fail('The package selling price is missing.');
+    }
+
+    const packagePrice = Number(rawPackagePrice);
 
     if (!Number.isFinite(packagePrice) || packagePrice < 0) {
-        return [];
+        return fail('The package selling price is invalid.');
     }
 
     const packagePriceCents = Math.round(packagePrice * 100);
 
-    const services = packageItem.services.map(service => {
+    if (!Number.isSafeInteger(packagePriceCents)) {
+        return fail('The package selling price is outside the supported range.');
+    }
+
+    // Retrieve the original catalogue price for every included service.
+    const services = packageItem.services.map((service, index) => {
+        const serviceId =
+            service?.serviceId ??
+            service?.service_id ??
+            service?.id;
+
         const originalService = liveServicesDB.find(
-            s => String(s.service_id) === String(service.serviceId)
+            item => String(item.service_id) === String(serviceId ?? '')
         );
 
         const originalPrice = Number(originalService?.price);
 
+        const originalPriceCents = Number.isFinite(originalPrice)
+            ? Math.round(originalPrice * 100)
+            : 0;
+
         return {
-            ...service,
-            originalPrice:
-                Number.isFinite(originalPrice) && originalPrice > 0
-                    ? originalPrice
-                    : 0
+            ...(service || {}),
+            originalPrice,
+            originalPriceCents,
+            allocationIndex: index
         };
     });
 
-    const validServices = services.filter(
-        service => service.originalPrice > 0
+    // Do not silently exclude services with missing or invalid prices.
+    const invalidService = services.find(service =>
+        !Number.isFinite(service.originalPrice) ||
+        service.originalPrice <= 0 ||
+        !Number.isSafeInteger(service.originalPriceCents) ||
+        service.originalPriceCents <= 0
     );
 
-    const totalOriginalPrice = validServices.reduce(
-        (sum, service) => sum + service.originalPrice,
+    if (invalidService) {
+        const serviceName =
+            invalidService.serviceName ||
+            invalidService.name ||
+            `included service ${invalidService.allocationIndex + 1}`;
+
+        return fail(
+            `Cannot calculate the staff revenue breakdown because "${serviceName}" has no valid original service price in the loaded service data. No partial allocation was created.`
+        );
+    }
+
+    const totalWeightCents = services.reduce(
+        (sum, service) => sum + service.originalPriceCents,
         0
     );
 
-    if (totalOriginalPrice <= 0 || validServices.length === 0) {
-        return [];
+    if (
+        !Number.isSafeInteger(totalWeightCents) ||
+        totalWeightCents <= 0
+    ) {
+        return fail('The original service prices are outside the supported range.');
     }
 
-    let allocatedCents = 0;
+    // Calculate exact proportional shares using integer arithmetic.
+    const totalWeightBigInt = BigInt(totalWeightCents);
 
-    const allocations = validServices.map((service, index) => {
-        const isLast = index === validServices.length - 1;
+    const allocationRows = services.map(service => {
+        const numerator =
+            BigInt(packagePriceCents) *
+            BigInt(service.originalPriceCents);
 
-        const revenueCents = isLast
-            ? packagePriceCents - allocatedCents
-            : Math.round(
-                (service.originalPrice / totalOriginalPrice) *
-                packagePriceCents
-            );
-
-        allocatedCents += revenueCents;
+        const baseCents = Number(
+            numerator / totalWeightBigInt
+        );
 
         return {
             ...service,
+            allocatedRevenueCents: baseCents,
+            allocationRemainder: numerator % totalWeightBigInt,
             allocationPercentage:
-                (service.originalPrice / totalOriginalPrice) * 100,
-            allocatedRevenue: revenueCents / 100
+                (service.originalPriceCents / totalWeightCents) * 100
         };
     });
 
-    return allocations;
+    const baseAllocatedCents = allocationRows.reduce(
+        (sum, service) => sum + service.allocatedRevenueCents,
+        0
+    );
+
+    const remainingCents =
+        packagePriceCents - baseAllocatedCents;
+
+    if (
+        !Number.isSafeInteger(remainingCents) ||
+        remainingCents < 0 ||
+        remainingCents >= allocationRows.length
+    ) {
+        return fail(
+            'The package revenue could not be allocated safely. Please check the package and service prices.'
+        );
+    }
+
+    // Give leftover cents to services with the largest fractional remainders.
+    const remainderOrder = [...allocationRows].sort((a, b) => {
+        if (a.allocationRemainder === b.allocationRemainder) {
+            return a.allocationIndex - b.allocationIndex;
+        }
+
+        return a.allocationRemainder > b.allocationRemainder
+            ? -1
+            : 1;
+    });
+
+    for (let i = 0; i < remainingCents; i++) {
+        remainderOrder[i].allocatedRevenueCents += 1;
+    }
+
+    const allocations = allocationRows.map(
+        ({ allocationRemainder, allocationIndex, ...service }) => ({
+            ...service,
+            allocatedRevenue: service.allocatedRevenueCents / 100
+        })
+    );
+
+    // Final reconciliation: allocated revenue must equal package price.
+    const totalAllocatedCents = allocations.reduce(
+        (sum, service) => sum + service.allocatedRevenueCents,
+        0
+    );
+
+    if (totalAllocatedCents !== packagePriceCents) {
+        return fail(
+            'The package revenue allocation did not reconcile to the package selling price. Please try again.'
+        );
+    }
+
+    return {
+        ok: true,
+        packagePriceCents,
+        allocations
+    };
 }
 
 
@@ -814,14 +922,18 @@ export function initGlobalBookingModal() {
             const isExpanded = pkg.expanded !== false; // default true
             const priceDisplay = fmtPrice(pkg.price);
 
-            const assignedStaffIds = [...new Set(
+
+            // Normalize IDs before deduplication so equivalent string/number IDs
+            // are treated as the same staff member.
+            const assignedStaffIds = new Set(
                 incServices
-                    .map(svc => svc.staffId)
+                    .map(svc => String(svc.staffId ?? '').trim())
                     .filter(Boolean)
-            )];
+            );
 
             const showRevenueBreakdownLink =
-                isPicker && isExpanded && assignedStaffIds.length > 1;
+                isPicker && isExpanded && assignedStaffIds.size > 1;
+
 
             return `
             <div class="selected-package-card ${isExpanded ? 'expanded' : 'collapsed'}" data-uid="${pkg.uid}" data-index="${index}">
@@ -1799,7 +1911,6 @@ export function initGlobalBookingModal() {
     });
 
     // ── Staff Revenue Breakdown Modal — Open ──────────────────────
-
     pickerSelectedList?.addEventListener('click', (e) => {
         const breakdownBtn = e.target.closest('.btn-package-revenue-breakdown');
         if (!breakdownBtn) return;
@@ -1815,43 +1926,98 @@ export function initGlobalBookingModal() {
 
         if (!packageItem) {
             console.warn('Staff Revenue Breakdown: Package not found.');
+            showMsg('Could not find this package. Please close and reopen the picker.', true);
             return;
         }
 
-        const serviceAllocations = calculatePackageStaffRevenue(packageItem);
+        // Calculate service-level proportional allocations.
+        const allocationResult = calculatePackageStaffRevenue(packageItem);
 
-        if (!serviceAllocations.length) {
-            console.warn('Staff Revenue Breakdown: No valid service allocations.');
+        if (!allocationResult.ok) {
+            console.warn('Staff Revenue Breakdown:', allocationResult.error);
+            showMsg(allocationResult.error, true);
             return;
         }
 
-        // Group service allocations by staff member
+        const serviceAllocations = allocationResult.allocations;
+
+        // Group allocations by normalized staff ID.
         const staffAllocations = new Map();
 
         serviceAllocations.forEach(service => {
-            const staffId = service.staffId || 'unassigned';
-            const staffName = service.staffName || 'Unassigned staff';
+            const normalizedStaffId = String(service.staffId ?? '').trim();
 
-            if (!staffAllocations.has(staffId)) {
-                staffAllocations.set(staffId, {
-                    staffId,
+            const staffKey = normalizedStaffId || '__unassigned__';
+
+            const matchedStaff = normalizedStaffId
+                ? liveStaffDB.find(
+                    staff => String(staff.staff_id) === normalizedStaffId
+                )
+                : null;
+
+            const providedStaffName = String(service.staffName ?? '').trim();
+
+            const catalogStaffName = String(
+                matchedStaff?.staff_name ||
+                matchedStaff?.name ||
+                ''
+            ).trim();
+
+            const staffName =
+                providedStaffName ||
+                catalogStaffName ||
+                (normalizedStaffId ? 'Staff' : 'Unassigned staff');
+
+            if (!staffAllocations.has(staffKey)) {
+                staffAllocations.set(staffKey, {
+                    staffId: normalizedStaffId || null,
                     staffName,
                     services: [],
-                    allocatedRevenue: 0
+                    allocatedRevenueCents: 0
                 });
             }
 
-            const staff = staffAllocations.get(staffId);
+            const staff = staffAllocations.get(staffKey);
+
+            if (staff.staffName === 'Staff' && staffName !== 'Staff') {
+                staff.staffName = staffName;
+            }
+
             staff.services.push(service);
-            staff.allocatedRevenue += service.allocatedRevenue;
+
+            // Aggregate in integer cents, not floating-point currency values.
+            staff.allocatedRevenueCents += service.allocatedRevenueCents;
         });
 
         const breakdownData = {
-            packageName: packageItem.packageName || packageItem.name || 'Package',
-            packagePrice: Number(packageItem.price) || 0,
-            services: serviceAllocations,
+            packageName:
+                packageItem.packageName ||
+                packageItem.name ||
+                'Package',
+
+            packagePriceCents: allocationResult.packagePriceCents,
+
             staff: Array.from(staffAllocations.values())
         };
+
+        // Verify staff totals against the actual package selling price.
+        const totalAllocatedCents = breakdownData.staff.reduce(
+            (sum, staff) => sum + staff.allocatedRevenueCents,
+            0
+        );
+
+        if (totalAllocatedCents !== breakdownData.packagePriceCents) {
+            console.error(
+                'Staff Revenue Breakdown: Staff totals do not match package selling price.'
+            );
+
+            showMsg(
+                'The staff totals do not match the package selling price. Please try again.',
+                true
+            );
+
+            return;
+        }
 
         const breakdownBody = document.getElementById('staffRevenueBreakdownBody');
 
@@ -1868,52 +2034,72 @@ export function initGlobalBookingModal() {
             "'": '&#39;'
         }[char]));
 
+        // Render one card per staff member.
         const staffHtml = breakdownData.staff.map(staff => `
         <section class="staff-revenue-card">
+
             <div class="staff-revenue-card-header">
                 <div>
                     <h3>${escapeHtml(staff.staffName)}</h3>
-                    <span>${staff.services.length} assigned service${staff.services.length === 1 ? '' : 's'}</span>
+                    <span>
+                        ${staff.services.length}
+                        assigned service${staff.services.length === 1 ? '' : 's'}
+                    </span>
                 </div>
-                <strong>${fmtPrice(staff.allocatedRevenue)}</strong>
+
+                <strong>
+                    ${fmtPrice(staff.allocatedRevenueCents / 100)}
+                </strong>
             </div>
 
             <div class="staff-revenue-services">
                 ${staff.services.map(service => `
                     <div class="staff-revenue-service-row">
+
                         <div class="staff-revenue-service-info">
-                            <span>${escapeHtml(service.serviceName || service.name || 'Service')}</span>
+                            <span>
+                                ${escapeHtml(service.serviceName || service.name || 'Service')}
+                            </span>
+
                             <small>
                                 Original: ${fmtPrice(service.originalPrice)}
                                 · ${service.allocationPercentage.toFixed(2)}%
                             </small>
                         </div>
-                        <strong>${fmtPrice(service.allocatedRevenue)}</strong>
+
+                        <strong>
+                            ${fmtPrice(service.allocatedRevenueCents / 100)}
+                        </strong>
+
                     </div>
                 `).join('')}
             </div>
+
         </section>
     `).join('');
 
-        const totalAllocated = breakdownData.staff.reduce(
-            (sum, staff) => sum + staff.allocatedRevenue,
-            0
-        );
-
+        // Render the package summary and staff breakdown.
         breakdownBody.innerHTML = `
         <div class="staff-revenue-summary">
+
             <span class="staff-revenue-summary-label">Package</span>
+
             <h3>${escapeHtml(breakdownData.packageName)}</h3>
 
             <div class="staff-revenue-summary-total">
                 <span>Package selling price</span>
-                <strong>${fmtPrice(breakdownData.packagePrice)}</strong>
+                <strong>
+                    ${fmtPrice(breakdownData.packagePriceCents / 100)}
+                </strong>
             </div>
 
             <div class="staff-revenue-summary-total">
                 <span>Total allocated revenue</span>
-                <strong>${fmtPrice(totalAllocated)}</strong>
+                <strong>
+                    ${fmtPrice(totalAllocatedCents / 100)}
+                </strong>
             </div>
+
         </div>
 
         <div class="staff-revenue-staff-list">
