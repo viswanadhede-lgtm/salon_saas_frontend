@@ -516,12 +516,6 @@
     transition: color 0.15s ease;
 }
 
-.btn-package-revenue-breakdown::before {
-    content: "↗";
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
 .btn-package-revenue-breakdown:hover {
     color: #1d4ed8;
     text-decoration: underline;
