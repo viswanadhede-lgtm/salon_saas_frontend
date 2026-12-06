@@ -634,9 +634,14 @@ async function renderCustInsights(data, supabase) {
     const urlParams = new URLSearchParams(window.location.search);
     let targetCustomerId = urlParams.get('customerId') || null;
 
-    // Remove any leftover Customer Overview tab bar if user switched sub-reports
+    // Remove any leftover Customer Overview tab bar and hide the charts grid on Customer 360°
     const oldOverviewTabs = document.getElementById('custOverviewTabsBar');
     if (oldOverviewTabs) oldOverviewTabs.remove();
+
+    trendChartInstance = destroyChart(trendChartInstance);
+    distChartInstance = destroyChart(distChartInstance);
+    const chartsGrid = document.querySelector('.charts-grid');
+    if (chartsGrid) chartsGrid.style.display = 'none';
 
     // ── Inject Top Search & Profile Dossier Container ───────────────────────
     let topWrap = document.getElementById('custInsightsTopWrap');
@@ -718,140 +723,13 @@ async function renderCustInsights(data, supabase) {
                 }
             );
 
-            // 3. Render Left Chart: Clustered 3-Bar Spend over Time
-            const trendCanvas = document.getElementById('trendChart');
-            if (trendCanvas) {
-                trendChartInstance = destroyChart(trendChartInstance);
-                trendChartInstance = new Chart(trendCanvas, {
-                    type: 'bar',
-                    data: {
-                        labels: monthly.months || ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-                        datasets: [
-                            {
-                                label: 'Bookings',
-                                data: monthly.bookings || [],
-                                backgroundColor: '#3b82f6',
-                                borderRadius: 6,
-                                barPercentage: 0.7,
-                                categoryPercentage: 0.8
-                            },
-                            {
-                                label: 'Product Sales',
-                                data: monthly.products || [],
-                                backgroundColor: '#f59e0b',
-                                borderRadius: 6,
-                                barPercentage: 0.7,
-                                categoryPercentage: 0.8
-                            },
-                            {
-                                label: 'Memberships',
-                                data: monthly.memberships || [],
-                                backgroundColor: '#eab308',
-                                borderRadius: 6,
-                                barPercentage: 0.7,
-                                categoryPercentage: 0.8
-                            }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: {
-                                display: true,
-                                position: 'top',
-                                labels: {
-                                    font: { size: 12, weight: '600', family: 'Inter' },
-                                    boxWidth: 12,
-                                    boxHeight: 12,
-                                    usePointStyle: true
-                                }
-                            },
-                            tooltip: {
-                                backgroundColor: '#0f172a',
-                                callbacks: {
-                                    label: (ctx) => ` ${ctx.dataset.label}: ${formatCurrency(ctx.raw)}`
-                                }
-                            }
-                        },
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                grid: { color: '#f1f5f9' },
-                                ticks: {
-                                    color: '#64748b',
-                                    callback: (v) => formatCurrency(v)
-                                }
-                            },
-                            x: {
-                                grid: { display: false },
-                                ticks: { color: '#64748b', font: { size: 11, weight: '500' } }
-                            }
-                        }
-                    }
-                });
-            }
+            // Ensure bar graph & donut chart stay destroyed and hidden on Customer 360°
+            trendChartInstance = destroyChart(trendChartInstance);
+            distChartInstance = destroyChart(distChartInstance);
+            const insightsChartsGrid = document.querySelector('.charts-grid');
+            if (insightsChartsGrid) insightsChartsGrid.style.display = 'none';
 
-            // 4. Render Right Chart: Wallet-Share Donut
-            const distCanvas = document.getElementById('distributionChart');
-            if (distCanvas) {
-                distChartInstance = destroyChart(distChartInstance);
-
-                const centerVal = document.getElementById('donutCenterValue');
-                const centerLbl = document.getElementById('donutCenterLabel');
-                if (centerVal) centerVal.textContent = formatCurrency(totalSpent);
-                if (centerLbl) centerLbl.textContent = 'Total Spent';
-
-                const walletData = [
-                    { label: 'Bookings',    val: spentBookings,    pct: bookingsPct,    color: '#3b82f6' },
-                    { label: 'Products',    val: spentProducts,    pct: productsPct,    color: '#f59e0b' },
-                    { label: 'Memberships', val: spentMemberships, pct: membershipsPct, color: '#eab308' }
-                ];
-
-                distChartInstance = new Chart(distCanvas, {
-                    type: 'doughnut',
-                    data: {
-                        labels: walletData.map(d => d.label),
-                        datasets: [{
-                            data: walletData.map(d => d.val),
-                            backgroundColor: walletData.map(d => d.color),
-                            borderWidth: 2,
-                            borderColor: '#ffffff',
-                            hoverOffset: 4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '72%',
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: '#0f172a',
-                                callbacks: {
-                                    label: (ctx) => ` ${ctx.label}: ${formatCurrency(ctx.raw)} (${walletData[ctx.dataIndex].pct}%)`
-                                }
-                            }
-                        }
-                    }
-                });
-
-                // Render Donut Legend (3 Rows in same card)
-                const legendEl = document.getElementById('donutLegend');
-                if (legendEl) {
-                    legendEl.innerHTML = walletData.map(d => `
-                        <div class="donut-legend-item">
-                            <span class="donut-legend-dot" style="background-color: ${d.color};"></span>
-                            <div class="donut-legend-text">
-                                <strong>${d.label}:</strong> ${formatCurrency(d.val)}
-                                <span style="color:#64748b; font-size:0.75rem; margin-left:4px;">(${d.pct}%)</span>
-                            </div>
-                        </div>
-                    `).join('');
-                }
-            }
-
-            // 5. Render Table with 3 Activity Tabs (Bookings, Retail POS, Memberships)
+            // 3. Render Table with 3 Activity Tabs (Bookings, Retail POS, Memberships)
             renderInsightsActivityTabs(profile, ledger);
 
         } catch (err) {

@@ -346,8 +346,6 @@ const REPORT_TYPES = {
         subtitle: 'Single-customer lifetime profile, multi-channel spend & activity history',
         icon: 'user-check',
         backCat: 'customers',
-        leftChartTitle: 'Monthly Spend Breakdown (Bookings, Products, Memberships)',
-        rightChartTitle: 'Wallet-Share Distribution',
         kpi1: { label: 'Total Spent',            value: 'Loading...' },
         kpi2: { label: 'Spent on Bookings',      value: 'Loading...' },
         kpi3: { label: 'Spent on Products',      value: 'Loading...' },
@@ -640,9 +638,9 @@ const TYPE_MODULE_MAP = {
     'bk-refunds':   './report-modules/bookings.js',
 
     // Customers
-    'customers':     './report-modules/customers.js',
-    'cust-metrics':  './report-modules/customers.js',
-    'cust-insights': './report-modules/customers.js',
+    'customers':     './report-modules/customers.js?v=2',
+    'cust-metrics':  './report-modules/customers.js?v=2',
+    'cust-insights': './report-modules/customers.js?v=2',
 
     // Staff
     'staff':          './report-modules/staff.js?v=8',
