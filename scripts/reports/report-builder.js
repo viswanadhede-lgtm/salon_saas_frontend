@@ -565,6 +565,7 @@ const REPORT_TYPES = {
         kpi2: { label: 'Bookings Revenue',        value: 'Loading...' },
         kpi3: { label: 'Product Sales Revenue',   value: 'Loading...' },
         kpi4: { label: 'Membership Sales',        value: 'Loading...' },
+        kpi5: { label: 'Total Expenses',          value: 'Loading...', sub: 'Expenses recorded for this staff member' },
         tableTitle: 'Staff Activity & Transaction History',
         headers: ['Date & Time', 'Service / Items', 'Customer', 'Gross Amount', 'Discount', 'Final Paid', 'Payment Status', 'Status'],
         rows: []
@@ -644,9 +645,9 @@ const TYPE_MODULE_MAP = {
     'cust-insights': './report-modules/customers.js',
 
     // Staff
-    'staff':          './report-modules/staff.js?v=3',
-    'staff-overview': './report-modules/staff.js?v=3',
-    'staff-insights': './report-modules/staff.js?v=3',
+    'staff':          './report-modules/staff.js?v=4',
+    'staff-overview': './report-modules/staff.js?v=4',
+    'staff-insights': './report-modules/staff.js?v=4',
 
     // Discounts
     'discount-usages': './report-modules/discounts.js?v=1',
@@ -1039,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (snapNoShow) snapNoShow.style.display = 'none';
         if (snapRefund) snapRefund.style.display = 'none';
         if (kpiRow)     kpiRow.style.display     = 'grid';
-        updateKPIs(data.kpi1, data.kpi2, data.kpi3, data.kpi4);
+        updateKPIs(data.kpi1, data.kpi2, data.kpi3, data.kpi4, data.kpi5 || null);
     }
 
     // 7. Delegate to the category module

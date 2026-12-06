@@ -853,7 +853,8 @@ async function renderStaffInsights(data, supabase) {
             { label: 'Total Revenue by Staff', value: 'Loading...' },
             { label: 'Bookings Revenue', value: 'Loading...' },
             { label: 'Product Sales Revenue', value: 'Loading...' },
-            { label: 'Membership Sales', value: 'Loading...' }
+            { label: 'Membership Sales', value: 'Loading...' },
+            { label: 'Total Expenses', value: 'Loading...', sub: 'Expenses recorded for this staff member' }
         );
 
         let report = await callStaff360Rpc(supabase, companyId, bid, start, end, staffIdToLoad);
@@ -904,7 +905,8 @@ async function renderStaffInsights(data, supabase) {
                     products_revenue: 12000,
                     products_staff_pct: 17.5,
                     memberships_revenue: 4000,
-                    memberships_staff_pct: 5.9
+                    memberships_staff_pct: 5.9,
+                    total_expenses: 0
                 },
                 monthly_trend: {
                     months: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
@@ -1015,7 +1017,7 @@ async function renderStaffInsights(data, supabase) {
         // 1. Render Top Search & Staff Dossier Header Card
         renderTopSearchAndDossier(profile, staffDirect);
 
-        // 2. Render 4 Stat Cards with Sub-Metrics
+        // 2. Render 5 Stat Cards
         const bksShare = kpis.bookings_staff_pct !== undefined ? kpis.bookings_staff_pct : (mix.bookings_pct || 0);
         const prodsShare = kpis.products_staff_pct !== undefined ? kpis.products_staff_pct : (mix.products_pct || 0);
         const memsShare = kpis.memberships_staff_pct !== undefined ? kpis.memberships_staff_pct : (mix.memberships_pct || 0);
@@ -1040,6 +1042,11 @@ async function renderStaffInsights(data, supabase) {
                 label: 'Membership Sales',
                 value: formatCurrency(kpis.memberships_revenue || 0),
                 subHtml: `<span style="color:#8b5cf6; font-weight:700;">${memsShare}% of total membership sales revenue</span>`
+            },
+            {
+                label: 'Total Expenses',
+                value: formatCurrency(kpis.total_expenses ?? kpis.expenses_revenue ?? 0),
+                sub: 'Expenses recorded for this staff member'
             }
         );
 
