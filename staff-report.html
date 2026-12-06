@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="scripts/auth-loader.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Staff Performance Report - BharathBots Salon SaaS.">
+    <title>Staff Report - BharathBots</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="submenu.css">
+    <link rel="stylesheet" href="styles/global-layout.css">
+    <link rel="stylesheet" href="reports.css">
+    <!-- Feather Icons -->
+    <script src="https://unpkg.com/feather-icons"></script>
+
+    <style>
+        /* ── Title + Filters Single Row ──────────────────────────────── */
+        .report-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+            margin-bottom: 2rem;
+        }
+
+        /* ── Filter Pills + Apply ────────────────────────────────────── */
+        .filters-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            max-width: 100%;
+        }
+
+        /* ── Date Filter Pill + Custom Popover ────────────────────────── */
+        .date-control-group {
+            position: relative;
+            display: inline-block;
+        }
+
+        .date-filter-pill {
+            cursor: default;
+        }
+
+        .date-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            background: transparent;
+            padding: 2px;
+            margin: 0;
+            cursor: pointer;
+            border-radius: 5px;
+            color: #6366f1;
+            transition: background 0.15s ease;
+        }
+
+        .date-icon-btn:hover {
+            background: #eef2ff;
+        }
+
+        .date-icon-btn svg, .date-icon-btn i {
+            width: 14px;
+            height: 14px;
+            color: #6366f1;
+            flex-shrink: 0;
+        }
+
+        .sr-custom-date-popover {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            width: 280px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+            padding: 14px;
+            z-index: 1000;
+            animation: srPopSlide 0.15s ease-out;
+        }
+
+        @keyframes srPopSlide {
+            from { opacity: 0; transform: translateY(-4px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .sr-popover-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 12px;
+        }
+
+        .sr-popover-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .sr-popover-title svg, .sr-popover-title i {
+            width: 14px;
+            height: 14px;
+            color: #6366f1;
+        }
+
+        .sr-popover-close {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 1.2rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 5px;
+            transition: all 0.15s ease;
+        }
+
+        .sr-popover-close:hover {
+            color: #0f172a;
+            background: #f1f5f9;
+        }
+
+        .sr-popover-body {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .sr-date-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .sr-date-field label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .sr-date-input {
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            color: #0f172a;
+            background: #f8fafc;
+            box-sizing: border-box;
+            outline: none;
+            font-family: inherit;
+            transition: all 0.15s ease;
+        }
+
+        .sr-date-input:focus {
+            background: #ffffff;
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        .sr-popover-footer {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            padding-top: 10px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .sr-btn-reset {
+            padding: 0 13px;
+            height: 34px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s ease;
+        }
+
+        .sr-btn-reset:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .sr-btn-apply {
+            padding: 0 16px;
+            height: 34px;
+            background: #4f46e5;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #ffffff;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 1px 3px rgba(79, 70, 229, 0.25);
+            transition: background 0.15s ease;
+        }
+
+        .sr-btn-apply:hover {
+            background: #4338ca;
+        }
+
+        .filter-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0 11px;
+            height: 38px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            color: #0f172a;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+            white-space: nowrap;
+        }
+
+        .filter-pill:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+        }
+
+        .filter-pill svg, .filter-pill i {
+            width: 14px;
+            height: 14px;
+            color: #6366f1;
+            flex-shrink: 0;
+        }
+
+        .filter-pill select {
+            border: none;
+            background: transparent;
+            font-weight: 600;
+            font-size: 0.83rem;
+            font-family: inherit;
+            color: #0f172a;
+            outline: none;
+            cursor: pointer;
+            padding: 0 10px 0 0;
+            max-width: 170px;
+        }
+
+        .filter-pill.date-filter-pill select {
+            max-width: none;
+        }
+
+        .filter-pill:focus-within {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        .filter-pill.active-filter {
+            background: #eef2ff;
+            border-color: #c7d2fe;
+            color: #4338ca;
+        }
+
+        .btn-apply-filter {
+            padding: 0 18px;
+            height: 38px;
+            border: none;
+            border-radius: 9px;
+            background: #4f46e5;
+            color: #fff;
+            font-size: 0.83rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.15s;
+            white-space: nowrap;
+            box-shadow: 0 1px 3px rgba(79, 70, 229, 0.22);
+        }
+
+        .btn-apply-filter:hover { background: #4338ca; }
+
+        /* ── Top Breadcrumb + Segmented Sub-Report Switcher Row ───────── */
+        .breadcrumb-nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 1.15rem;
+            font-size: 0.85rem;
+        }
+
+        .breadcrumb-left {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .breadcrumb-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+            color: #4f46e5;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .breadcrumb-link:hover {
+            color: #4338ca;
+            text-decoration: underline;
+        }
+
+        .breadcrumb-link svg, .breadcrumb-link i { width: 15px; height: 15px; }
+
+        .breadcrumb-sep {
+            color: #64748b;
+            font-weight: 500;
+            user-select: none;
+        }
+
+        .breadcrumb-current {
+            font-weight: 500;
+            color: #64748b;
+        }
+
+        .sub-report-nav-strip {
+            display: inline-flex;
+            align-items: center;
+            margin-left: auto;
+            background: transparent;
+            padding: 0;
+            gap: 8px;
+            border: none;
+            overflow-x: auto;
+            max-width: 100%;
+        }
+
+        .sub-report-nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 8px;
+            font-size: 0.815rem;
+            font-weight: 500;
+            color: #334155;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+            text-decoration: none !important;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .sub-report-nav-pill:hover {
+            color: #0f172a;
+            background: #f8fafc;
+            border-color: #94a3b8;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+            transform: translateY(-1px);
+        }
+
+        .sub-report-nav-pill.active {
+            background: #4f46e5;
+            border-color: #4338ca;
+            color: #ffffff;
+            font-weight: 600;
+            box-shadow: 0 2px 5px rgba(79, 70, 229, 0.3);
+        }
+
+        .sub-report-nav-pill i,
+        .sub-report-nav-pill svg {
+            width: 14px;
+            height: 14px;
+            color: #64748b;
+            transition: color 0.15s ease;
+        }
+
+        .sub-report-nav-pill:hover i,
+        .sub-report-nav-pill:hover svg {
+            color: #334155;
+        }
+
+        .sub-report-nav-pill.active i,
+        .sub-report-nav-pill.active svg {
+            color: #ffffff;
+        }
+
+        .report-title-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .report-page-title {
+            font-size: 1.65rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .report-page-subtitle {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #64748b;
+            margin: 0;
+            line-height: 1.35;
+        }
+
+        /* ── KPI Row ─────────────────────────────────────────────────── */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .kpi-card {
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #6366f1;
+            padding: 1.1rem 1.25rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            position: relative;
+            overflow: hidden;
+            transition: box-shadow 0.2s;
+        }
+
+        .kpi-card:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); }
+
+        .kpi-label {
+            font-size: 0.775rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .kpi-value {
+            font-size: 1.9rem;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.1;
+            letter-spacing: -0.02em;
+        }
+
+        .kpi-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-weight: 500;
+            margin-top: 4px;
+        }
+
+        /* ── Data Table ──────────────────────────────────────────────── */
+        .data-table-container {
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+
+        .table-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid #f1f5f9;
+            flex-wrap: wrap;
+        }
+
+        .table-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .table-badge {
+            background: #e0e7ff;
+            color: #4338ca;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            min-width: 180px;
+            max-width: 320px;
+        }
+
+        .search-box i, .search-box svg {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 15px;
+            height: 15px;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .search-box input {
+            width: 100%;
+            height: 36px;
+            padding: 0 12px 0 36px;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            color: #0f172a;
+            outline: none;
+            background: #f8fafc;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .search-box input:focus {
+            border-color: #6366f1;
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+
+        .search-box input::placeholder { color: #94a3b8; }
+
+        .toolbar-spacer { flex: 1; }
+
+        .btn-toolbar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 36px;
+            padding: 0 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            background: #fff;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+
+        .btn-toolbar:hover { background: #f8fafc; border-color: #94a3b8; }
+        .btn-toolbar svg, .btn-toolbar i { width: 14px; height: 14px; color: #6366f1; }
+
+        .table-scroll-wrap { overflow-x: auto; }
+
+        table.report-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.875rem;
+        }
+
+        .report-table thead th {
+            background: #f8fafc;
+            padding: 11px 12px 11px 16px;
+            text-align: left;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .report-table thead th:last-child { text-align: center; }
+
+        .report-table tbody td {
+            padding: 13px 12px 13px 16px;
+            border-bottom: 1px solid #f8fafc;
+            vertical-align: middle;
+            color: #334155;
+        }
+
+        .report-table tbody tr:last-child td { border-bottom: none; }
+        .report-table tbody tr:hover { background: #fafafa; }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: #94a3b8;
+            font-size: 0.9rem;
+        }
+
+        .empty-state i, .empty-state svg {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 10px;
+            opacity: 0.4;
+            display: block;
+            margin-inline: auto;
+        }
+
+        .pagination-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 1.25rem;
+            border-top: 1px solid #f1f5f9;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .pagination-info {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* ── Responsive ──────────────────────────────────────────────── */
+        @media (max-width: 1100px) {
+            .kpi-row { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (max-width: 768px) {
+            .kpi-row { grid-template-columns: repeat(2, 1fr); }
+            .filters-group { gap: 6px; }
+            .sr-custom-date-popover { width: min(280px, calc(100vw - 2rem)); }
+        }
+
+        @media (max-width: 540px) {
+            .kpi-row { grid-template-columns: 1fr 1fr; }
+        }
+
+        @media print {
+            .breadcrumb-nav, .btn-apply-filter,
+            .btn-toolbar, .pagination-bar { display: none !important; }
+        }
+    </style>
+</head>
+
+<body class="dashboard-body">
+
+    <!-- Global Sidebar Shell Placeholder -->
+    <div id="global-sidebar"></div>
+
+    <!-- Main Content Wrapper -->
+    <div class="main-wrapper" id="mainWrapper">
+
+        <!-- Global Header Shell Placeholder -->
+        <div id="global-header"></div>
+
+        <main class="content-area">
+
+            <!-- Top Breadcrumb + Staff 360° Switcher Pills -->
+            <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+                <div class="breadcrumb-left">
+                    <a href="reports.html" class="breadcrumb-link">
+                        <i data-feather="arrow-left"></i> Back to Report Library
+                    </a>
+                    <span class="breadcrumb-sep">/</span>
+                    <span class="breadcrumb-current">Staff Report</span>
+                </div>
+
+                <!-- Top-right Switcher Cards -->
+                <div class="sub-report-nav-strip" id="subReportNavStrip">
+                    <a href="staff-report.html" class="sub-report-nav-pill active" title="Staff Overview">
+                        <i data-feather="users"></i>
+                        <span>Staff Overview</span>
+                    </a>
+                    <a href="report-detail.html?type=staff-insights&cat=staff" class="sub-report-nav-pill" title="Staff 360° Insights">
+                        <i data-feather="award"></i>
+                        <span>Staff 360° Insights</span>
+                    </a>
+                </div>
+            </nav>
+
+            <!-- Title + Filters Single Row -->
+            <div class="report-header-row">
+                <div class="report-title-group">
+                    <h1 class="report-page-title">Staff Overview</h1>
+                    <p class="report-page-subtitle">View team performance, revenue attribution and staff activity</p>
+                </div>
+
+                <!-- ── 3 Filters + Apply ──────────────────────────────────── -->
+                <div class="filters-group">
+                    <!-- 1. Date Range Dropdown + Custom Date Popover -->
+                    <div class="date-control-group" id="srDateControlGroup">
+                        <div class="filter-pill date-filter-pill" id="dateFilterPill" title="Date Range">
+                            <button type="button" class="date-icon-btn" id="srBtnDateIcon" title="Pick or edit custom dates" aria-label="Custom date range">
+                                <i data-feather="calendar"></i>
+                            </button>
+                            <select id="filterDateRange" aria-label="Select Date Range">
+                                <option value="today" selected>Today</option>
+                                <option value="7days">Last 7 Days</option>
+                                <option value="30days">Last 30 Days</option>
+                                <option value="custom" id="srCustomDateOption">Custom Date Range</option>
+                            </select>
+                        </div>
+
+                        <div class="sr-custom-date-popover" id="srCustomDatePopover" style="display: none;">
+                            <div class="sr-popover-header">
+                                <div class="sr-popover-title">
+                                    <i data-feather="calendar"></i>
+                                    <span>Custom Date Range</span>
+                                </div>
+                                <button type="button" class="sr-popover-close" id="srCustomDateClose" aria-label="Close">&times;</button>
+                            </div>
+                            <div class="sr-popover-body">
+                                <div class="sr-date-field">
+                                    <label for="filterStartDate">From Date</label>
+                                    <input type="date" id="filterStartDate" class="sr-date-input">
+                                </div>
+                                <div class="sr-date-field">
+                                    <label for="filterEndDate">To Date</label>
+                                    <input type="date" id="filterEndDate" class="sr-date-input">
+                                </div>
+                            </div>
+                            <div class="sr-popover-footer">
+                                <button type="button" class="sr-btn-reset" id="srCustomDateReset">Reset</button>
+                                <button type="button" class="sr-btn-apply" id="srCustomDateApply">Apply</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Revenue Stream -->
+                    <label class="filter-pill" id="filterStreamPill" title="Revenue Stream">
+                        <i data-feather="trending-up"></i>
+                        <select id="filterStream" aria-label="Select Revenue Stream">
+                            <option value="all" selected>All Streams</option>
+                            <option value="bookings">Bookings</option>
+                            <option value="products">Product Sales</option>
+                            <option value="memberships">Memberships</option>
+                            <option value="expenses">Expenses</option>
+                        </select>
+                    </label>
+
+                    <!-- 3. Staff Status -->
+                    <label class="filter-pill" id="filterStatusPill" title="Staff Status">
+                        <i data-feather="toggle-right"></i>
+                        <select id="filterStatus" aria-label="Select Staff Status">
+                            <option value="all" selected>All Statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </label>
+
+                    <!-- Apply -->
+                    <button type="button" class="btn-apply-filter" id="btnApplyFilters">Apply</button>
+                </div>
+            </div>
+
+            <!-- ── KPI Row (Ready for Next Step: KPI Cards & RPC Wiring) ── -->
+            <div class="kpi-row" id="kpiRow">
+                <div class="kpi-card" id="kpiCard1">
+                    <div class="kpi-label" id="kpiLabel1">Total Staff</div>
+                    <div class="kpi-value" id="kpiVal1">—</div>
+                    <div class="kpi-sub" id="kpiSub1">in selected scope</div>
+                </div>
+                <div class="kpi-card" id="kpiCard2">
+                    <div class="kpi-label" id="kpiLabel2">Active / Inactive</div>
+                    <div class="kpi-value" id="kpiVal2">—</div>
+                    <div class="kpi-sub" id="kpiSub2">selected period</div>
+                </div>
+                <div class="kpi-card" id="kpiCard3">
+                    <div class="kpi-label" id="kpiLabel3">Total Revenue</div>
+                    <div class="kpi-value" id="kpiVal3">—</div>
+                    <div class="kpi-sub" id="kpiSub3">selected stream</div>
+                </div>
+                <div class="kpi-card" id="kpiCard4">
+                    <div class="kpi-label" id="kpiLabel4">Net Revenue</div>
+                    <div class="kpi-value" id="kpiVal4">—</div>
+                    <div class="kpi-sub" id="kpiSub4">after deductions</div>
+                </div>
+                <div class="kpi-card" id="kpiCard5">
+                    <div class="kpi-label" id="kpiLabel5">Top Performer</div>
+                    <div class="kpi-value" id="kpiVal5">—</div>
+                    <div class="kpi-sub" id="kpiSub5">highest revenue</div>
+                </div>
+            </div>
+
+            <!-- ── Data Table Shell ────────────────────────────────────── -->
+            <div class="data-table-container">
+                <div class="table-toolbar">
+                    <h2 class="table-title">Staff Performance Leaderboard</h2>
+                    <span class="table-badge" id="tableCountBadge">0 staff</span>
+
+                    <div class="search-box">
+                        <i data-feather="search"></i>
+                        <input type="text" id="tableSearch" name="staff_report_search" autocomplete="off"
+                            readonly onpointerdown="this.removeAttribute('readonly')" onfocus="this.removeAttribute('readonly')"
+                            placeholder="Search staff by name, role, phone, email…">
+                    </div>
+
+                    <div class="toolbar-spacer"></div>
+
+                    <button type="button" class="btn-toolbar" id="btnExportCSV">
+                        <i data-feather="download"></i> CSV
+                    </button>
+                    <button type="button" class="btn-toolbar" id="btnPrint">
+                        <i data-feather="printer"></i> Print
+                    </button>
+                </div>
+
+                <div class="table-scroll-wrap">
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Staff Member</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Bookings</th>
+                                <th>Service Rev</th>
+                                <th>Retail Sales</th>
+                                <th>Memberships</th>
+                                <th>Expenses</th>
+                                <th>Net Revenue</th>
+                                <th style="text-align:center;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                            <tr>
+                                <td colspan="10" class="empty-state">
+                                    <i data-feather="users"></i>
+                                    Set your filters above and click <strong>Apply</strong> to load staff performance.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination-bar">
+                    <span class="pagination-info" id="paginationInfo">Showing 0 staff</span>
+                    <div class="pagination-controls" id="paginationControls"></div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Toast -->
+    <div id="toastNotification" class="toast-notification"></div>
+
+    <script type="module" src="scripts/app-shell.js"></script>
+    <script>feather.replace();</script>
+    <script src="logout.js"></script>
+    <script src="change-password.js"></script>
+    <script type="module" src="scripts/global-auth-guard.js"></script>
+    <script type="module" src="scripts/reports/staff-report.js"></script>
+
+</body>
+</html>

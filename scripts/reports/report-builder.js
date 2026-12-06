@@ -912,11 +912,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 4. Wire Back breadcrumb
     const backLinkEl = document.getElementById('reportBackLink');
     if (backLinkEl) {
-        if (data.backCat) {
+        if (type === 'staff-insights') {
+            backLinkEl.textContent = '\u2190 Back to Staff Report';
+            backLinkEl.href        = 'staff-report.html';
+        } else if (data.backCat) {
             const catLabels = {
                 financial:   'Financial',
                 bookings:    'Bookings',
                 customers:   'Customers',
+                staff:       'Staff',
                 products:    'Product Sales',
                 memberships: 'Memberships',
                 membership:  'Memberships',
@@ -964,8 +968,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 { type: 'cust-insights', label: 'Customer 360° Insights', icon: 'user-check' }
             ],
             staff: [
-                { type: 'staff-overview', label: 'Staff Overview',      icon: 'users' },
-                { type: 'staff-insights', label: 'Staff 360° Insights', icon: 'award' }
+                { type: 'staff-overview', label: 'Staff Overview',      icon: 'users', href: 'staff-report.html' },
+                { type: 'staff-insights', label: 'Staff 360° Insights', icon: 'award', href: 'report-detail.html?type=staff-insights&cat=staff' }
             ],
             products: [
                 { type: 'prod-overview',     label: 'Sales Overview',     icon: 'bar-chart-2' },
@@ -994,8 +998,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (tabs && tabs.length > 1) {
             navStripEl.innerHTML = tabs.map(tab => {
                 const isActive = (tab.type === type);
+                const tabHref = tab.href || `report-detail.html?type=${tab.type}&cat=${catKey}`;
                 return `
-                    <a href="report-detail.html?type=${tab.type}&cat=${catKey}" 
+                    <a href="${tabHref}" 
                        class="sub-report-nav-pill ${isActive ? 'active' : ''}"
                        title="${tab.label}">
                         <i data-feather="${tab.icon}"></i>
