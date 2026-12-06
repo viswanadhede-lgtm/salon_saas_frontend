@@ -1829,9 +1829,302 @@
     color: #ea580c;
 }
 
-/* ── Staff Revenue Breakdown Modal — Layer Above Booking Modals ── */
+
+/* ── Staff Revenue Breakdown Modal ─────────────────────────────── */
+
 #staffRevenueBreakdownOverlay {
     position: fixed;
     inset: 0;
     z-index: 10020;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    box-sizing: border-box;
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+}
+
+#staffRevenueBreakdownOverlay.active {
+    display: flex;
+}
+
+/* Modal container */
+#staffRevenueBreakdownModal {
+    width: min(760px, 96vw);
+    max-width: 760px;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.3);
+}
+
+/* Header */
+#staffRevenueBreakdownModal>.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding: 1.1rem 1.5rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+#staffRevenueBreakdownModal .header-titles h2 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+#staffRevenueBreakdownModal .header-titles .subtitle {
+    margin: 3px 0 0;
+    color: #64748b;
+    font-size: 0.84rem;
+}
+
+/* Scrollable modal body */
+#staffRevenueBreakdownBody {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.25rem 1.5rem;
+    background: #f8fafc;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+#staffRevenueBreakdownBody::-webkit-scrollbar {
+    width: 5px;
+}
+
+#staffRevenueBreakdownBody::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 5px;
+}
+
+/* Package summary card */
+.staff-revenue-summary {
+    padding: 18px 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.staff-revenue-summary-label {
+    display: block;
+    margin-bottom: 5px;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.staff-revenue-summary h3 {
+    margin: 0 0 14px;
+    color: #0f172a;
+    font-size: 1.05rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.staff-revenue-summary-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 11px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.staff-revenue-summary-total+.staff-revenue-summary-total {
+    margin-top: 10px;
+}
+
+.staff-revenue-summary-total span {
+    color: #64748b;
+    font-size: 0.84rem;
+    font-weight: 500;
+}
+
+.staff-revenue-summary-total strong {
+    color: #0f172a;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.staff-revenue-summary-total:last-child strong {
+    color: #059669;
+}
+
+/* Staff cards list */
+.staff-revenue-staff-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Individual staff card */
+.staff-revenue-card {
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    transition: border-color 0.15s ease;
+}
+
+.staff-revenue-card:hover {
+    border-color: #cbd5e1;
+}
+
+/* Staff card header */
+.staff-revenue-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    background: #ffffff;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.staff-revenue-card-header>div {
+    min-width: 0;
+}
+
+.staff-revenue-card-header h3 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 0.92rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.staff-revenue-card-header span {
+    display: block;
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 0.76rem;
+}
+
+.staff-revenue-card-header>strong {
+    flex-shrink: 0;
+    color: #059669;
+    font-size: 0.98rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Services allocated to each staff member */
+.staff-revenue-services {
+    display: flex;
+    flex-direction: column;
+}
+
+.staff-revenue-service-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 16px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.staff-revenue-service-row:last-child {
+    border-bottom: none;
+}
+
+.staff-revenue-service-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 3px;
+}
+
+.staff-revenue-service-info>span {
+    color: #334155;
+    font-size: 0.85rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.staff-revenue-service-info small {
+    color: #94a3b8;
+    font-size: 0.74rem;
+    line-height: 1.4;
+}
+
+.staff-revenue-service-row>strong {
+    flex-shrink: 0;
+    color: #0f172a;
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Footer */
+#staffRevenueBreakdownModal>.modal-footer {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+#btnCloseStaffRevenueBreakdown:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 3px;
+}
+
+/* Responsive layout */
+@media (max-width: 600px) {
+    #staffRevenueBreakdownOverlay {
+        padding: 0.5rem;
+    }
+
+    #staffRevenueBreakdownModal {
+        width: 100%;
+        max-height: 94vh;
+        border-radius: 12px;
+    }
+
+    #staffRevenueBreakdownModal>.modal-header {
+        padding: 0.9rem 1rem;
+    }
+
+    #staffRevenueBreakdownBody {
+        padding: 1rem;
+        gap: 12px;
+    }
+
+    .staff-revenue-summary {
+        padding: 15px;
+    }
+
+    .staff-revenue-card-header {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .staff-revenue-service-row {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    #staffRevenueBreakdownModal>.modal-footer {
+        padding: 0.75rem 1rem;
+    }
 }
