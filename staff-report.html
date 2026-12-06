@@ -476,6 +476,14 @@
             letter-spacing: -0.02em;
         }
 
+        .kpi-value.kpi-value-text {
+            font-size: 1.25rem;
+            line-height: 2.15rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
         .kpi-sub {
             font-size: 0.75rem;
             color: #94a3b8;
@@ -654,6 +662,34 @@
             gap: 4px;
         }
 
+        .status-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .page-btn {
+            min-width: 34px;
+            height: 34px;
+            padding: 0 8px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background: #fff;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .page-btn:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
+        .page-btn.active { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
         /* ── Responsive ──────────────────────────────────────────────── */
         @media (max-width: 1100px) {
             .kpi-row { grid-template-columns: repeat(3, 1fr); }
@@ -765,32 +801,32 @@
                 </div>
             </div>
 
-            <!-- ── KPI Row (Ready for Next Step: KPI Cards & RPC Wiring) ── -->
+            <!-- ── KPI Row ─────────────────────────────────────────────── -->
             <div class="kpi-row" id="kpiRow">
-                <div class="kpi-card" id="kpiCard1">
+                <div class="kpi-card" id="kpiCard1" style="border-left-color:#6366f1;">
                     <div class="kpi-label" id="kpiLabel1">Total Staff</div>
                     <div class="kpi-value" id="kpiVal1">—</div>
-                    <div class="kpi-sub" id="kpiSub1">in selected scope</div>
+                    <div class="kpi-sub" id="kpiSub1">0 Active • 0 On Leave • 0 Inactive</div>
                 </div>
-                <div class="kpi-card" id="kpiCard2">
-                    <div class="kpi-label" id="kpiLabel2">Active / Inactive</div>
+                <div class="kpi-card" id="kpiCard2" style="border-left-color:#0ea5e9;">
+                    <div class="kpi-label" id="kpiLabel2">Completed Bookings</div>
                     <div class="kpi-value" id="kpiVal2">—</div>
-                    <div class="kpi-sub" id="kpiSub2">selected period</div>
+                    <div class="kpi-sub" id="kpiSub2">Avg 0.0 / staff • 0 performing</div>
                 </div>
-                <div class="kpi-card" id="kpiCard3">
-                    <div class="kpi-label" id="kpiLabel3">Total Revenue</div>
+                <div class="kpi-card" id="kpiCard3" style="border-left-color:#10b981;">
+                    <div class="kpi-label" id="kpiLabel3">Net Staff Revenue</div>
                     <div class="kpi-value" id="kpiVal3">—</div>
-                    <div class="kpi-sub" id="kpiSub3">selected stream</div>
+                    <div class="kpi-sub" id="kpiSub3">Avg/Staff: ₹0 • Disc: ₹0</div>
                 </div>
-                <div class="kpi-card" id="kpiCard4">
-                    <div class="kpi-label" id="kpiLabel4">Net Revenue</div>
-                    <div class="kpi-value" id="kpiVal4">—</div>
-                    <div class="kpi-sub" id="kpiSub4">after deductions</div>
+                <div class="kpi-card" id="kpiCard4" style="border-left-color:#f59e0b;">
+                    <div class="kpi-label" id="kpiLabel4">Top Performer</div>
+                    <div class="kpi-value kpi-value-text" id="kpiVal4">—</div>
+                    <div class="kpi-sub" id="kpiSub4">No sales in period</div>
                 </div>
-                <div class="kpi-card" id="kpiCard5">
-                    <div class="kpi-label" id="kpiLabel5">Top Performer</div>
+                <div class="kpi-card" id="kpiCard5" style="border-left-color:#ef4444;">
+                    <div class="kpi-label" id="kpiLabel5">Logged Expenses</div>
                     <div class="kpi-value" id="kpiVal5">—</div>
-                    <div class="kpi-sub" id="kpiSub5">highest revenue</div>
+                    <div class="kpi-sub" id="kpiSub5">0 staff entries • Salon: ₹0</div>
                 </div>
             </div>
 
