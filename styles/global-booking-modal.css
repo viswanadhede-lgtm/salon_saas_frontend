@@ -133,8 +133,14 @@
     scrollbar-color: #cbd5e1 transparent;
 }
 
-.booking-left-panel::-webkit-scrollbar { width: 5px; }
-.booking-left-panel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.booking-left-panel::-webkit-scrollbar {
+    width: 5px;
+}
+
+.booking-left-panel::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
 
 .booking-left-panel .form-group {
     margin-bottom: 0;
@@ -206,8 +212,14 @@
     scrollbar-color: #cbd5e1 transparent;
 }
 
-.booking-right-panel::-webkit-scrollbar { width: 5px; }
-.booking-right-panel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.booking-right-panel::-webkit-scrollbar {
+    width: 5px;
+}
+
+.booking-right-panel::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
 
 /* RHS header row: badge left, Clear All right */
 .booking-rhs-header {
@@ -404,8 +416,14 @@
     scrollbar-color: #cbd5e1 transparent;
 }
 
-.booking-right-panel .selected-services-list::-webkit-scrollbar { width: 4px; }
-.booking-right-panel .selected-services-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.booking-right-panel .selected-services-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+.booking-right-panel .selected-services-list::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
 
 /* ── LHS Section Groups (with header divider line matching RHS) ─── */
 .lhs-section-group {
@@ -449,6 +467,7 @@
         flex-direction: column;
         overflow-y: auto;
     }
+
     .booking-left-panel,
     .booking-right-panel {
         flex: none;
@@ -457,10 +476,12 @@
         height: auto;
         overflow-y: visible;
     }
+
     .booking-left-panel {
         border-right: none;
         border-bottom: 1px solid #e2e8f0;
     }
+
     .booking-right-panel {
         min-height: 300px;
     }
@@ -470,9 +491,53 @@
     color: #e11d48;
 }
 
+/* ── Staff Revenue Breakdown Link ── */
+.package-revenue-breakdown-link-row {
+    display: flex;
+    align-items: center;
+    padding: 8px 14px 10px;
+    border-top: 1px solid #f1f5f9;
+    background: #ffffff;
+}
+
+.btn-package-revenue-breakdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #2563eb;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.btn-package-revenue-breakdown::before {
+    content: "↗";
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.btn-package-revenue-breakdown:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.btn-package-revenue-breakdown:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 3px;
+    border-radius: 3px;
+}
+
 /* ── Services & Packages Section — kept for Picker Modal compatibility ── */
 .booking-services-section {
-    display: none; /* No longer used in main modal body */
+    display: none;
+    /* No longer used in main modal body */
 }
 
 .services-count-pill {
@@ -942,13 +1007,40 @@
     height: 18px;
 }
 
-.service-icon-tile.theme-purple { background: #f3e8ff; color: #9333ea; }
-.service-icon-tile.theme-rose   { background: #ffe4e6; color: #e11d48; }
-.service-icon-tile.theme-teal   { background: #ccfbf1; color: #0d9488; }
-.service-icon-tile.theme-amber  { background: #fef3c7; color: #d97706; }
-.service-icon-tile.theme-blue   { background: #dbeafe; color: #2563eb; }
-.service-icon-tile.theme-indigo { background: #e0e7ff; color: #4f46e5; }
-.service-icon-tile.theme-emerald{ background: #d1fae5; color: #059669; }
+.service-icon-tile.theme-purple {
+    background: #f3e8ff;
+    color: #9333ea;
+}
+
+.service-icon-tile.theme-rose {
+    background: #ffe4e6;
+    color: #e11d48;
+}
+
+.service-icon-tile.theme-teal {
+    background: #ccfbf1;
+    color: #0d9488;
+}
+
+.service-icon-tile.theme-amber {
+    background: #fef3c7;
+    color: #d97706;
+}
+
+.service-icon-tile.theme-blue {
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.service-icon-tile.theme-indigo {
+    background: #e0e7ff;
+    color: #4f46e5;
+}
+
+.service-icon-tile.theme-emerald {
+    background: #d1fae5;
+    color: #059669;
+}
 
 /* Services Action & Summary Bar — kept for legacy reference, no longer rendered in main modal */
 .booking-services-bottom-bar {
@@ -1010,6 +1102,7 @@
     align-items: center;
     gap: 8px;
 }
+
 .summary-chip-divider {
     width: 1px;
     height: 24px;
@@ -1683,10 +1776,12 @@
         grid-template-columns: 1fr;
         gap: 16px;
     }
+
     #addServicesModal .picker-body {
         flex-direction: column;
         overflow-y: auto;
     }
+
     .picker-catalog-col {
         flex: 0 0 auto;
         width: 100%;
@@ -1694,6 +1789,7 @@
         border-right: none;
         border-bottom: 1px solid #e2e8f0;
     }
+
     .picker-selected-col {
         flex: 0 0 auto;
         width: 100%;
@@ -1727,7 +1823,14 @@
 }
 
 /* Status select color coding */
-#bookingStatusSelect option[value="completed"] { color: #059669; }
-#bookingStatusSelect option[value="cancelled"] { color: #dc2626; }
-#bookingStatusSelect option[value="no-show"]   { color: #ea580c; }
+#bookingStatusSelect option[value="completed"] {
+    color: #059669;
+}
 
+#bookingStatusSelect option[value="cancelled"] {
+    color: #dc2626;
+}
+
+#bookingStatusSelect option[value="no-show"] {
+    color: #ea580c;
+}
