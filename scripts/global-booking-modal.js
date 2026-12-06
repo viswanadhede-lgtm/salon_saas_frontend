@@ -1781,6 +1781,7 @@ export function initGlobalBookingModal() {
     });
 
     // ── Staff Revenue Breakdown Modal — Open ──────────────────────
+
     pickerSelectedList?.addEventListener('click', (e) => {
         const breakdownBtn = e.target.closest('.btn-package-revenue-breakdown');
         if (!breakdownBtn) return;
@@ -1788,8 +1789,123 @@ export function initGlobalBookingModal() {
         e.preventDefault();
         e.stopPropagation();
 
+        const packageUid = breakdownBtn.dataset.pkgUid;
+
+        const packageItem = pickerDraftItems.find(
+            item => item.uid === packageUid && item.type === 'package'
+        );
+
+        if (!packageItem) {
+            console.warn('Staff Revenue Breakdown: Package not found.');
+            return;
+        }
+
+        const serviceAllocations = calculatePackageStaffRevenue(packageItem);
+
+        if (!serviceAllocations.length) {
+            console.warn('Staff Revenue Breakdown: No valid service allocations.');
+            return;
+        }
+
+        // Group service allocations by staff member
+        const staffAllocations = new Map();
+
+        serviceAllocations.forEach(service => {
+            const staffId = service.staffId || 'unassigned';
+            const staffName = service.staffName || 'Unassigned staff';
+
+            if (!staffAllocations.has(staffId)) {
+                staffAllocations.set(staffId, {
+                    staffId,
+                    staffName,
+                    services: [],
+                    allocatedRevenue: 0
+                });
+            }
+
+            const staff = staffAllocations.get(staffId);
+            staff.services.push(service);
+            staff.allocatedRevenue += service.allocatedRevenue;
+        });
+
+        const breakdownData = {
+            packageName: packageItem.packageName || packageItem.name || 'Package',
+            packagePrice: Number(packageItem.price) || 0,
+            services: serviceAllocations,
+            staff: Array.from(staffAllocations.values())
+        };
+
+        const breakdownBody = document.getElementById('staffRevenueBreakdownBody');
+
+        if (!breakdownBody) {
+            console.warn('Staff Revenue Breakdown: Modal body not found.');
+            return;
+        }
+
+        const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        }[char]));
+
+        const staffHtml = breakdownData.staff.map(staff => `
+        <section class="staff-revenue-card">
+            <div class="staff-revenue-card-header">
+                <div>
+                    <h3>${escapeHtml(staff.staffName)}</h3>
+                    <span>${staff.services.length} assigned service${staff.services.length === 1 ? '' : 's'}</span>
+                </div>
+                <strong>${fmtPrice(staff.allocatedRevenue)}</strong>
+            </div>
+
+            <div class="staff-revenue-services">
+                ${staff.services.map(service => `
+                    <div class="staff-revenue-service-row">
+                        <div class="staff-revenue-service-info">
+                            <span>${escapeHtml(service.serviceName || service.name || 'Service')}</span>
+                            <small>
+                                Original: ${fmtPrice(service.originalPrice)}
+                                · ${service.allocationPercentage.toFixed(2)}%
+                            </small>
+                        </div>
+                        <strong>${fmtPrice(service.allocatedRevenue)}</strong>
+                    </div>
+                `).join('')}
+            </div>
+        </section>
+    `).join('');
+
+        const totalAllocated = breakdownData.staff.reduce(
+            (sum, staff) => sum + staff.allocatedRevenue,
+            0
+        );
+
+        breakdownBody.innerHTML = `
+        <div class="staff-revenue-summary">
+            <span class="staff-revenue-summary-label">Package</span>
+            <h3>${escapeHtml(breakdownData.packageName)}</h3>
+
+            <div class="staff-revenue-summary-total">
+                <span>Package selling price</span>
+                <strong>${fmtPrice(breakdownData.packagePrice)}</strong>
+            </div>
+
+            <div class="staff-revenue-summary-total">
+                <span>Total allocated revenue</span>
+                <strong>${fmtPrice(totalAllocated)}</strong>
+            </div>
+        </div>
+
+        <div class="staff-revenue-staff-list">
+            ${staffHtml}
+        </div>
+    `;
+
         staffRevenueBreakdownOverlay?.classList.add('active');
     });
+
 
     // ── Staff Revenue Breakdown Modal — Close ─────────────────────
     btnCloseStaffRevenueBreakdown?.addEventListener('click', () => {
