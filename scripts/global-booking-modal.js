@@ -1740,6 +1740,13 @@ export function initGlobalBookingModal() {
         staffRevenueBreakdownOverlay?.classList.remove('active');
     });
 
+    // ── Staff Revenue Breakdown Modal — Outside Click Close ──────
+    staffRevenueBreakdownOverlay?.addEventListener('click', (e) => {
+        if (e.target === staffRevenueBreakdownOverlay) {
+            staffRevenueBreakdownOverlay.classList.remove('active');
+        }
+    });
+
 
     // ── Picker RHS Tabs (Selected Services / Selected Packages) ────
     pickerRhsTabServices?.addEventListener('click', () => {

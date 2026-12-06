@@ -1828,3 +1828,10 @@
 #bookingStatusSelect option[value="no-show"] {
     color: #ea580c;
 }
+
+/* ── Staff Revenue Breakdown Modal — Layer Above Booking Modals ── */
+#staffRevenueBreakdownOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+}
