@@ -8,6 +8,17 @@ import { formatCurrency, updateKPIs, updateTable } from './shared.js';
 let trendChartInstance = null;
 let distChartInstance = null;
 
+// Helper: Escape HTML entities in dynamic text before template interpolation
+function escapeHtml(val) {
+    if (val === null || val === undefined) return '';
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Helper: Safely destroy previous Chart.js instances
 function destroyChart(instance) {
     if (instance && typeof instance.destroy === 'function') {
@@ -56,28 +67,28 @@ function unwrapRpcResult(data) {
 }
 
 // Helper: Call Staff 360° RPC (individual staff dossier — dedicated to Staff 360° Insights page)
-// Helper: Call Staff 360° RPC — unified get_staff_reports with p_staff_id (Section B)
+// Helper: Call Staff 360° RPC — single unified 4-module engine (Bookings, POS, Memberships, Expenses)
 async function callStaff360Rpc(supabase, companyId, branchId, start, end, staffId = null) {
     const cid = (companyId && companyId !== 'null' && companyId !== 'undefined' && companyId !== 'all') ? companyId : null;
     const bid = (branchId && branchId !== 'null' && branchId !== 'undefined' && branchId !== 'all') ? branchId : null;
 
-    console.log('[staff] Calling get_staff_reports (Section B) with:', { cid, bid, start, end, staffId });
+    console.log('[staff] Calling get_staff_revenue_stats_across_three_modules with:', { cid, bid, start, end, staffId });
     try {
-        const { data, error } = await supabase.rpc('get_staff_reports', {
+        const { data, error } = await supabase.rpc('get_staff_revenue_stats_across_three_modules', {
             p_company_id: cid,
+            p_staff_id: staffId || null,
             p_branch_id: bid,
             p_start_date: start,
-            p_end_date: end,
-            p_staff_id: staffId || null
+            p_end_date: end
         });
 
         if (error) {
-            console.warn('[staff] get_staff_reports (Section B) error:', error.message);
+            console.warn('[staff] get_staff_revenue_stats_across_three_modules error:', error.message);
             return null;
         }
         return unwrapRpcResult(data);
     } catch (err) {
-        console.warn('[staff] Error executing get_staff_reports (Section B) RPC:', err.message);
+        console.warn('[staff] Error executing get_staff_revenue_stats_across_three_modules RPC:', err.message);
         return null;
     }
 }
@@ -883,129 +894,37 @@ async function renderStaffInsights(data, supabase) {
             } catch (e) { }
         }
 
-        // Fallback demo/initial data if RPC not yet deployed
+        // Honest empty/error state when RPC fails or no active staff exist (never display fake numbers)
         if (!report || !report.profile) {
+            const isRpcError = !report;
             report = {
                 profile: {
-                    id: staffIdToLoad || 's-001',
-                    name: 'Priya Sharma',
-                    role: 'Master Stylist',
-                    phone: '+91 98765 43210',
-                    email: 'priya.s@salon.com',
-                    joined: '12 Jan 2024',
-                    status: 'active',
-                    services_offered: 'Hair Cut, Hair Coloring, Keratin Treatment, Balayage',
-                    notes: 'Top revenue generator across hair styling & retail cross-selling.'
+                    id: staffIdToLoad || '',
+                    name: isRpcError ? 'Unable to Load Staff Report' : 'No Active Staff Found',
+                    role: isRpcError ? 'Please check connection or permissions and retry' : 'No active staff members for selected filter',
+                    phone: '—',
+                    email: '—',
+                    joined: '—',
+                    status: isRpcError ? 'error' : 'empty',
+                    services_offered: '—'
                 },
                 spend_kpis: {
-                    total_revenue: 68400,
-                    total_revenue_share_pct: 28.5,
-                    bookings_revenue: 52400,
-                    bookings_staff_pct: 76.6,
-                    products_revenue: 12000,
-                    products_staff_pct: 17.5,
-                    memberships_revenue: 4000,
-                    memberships_staff_pct: 5.9,
-                    total_expenses: 0
+                    total_revenue: 0,
+                    total_revenue_share_pct: 0,
+                    bookings_revenue: 0,
+                    bookings_staff_pct: 0,
+                    products_revenue: 0,
+                    products_staff_pct: 0,
+                    memberships_revenue: 0,
+                    memberships_staff_pct: 0,
+                    total_expenses: 0,
+                    expense_count: 0,
+                    expenses_staff_pct: 0
                 },
-                monthly_trend: {
-                    months: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-                    bookings: [7800, 8400, 9200, 8900, 9100, 9000],
-                    products: [1500, 2000, 2400, 1800, 2100, 2200],
-                    memberships: [0, 1000, 0, 1000, 1000, 1000]
-                },
-                revenue_mix: {
-                    total: 68400,
-                    bookings_val: 52400,
-                    bookings_pct: 76.6,
-                    products_val: 12000,
-                    products_pct: 17.5,
-                    memberships_val: 4000,
-                    memberships_pct: 5.9
-                },
-                ledger: {
-                    bookings: [
-                        {
-                            col_datetime: '18 Oct 2026, 11:30 AM',
-                            col_service: 'Balayage & Hair Spa',
-                            col_customer: 'Ananya Roy',
-                            col_gross: 4500,
-                            col_discount: '-₹500 (Promo)',
-                            col_final: 4000,
-                            col_payment: 'UPI',
-                            col_status: 'Completed'
-                        },
-                        {
-                            col_datetime: '16 Oct 2026, 03:00 PM',
-                            col_service: 'Keratin Smoothing',
-                            col_customer: 'Kavita Iyer',
-                            col_gross: 6500,
-                            col_discount: '—',
-                            col_final: 6500,
-                            col_payment: 'Card',
-                            col_status: 'Completed'
-                        },
-                        {
-                            col_datetime: '14 Oct 2026, 10:00 AM',
-                            col_service: 'Signature Haircut',
-                            col_customer: 'Meera Nair',
-                            col_gross: 1200,
-                            col_discount: '—',
-                            col_final: 1200,
-                            col_payment: 'Cash',
-                            col_status: 'Completed'
-                        }
-                    ],
-                    products: [
-                        {
-                            col_date: '18 Oct 2026',
-                            col_sale_ref: 'POS-2026-1042',
-                            col_customer: 'Ananya Roy',
-                            col_products: 'Moroccanoil Treatment 100ml, Sulfate-free Shampoo',
-                            col_categories: 'Hair Care',
-                            col_qty: 2,
-                            col_gross: 3800,
-                            col_discount: '-₹300 (VIP Disc)',
-                            col_final: 3500,
-                            col_payment: 'UPI',
-                            col_status: 'Paid'
-                        },
-                        {
-                            col_date: '15 Oct 2026',
-                            col_sale_ref: 'POS-2026-1031',
-                            col_customer: 'Rhea Kapoor',
-                            col_products: 'Argan Hair Mask 250ml',
-                            col_categories: 'Hair Care',
-                            col_qty: 1,
-                            col_gross: 2200,
-                            col_discount: '—',
-                            col_final: 2200,
-                            col_payment: 'Card',
-                            col_status: 'Refunded'
-                        }
-                    ],
-                    memberships: [
-                        {
-                            col_purchase_date: '05 Oct 2026',
-                            col_plan: 'Gold Annual Care',
-                            col_customer: 'Ananya Roy',
-                            col_duration: '12 Months',
-                            col_expiry_date: '04 Oct 2027',
-                            col_plan_price: 5000,
-                            col_discount: '-₹1000 (Festive)',
-                            col_final: 4000,
-                            col_payment: 'UPI',
-                            col_status: 'Active'
-                        }
-                    ],
-                    expenses: []
-                },
-                staff_directory: [
-                    { id: 's-001', name: 'Priya Sharma', role: 'Master Stylist', phone: '+91 98765 43210', email: 'priya.s@salon.com' },
-                    { id: 's-002', name: 'Rahul Verma', role: 'Senior Barber', phone: '+91 98450 12345', email: 'rahul.v@salon.com' },
-                    { id: 's-003', name: 'Ananya Sen', role: 'Senior Colorist', phone: '+91 97112 34567', email: 'ananya.sen@salon.com' },
-                    { id: 's-004', name: 'Kavita Nair', role: 'Esthetician', phone: '+91 96543 21098', email: 'kavita.n@salon.com' }
-                ]
+                breakdown: { bookings: {}, products: {}, memberships: {}, expenses: {} },
+                revenue_mix: { total: 0, bookings_val: 0, bookings_pct: 0, products_val: 0, products_pct: 0, memberships_val: 0, memberships_pct: 0 },
+                ledger: { bookings: [], products: [], memberships: [], expenses: [] },
+                staff_directory: (report && Array.isArray(report.staff_directory)) ? report.staff_directory : []
             };
         }
 
@@ -1215,7 +1134,10 @@ async function renderStaffInsights(data, supabase) {
     };
 
     const renderTopSearchAndDossier = (profile, staffDirectory) => {
-        const initial = (profile.name || 'S').charAt(0).toUpperCase();
+        const rawName = profile.name || 'Staff Member';
+        const initial = escapeHtml(rawName.charAt(0).toUpperCase());
+        const statusStr = String(profile.status || 'Active');
+        const statusCls = ['error', 'inactive', 'deleted', 'empty'].includes(statusStr.toLowerCase()) ? 'cancelled' : 'completed';
 
         // Dossier card only — search bar is now in the header filter row
         topWrap.innerHTML = `
@@ -1223,21 +1145,21 @@ async function renderStaffInsights(data, supabase) {
             <div class="cust-dossier-left">
                 <div class="cust-dossier-avatar" style="background: linear-gradient(135deg, #f59e0b, #d97706);">${initial}</div>
                 <div>
-                    <h3 class="cust-dossier-name">${profile.name || 'Staff Member'}</h3>
+                    <h3 class="cust-dossier-name">${escapeHtml(rawName)}</h3>
                     <div class="cust-dossier-meta">
-                        <span><i data-feather="briefcase" style="width:12px;height:12px;"></i> ${profile.role || 'Stylist'}</span>
-                        <span><i data-feather="phone" style="width:12px;height:12px;"></i> ${profile.phone || '—'}</span>
-                        <span><i data-feather="mail" style="width:12px;height:12px;"></i> ${profile.email || '—'}</span>
-                        <span><i data-feather="calendar" style="width:12px;height:12px;"></i> Joined: ${profile.joined || '—'}</span>
+                        <span><i data-feather="briefcase" style="width:12px;height:12px;"></i> ${escapeHtml(profile.role || 'Staff')}</span>
+                        <span><i data-feather="phone" style="width:12px;height:12px;"></i> ${escapeHtml(profile.phone || '—')}</span>
+                        <span><i data-feather="mail" style="width:12px;height:12px;"></i> ${escapeHtml(profile.email || '—')}</span>
+                        <span><i data-feather="calendar" style="width:12px;height:12px;"></i> Joined: ${escapeHtml(profile.joined || '—')}</span>
                     </div>
                 </div>
             </div>
             <div class="cust-dossier-right">
-                <span class="status-pill completed" style="font-size:0.8rem; padding:4px 14px;">
-                    ${(profile.status || 'Active').toUpperCase()}
+                <span class="status-pill ${statusCls}" style="font-size:0.8rem; padding:4px 14px;">
+                    ${escapeHtml(statusStr.toUpperCase())}
                 </span>
                 <span class="badge-discounts-used" style="background:#eef2ff; border-color:#c7d2fe; color:#3730a3;">
-                    <i data-feather="scissors"></i> ${profile.services_offered || 'All Services'}
+                    <i data-feather="scissors"></i> ${escapeHtml(profile.services_offered || '—')}
                 </span>
             </div>
         </div>
@@ -1245,12 +1167,12 @@ async function renderStaffInsights(data, supabase) {
 
         if (window.feather) feather.replace();
 
-        // Wire progressive search auto-complete (input is now in the header bar)
+        // Wire progressive search auto-complete (replace handler cleanly without accumulating duplicate listeners)
         const searchInput = document.getElementById('staffProfileSearchInput');
         const dropdown    = document.getElementById('staffSearchDropdown');
 
         if (searchInput && dropdown) {
-            searchInput.addEventListener('input', (e) => {
+            searchInput.oninput = (e) => {
                 const q = e.target.value.trim().toLowerCase();
                 if (!q) {
                     dropdown.style.display = 'none';
@@ -1265,18 +1187,18 @@ async function renderStaffInsights(data, supabase) {
                 );
 
                 if (matches.length === 0) {
-                    dropdown.innerHTML = `<div style="padding:12px 16px;color:#94a3b8;font-size:0.85rem;">No staff matches found for "${q}"</div>`;
+                    dropdown.innerHTML = `<div style="padding:12px 16px;color:#94a3b8;font-size:0.85rem;">No staff matches found for "${escapeHtml(q)}"</div>`;
                     dropdown.style.display = 'block';
                     return;
                 }
 
                 dropdown.innerHTML = matches.slice(0, 8).map(s => `
-    <div class="cust-search-item" data-id="${s.staff_id || s.id}">
+    <div class="cust-search-item" data-id="${escapeHtml(s.staff_id || s.id)}">
         <div class="cust-search-left">
-            <div class="cust-avatar-circle" style="background:#fef3c7; color:#92400e;">${(s.name || 'S').charAt(0).toUpperCase()}</div>
+            <div class="cust-avatar-circle" style="background:#fef3c7; color:#92400e;">${escapeHtml((s.name || 'S').charAt(0).toUpperCase())}</div>
             <div class="cust-info-text">
-                <strong>${s.name} <span style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:10px;font-size:0.7rem;font-weight:700;background:#e0e7ff;color:#3730a3;">${s.role || 'Staff'}</span></strong>
-                <span>${s.phone || '—'} • ${s.email || '—'}</span>
+                <strong>${escapeHtml(s.name)} <span style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:10px;font-size:0.7rem;font-weight:700;background:#e0e7ff;color:#3730a3;">${escapeHtml(s.role || 'Staff')}</span></strong>
+                <span>${escapeHtml(s.phone || '—')} • ${escapeHtml(s.email || '—')}</span>
             </div>
         </div>
     </div>
@@ -1285,7 +1207,7 @@ async function renderStaffInsights(data, supabase) {
                 dropdown.style.display = 'block';
 
                 dropdown.querySelectorAll('.cust-search-item').forEach(item => {
-                    item.addEventListener('click', () => {
+                    item.onclick = () => {
                         const selId = item.getAttribute('data-id');
                         if (selId) {
                             const newUrl = new URL(window.location.href);
@@ -1296,15 +1218,20 @@ async function renderStaffInsights(data, supabase) {
                             searchInput.value = '';
                             loadStaffProfile(selId);
                         }
-                    });
+                    };
                 });
-            });
+            };
 
-            document.addEventListener('click', (ev) => {
-                if (!headerSearchWrap || !headerSearchWrap.contains(ev.target)) {
-                    dropdown.style.display = 'none';
-                }
-            });
+            if (!document.__staffSearchOutsideClickBound) {
+                document.__staffSearchOutsideClickBound = true;
+                document.addEventListener('click', (ev) => {
+                    const wrapEl = document.getElementById('staffHeaderSearchWrap');
+                    const dropEl = document.getElementById('staffSearchDropdown');
+                    if (dropEl && (!wrapEl || !wrapEl.contains(ev.target))) {
+                        dropEl.style.display = 'none';
+                    }
+                });
+            }
         }
     };
 
@@ -1345,20 +1272,27 @@ async function renderStaffInsights(data, supabase) {
 
         const tabConfigs = {
             bookings: {
-                title: `${profile.name || 'Staff Member'}'s Completed Booking Appointments`,
+                title: `${profile.name || 'Staff Member'}'s Booking Appointments`,
                 headers: ['Date & Time', 'Service', 'Customer', 'Gross Amount', 'Discount', 'Final Paid', 'Payment Mode', 'Status'],
                 unitName: 'bookings',
                 reportFileName: `${(profile.name || 'Staff').replace(/\s+/g, '_')}_Bookings`,
-            rows: rawBookings.map(b => [
-                b.col_datetime,
-                `<span class="status-pill active" style="background:#e0e7ff;color:#3730a3;">${b.col_service}</span>`,
-                b.col_customer,
-                formatCurrency(b.col_gross),
-                (b.col_discount && b.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${b.col_discount}</span>` : (b.col_discount || '—'),
-                `<strong>${formatCurrency(b.col_final)}</strong>`,
-                b.col_payment || 'Paid',
-                `<span class="status-pill ${(b.col_status || '').toLowerCase() === 'completed' ? 'completed' : 'active'}">${b.col_status || 'Completed'}</span>`
-            ])
+            rows: rawBookings.map(b => {
+                const bStatus = (b.col_status || 'Completed').trim();
+                const bLower = bStatus.toLowerCase();
+                const bStatusClass = ['refunded', 'cancelled', 'no-show'].includes(bLower)
+                    ? 'cancelled'
+                    : (bLower === 'completed' ? 'completed' : 'active');
+                return [
+                    escapeHtml(b.col_datetime || '—'),
+                    `<span class="status-pill active" style="background:#e0e7ff;color:#3730a3;">${escapeHtml(b.col_service || '—')}</span>`,
+                    escapeHtml(b.col_customer || '—'),
+                    formatCurrency(b.col_gross),
+                    (b.col_discount && b.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${escapeHtml(b.col_discount)}</span>` : escapeHtml(b.col_discount || '—'),
+                    `<strong>${formatCurrency(b.col_final)}</strong>`,
+                    escapeHtml(b.col_payment || 'Paid'),
+                    `<span class="status-pill ${bStatusClass}">${escapeHtml(bStatus)}</span>`
+                ];
+            })
             },
 products: {
             title: `${profile.name || 'Staff Member'}'s Retail POS Product Sales`,
@@ -1370,31 +1304,30 @@ products: {
                 const productsRaw = p.col_products || '—';
                 const productList = typeof productsRaw === 'string'
                     ? productsRaw.split(',').map(s => s.trim()).filter(Boolean)
-                    : [productsRaw];
+                    : [String(productsRaw)];
                 let productCell;
                 if (productList.length <= 1) {
-                    productCell = productList[0] || '—';
+                    productCell = escapeHtml(productList[0] || '—');
                 } else {
                     const remaining = productList.length - 1;
-                    productCell = `${productList[0]} <span title="${productList.slice(1).join(', ')}"
-                        style="display:inline-block; margin-left:5px; padding:1px 7px; border-radius:5px;
+                    const extraText = escapeHtml(productList.slice(1).join(', '));
+                    productCell = `${escapeHtml(productList[0])} <button type="button" class="prod-expand-toggle" title="${extraText}" data-extra="${extraText}"
+                        style="display:inline-block; margin-left:5px; padding:1px 7px; border-radius:5px; border:none;
                                background:#e0e7ff; color:#3730a3; font-size:0.75rem; font-weight:700;
-                               cursor:pointer; white-space:nowrap;"
-                        onclick="this.closest('td').querySelector('.prod-expanded')?.remove() || this.insertAdjacentHTML('afterend', '<span class=\\'prod-expanded\\' style=\\'display:block;font-size:0.75rem;color:#475569;margin-top:3px;\\'>${productList.slice(1).join(', ')}</span>')"
-                        >+${remaining} more</span>`;
+                               cursor:pointer; white-space:nowrap;">+${remaining} more</button>`;
                 }
                 const pStatus = (p.col_status || 'Paid').trim();
                 const pStatusClass = pStatus.toLowerCase() === 'refunded' ? 'cancelled' : 'completed';
                 return [
-                    p.col_date,
-                    p.col_customer,
+                    escapeHtml(p.col_date || '—'),
+                    escapeHtml(p.col_customer || '—'),
                     productCell,
-                    p.col_qty,
+                    escapeHtml(p.col_qty ?? 0),
                     formatCurrency(p.col_gross),
-                    (p.col_discount && p.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${p.col_discount}</span>` : (p.col_discount || '—'),
+                    (p.col_discount && p.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${escapeHtml(p.col_discount)}</span>` : escapeHtml(p.col_discount || '—'),
                     `<strong>${formatCurrency(p.col_final)}</strong>`,
-                    p.col_payment || 'Cash',
-                    `<span class="status-pill ${pStatusClass}">${pStatus}</span>`
+                    escapeHtml(p.col_payment || 'Cash'),
+                    `<span class="status-pill ${pStatusClass}">${escapeHtml(pStatus)}</span>`
                 ];
             })
         },
@@ -1404,16 +1337,16 @@ memberships: {
             unitName: 'membership sales',
                 reportFileName: `${(profile.name || 'Staff').replace(/\s+/g, '_')}_Membership_Sales`,
                     rows: rawMemberships.map(m => [
-                        m.col_purchase_date,
-                        m.col_plan,
-                        m.col_customer,
-                        m.col_duration,
-                        m.col_expiry_date,
+                        escapeHtml(m.col_purchase_date || '—'),
+                        escapeHtml(m.col_plan || '—'),
+                        escapeHtml(m.col_customer || '—'),
+                        escapeHtml(m.col_duration || '—'),
+                        escapeHtml(m.col_expiry_date || '—'),
                         formatCurrency(m.col_plan_price),
-                        (m.col_discount && m.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${m.col_discount}</span>` : (m.col_discount || '—'),
+                        (m.col_discount && m.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${escapeHtml(m.col_discount)}</span>` : escapeHtml(m.col_discount || '—'),
                         `<strong>${formatCurrency(m.col_final)}</strong>`,
-                        m.col_payment || 'UPI',
-                        `<span class="status-pill ${(m.col_status || '').toLowerCase() === 'active' ? 'completed' : 'cancelled'}">${m.col_status || 'Active'}</span>`
+                        escapeHtml(m.col_payment || 'UPI'),
+                        `<span class="status-pill ${(m.col_status || '').toLowerCase() === 'active' ? 'completed' : 'cancelled'}">${escapeHtml(m.col_status || 'Active')}</span>`
                     ])
 },
 expenses: {
@@ -1430,16 +1363,37 @@ expenses: {
         const expStatus = (e.col_status || e.status || 'Recorded').trim();
         const expStatusCls = ['deleted', 'rejected', 'cancelled'].includes(expStatus.toLowerCase()) ? 'cancelled' : 'completed';
         return [
-            expDate,
-            `<span class="status-pill active" style="background:#fef3c7;color:#92400e;">${expCat}</span>`,
-            expNotes,
+            escapeHtml(expDate),
+            `<span class="status-pill active" style="background:#fef3c7;color:#92400e;">${escapeHtml(expCat)}</span>`,
+            escapeHtml(expNotes),
             `<strong style="color:#e11d48;">-${formatCurrency(expAmount)}</strong>`,
-            expPay,
-            `<span class="status-pill ${expStatusCls}">${expStatus}</span>`
+            escapeHtml(expPay),
+            `<span class="status-pill ${expStatusCls}">${escapeHtml(expStatus)}</span>`
         ];
     })
 }
         };
+
+const tbodyEl = document.getElementById('tableBody');
+if (tbodyEl && !tbodyEl.__staffProdExpandBound) {
+    tbodyEl.__staffProdExpandBound = true;
+    tbodyEl.addEventListener('click', (ev) => {
+        const btn = ev.target?.closest?.('.prod-expand-toggle');
+        if (!btn) return;
+        const cell = btn.closest('td');
+        if (!cell) return;
+        const existing = cell.querySelector('.prod-expanded');
+        if (existing) {
+            existing.remove();
+            return;
+        }
+        const span = document.createElement('span');
+        span.className = 'prod-expanded';
+        span.style.cssText = 'display:block;font-size:0.75rem;color:#475569;margin-top:3px;';
+        span.textContent = btn.getAttribute('data-extra') || '';
+        cell.appendChild(span);
+    });
+}
 
 const activateTab = (tabKey) => {
     tabBar.querySelectorAll('.report-tab-btn').forEach(btn => {
