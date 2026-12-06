@@ -946,6 +946,8 @@ export function initGlobalBookingModal() {
                             svcItem.staffName = newStaffName;
                         }
                     }
+
+                    renderSelectedList(containerEl, itemsArray, isPicker);
                 }
                 validateForm();
             });
