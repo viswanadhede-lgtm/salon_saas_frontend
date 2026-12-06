@@ -700,6 +700,15 @@ export function initGlobalBookingModal() {
             const isExpanded = pkg.expanded !== false; // default true
             const priceDisplay = fmtPrice(pkg.price);
 
+            const assignedStaffIds = [...new Set(
+                incServices
+                    .map(svc => svc.staffId)
+                    .filter(Boolean)
+            )];
+
+            const showRevenueBreakdownLink =
+                isPicker && isExpanded && assignedStaffIds.length > 1;
+
             return `
             <div class="selected-package-card ${isExpanded ? 'expanded' : 'collapsed'}" data-uid="${pkg.uid}" data-index="${index}">
                 <div class="package-card-header" data-uid="${pkg.uid}">
@@ -751,6 +760,17 @@ export function initGlobalBookingModal() {
                         <span>Expand to view included services and assign staff.</span>
                     </div>
                 `}
+
+                ${showRevenueBreakdownLink ? `
+                    <div class="package-revenue-breakdown-link-row">
+                        <button
+                            type="button"
+                            class="btn-package-revenue-breakdown"
+                            data-pkg-uid="${pkg.uid}">
+                            View Staff Revenue Breakdown
+                        </button>
+                    </div>
+                 ` : ''}       
             </div>
             `;
         };
