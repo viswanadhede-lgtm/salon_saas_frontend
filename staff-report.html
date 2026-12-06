@@ -719,9 +719,9 @@
                     <p class="report-page-subtitle">View team performance, revenue attribution and staff activity</p>
                 </div>
 
-                <!-- ── 3 Filters + Apply ──────────────────────────────────── -->
+                <!-- ── Date Range Filter + Apply ──────────────────────────── -->
                 <div class="filters-group">
-                    <!-- 1. Date Range Dropdown + Custom Date Popover -->
+                    <!-- Date Range Dropdown + Custom Date Popover -->
                     <div class="date-control-group" id="srDateControlGroup">
                         <div class="filter-pill date-filter-pill" id="dateFilterPill" title="Date Range">
                             <button type="button" class="date-icon-btn" id="srBtnDateIcon" title="Pick or edit custom dates" aria-label="Custom date range">
@@ -759,28 +759,6 @@
                             </div>
                         </div>
                     </div>
-
-                    <!-- 2. Revenue Stream -->
-                    <label class="filter-pill" id="filterStreamPill" title="Revenue Stream">
-                        <i data-feather="trending-up"></i>
-                        <select id="filterStream" aria-label="Select Revenue Stream">
-                            <option value="all" selected>All Streams</option>
-                            <option value="bookings">Bookings</option>
-                            <option value="products">Product Sales</option>
-                            <option value="memberships">Memberships</option>
-                            <option value="expenses">Expenses</option>
-                        </select>
-                    </label>
-
-                    <!-- 3. Staff Status -->
-                    <label class="filter-pill" id="filterStatusPill" title="Staff Status">
-                        <i data-feather="toggle-right"></i>
-                        <select id="filterStatus" aria-label="Select Staff Status">
-                            <option value="all" selected>All Statuses</option>
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                        </select>
-                    </label>
 
                     <!-- Apply -->
                     <button type="button" class="btn-apply-filter" id="btnApplyFilters">Apply</button>

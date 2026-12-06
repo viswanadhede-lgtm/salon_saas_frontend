@@ -74,33 +74,16 @@ function syncDateSelectWidth() {
     sel.style.width = `${textWidth + 34}px`;
 }
 
-function syncFilterHighlights() {
-    const streamSel  = document.getElementById('filterStream');
-    const statusSel  = document.getElementById('filterStatus');
-    const streamPill = document.getElementById('filterStreamPill');
-    const statusPill = document.getElementById('filterStatusPill');
-
-    if (streamPill && streamSel) {
-        streamPill.classList.toggle('active-filter', streamSel.value !== 'all');
-    }
-    if (statusPill && statusSel) {
-        statusPill.classList.toggle('active-filter', statusSel.value !== 'all');
-    }
-}
-
 export function getSelectedFilters() {
     const range = getDateRange(activeDatePreset);
     return {
         preset: activeDatePreset,
         startDate: range.start,
-        endDate: range.end,
-        stream: document.getElementById('filterStream')?.value || 'all',
-        status: document.getElementById('filterStatus')?.value || 'all'
+        endDate: range.end
     };
 }
 
 function handleApplyFilters() {
-    syncFilterHighlights();
     const filters = getSelectedFilters();
     console.log('[staff-report] Active filters:', filters);
 }
@@ -239,15 +222,9 @@ function initDateFilterControls() {
 export function initStaffReportPage() {
     setDefaultDates();
     initDateFilterControls();
-    syncFilterHighlights();
 
     const btnApply = document.getElementById('btnApplyFilters');
     if (btnApply) btnApply.onclick = handleApplyFilters;
-
-    ['filterStream', 'filterStatus'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.onchange = syncFilterHighlights;
-    });
 
     const btnPrint = document.getElementById('btnPrint');
     if (btnPrint) btnPrint.onclick = () => window.print();
