@@ -381,7 +381,40 @@ export function ensureBookingModalHtml() {
         document.body.insertAdjacentHTML('beforeend', pickerHtml);
     }
 
-    // 4. Inject Double-booking Confirmation Overlay if missing
+
+    // 4. Inject Staff Revenue Breakdown Modal if missing
+    if (!document.getElementById('staffRevenueBreakdownOverlay')) {
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal-overlay" id="staffRevenueBreakdownOverlay">
+                <div class="modal-container" id="staffRevenueBreakdownModal">
+
+                    <!-- Header -->
+                    <div class="modal-header">
+                        <div class="header-titles">
+                            <h2>Staff Revenue Breakdown</h2>
+                            <p class="subtitle">Package revenue allocation across staff.</p>
+                        </div>
+                    </div>
+
+                    <!-- Body -->
+                    <div class="modal-body" id="staffRevenueBreakdownBody">
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-secondary"
+                                id="btnCloseStaffRevenueBreakdown">
+                            Close
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        `);
+    }
+
+    // 5. Inject Double-booking Confirmation Overlay if missing
     if (!document.getElementById('staffOverrideConfirmOverlay')) {
         document.body.insertAdjacentHTML('beforeend', `
         <div class="modal-overlay custom-logout-overlay" id="staffOverrideConfirmOverlay" style="z-index:10010;backdrop-filter:blur(8px);">
@@ -455,6 +488,13 @@ export function initGlobalBookingModal() {
     const pickerCategoryPills = document.getElementById('pickerCategoryPills');
     const pickerCatalogList = document.getElementById('pickerCatalogList');
     const pickerSelectedList = document.getElementById('pickerSelectedList');
+
+    // Elements — Staff Revenue Breakdown Modal
+
+    const staffRevenueBreakdownOverlay = document.getElementById('staffRevenueBreakdownOverlay');
+    const staffRevenueBreakdownModal = document.getElementById('staffRevenueBreakdownModal');
+    const btnCloseStaffRevenueBreakdown = document.getElementById('btnCloseStaffRevenueBreakdown');
+
     const pickerCountBadge = document.getElementById('pickerSelectedCountBadge');
     const pickerRhsTabServices = document.getElementById('pickerRhsTabServices');
     const pickerRhsTabPackages = document.getElementById('pickerRhsTabPackages');
@@ -1683,6 +1723,23 @@ export function initGlobalBookingModal() {
         pickerSearchQuery = e.target.value;
         renderCatalogItems();
     });
+
+    // ── Staff Revenue Breakdown Modal — Open ──────────────────────
+    pickerSelectedList?.addEventListener('click', (e) => {
+        const breakdownBtn = e.target.closest('.btn-package-revenue-breakdown');
+        if (!breakdownBtn) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        staffRevenueBreakdownOverlay?.classList.add('active');
+    });
+
+    // ── Staff Revenue Breakdown Modal — Close ─────────────────────
+    btnCloseStaffRevenueBreakdown?.addEventListener('click', () => {
+        staffRevenueBreakdownOverlay?.classList.remove('active');
+    });
+
 
     // ── Picker RHS Tabs (Selected Services / Selected Packages) ────
     pickerRhsTabServices?.addEventListener('click', () => {
