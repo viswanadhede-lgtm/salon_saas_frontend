@@ -997,7 +997,8 @@ async function renderStaffInsights(data, supabase) {
                             col_payment: 'UPI',
                             col_status: 'Active'
                         }
-                    ]
+                    ],
+                    expenses: []
                 },
                 staff_directory: [
                     { id: 's-001', name: 'Priya Sharma', role: 'Master Stylist', phone: '+91 98765 43210', email: 'priya.s@salon.com' },
@@ -1325,6 +1326,7 @@ async function renderStaffInsights(data, supabase) {
         const rawBookings    = ledger.bookings || [];
         const rawProducts    = ledger.products || [];
         const rawMemberships = ledger.memberships || [];
+        const rawExpenses    = ledger.expenses || [];
 
         tabBar.innerHTML = `
             <button class="report-tab-btn active" data-tab="bookings">
@@ -1335,6 +1337,9 @@ async function renderStaffInsights(data, supabase) {
             </button>
             <button class="report-tab-btn" data-tab="memberships">
                 Membership Sales <span class="tab-badge">${rawMemberships.length}</span>
+            </button>
+            <button class="report-tab-btn" data-tab="expenses">
+                Expenses <span class="tab-badge">${rawExpenses.length}</span>
             </button>
 `;
 
@@ -1410,6 +1415,29 @@ memberships: {
                         m.col_payment || 'UPI',
                         `<span class="status-pill ${(m.col_status || '').toLowerCase() === 'active' ? 'completed' : 'cancelled'}">${m.col_status || 'Active'}</span>`
                     ])
+},
+expenses: {
+    title: `${profile.name || 'Staff Member'}'s Logged Expenses`,
+    headers: ['Date', 'Category', 'Notes / Description', 'Amount', 'Payment Mode', 'Status'],
+    unitName: 'expenses',
+    reportFileName: `${(profile.name || 'Staff').replace(/\s+/g, '_')}_Expenses`,
+    rows: rawExpenses.map(e => {
+        const expDate = e.col_date || e.date || '—';
+        const expCat = e.col_category || e.category || 'Expense';
+        const expNotes = e.col_notes || e.notes || e.col_description || e.description || '—';
+        const expAmount = Number(e.col_amount ?? e.amount ?? 0);
+        const expPay = e.col_payment || e.payment_method || 'Cash';
+        const expStatus = (e.col_status || e.status || 'Recorded').trim();
+        const expStatusCls = ['deleted', 'rejected', 'cancelled'].includes(expStatus.toLowerCase()) ? 'cancelled' : 'completed';
+        return [
+            expDate,
+            `<span class="status-pill active" style="background:#fef3c7;color:#92400e;">${expCat}</span>`,
+            expNotes,
+            `<strong style="color:#e11d48;">-${formatCurrency(expAmount)}</strong>`,
+            expPay,
+            `<span class="status-pill ${expStatusCls}">${expStatus}</span>`
+        ];
+    })
 }
         };
 

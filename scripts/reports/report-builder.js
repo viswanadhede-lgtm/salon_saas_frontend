@@ -645,9 +645,9 @@ const TYPE_MODULE_MAP = {
     'cust-insights': './report-modules/customers.js',
 
     // Staff
-    'staff':          './report-modules/staff.js?v=4',
-    'staff-overview': './report-modules/staff.js?v=4',
-    'staff-insights': './report-modules/staff.js?v=4',
+    'staff':          './report-modules/staff.js?v=5',
+    'staff-overview': './report-modules/staff.js?v=5',
+    'staff-insights': './report-modules/staff.js?v=5',
 
     // Discounts
     'discount-usages': './report-modules/discounts.js?v=1',
