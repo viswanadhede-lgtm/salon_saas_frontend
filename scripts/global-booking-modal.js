@@ -53,46 +53,62 @@ function getCategoryMeta(categoryName, serviceName) {
 
 /**
  * Calculates proportional staff revenue allocation for a package.
- * Uses original service prices as allocation weights.
- * Does not modify the package's actual selling price.
+ * Uses valid original service prices as allocation weights.
+ * Allocates package revenue in integer cents to avoid floating-point drift.
+ * Does not modify the actual package selling price.
  */
 function calculatePackageStaffRevenue(packageItem) {
     if (!packageItem || !Array.isArray(packageItem.services)) {
         return [];
     }
 
+    const packagePrice = Number(packageItem.price);
+
+    if (!Number.isFinite(packagePrice) || packagePrice < 0) {
+        return [];
+    }
+
+    const packagePriceCents = Math.round(packagePrice * 100);
+
     const services = packageItem.services.map(service => {
         const originalService = liveServicesDB.find(
-            s => s.service_id === service.serviceId
+            s => String(s.service_id) === String(service.serviceId)
         );
+
+        const originalPrice = Number(originalService?.price);
 
         return {
             ...service,
-            originalPrice: Number(originalService?.price) || 0
+            originalPrice:
+                Number.isFinite(originalPrice) && originalPrice > 0
+                    ? originalPrice
+                    : 0
         };
     });
 
-    const totalOriginalPrice = services.reduce(
+    const validServices = services.filter(
+        service => service.originalPrice > 0
+    );
+
+    const totalOriginalPrice = validServices.reduce(
         (sum, service) => sum + service.originalPrice,
         0
     );
 
-    if (totalOriginalPrice <= 0) {
+    if (totalOriginalPrice <= 0 || validServices.length === 0) {
         return [];
     }
 
-    const packagePriceCents = Math.round(
-        (Number(packageItem.price) || 0) * 100
-    );
-
     let allocatedCents = 0;
 
-    return services.map((service, index) => {
-        const revenueCents = index === services.length - 1
+    const allocations = validServices.map((service, index) => {
+        const isLast = index === validServices.length - 1;
+
+        const revenueCents = isLast
             ? packagePriceCents - allocatedCents
             : Math.round(
-                (service.originalPrice / totalOriginalPrice)
-                * packagePriceCents
+                (service.originalPrice / totalOriginalPrice) *
+                packagePriceCents
             );
 
         allocatedCents += revenueCents;
@@ -104,6 +120,8 @@ function calculatePackageStaffRevenue(packageItem) {
             allocatedRevenue: revenueCents / 100
         };
     });
+
+    return allocations;
 }
 
 
