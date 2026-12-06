@@ -269,11 +269,17 @@ async function renderStaffOverview(data, supabase) {
     const filterBranch = document.getElementById('filterBranch');
     const btnApply = document.getElementById('btnApplyFilters');
 
-    // Remove any leftover Staff 360 Insights header if user switched sub-reports
+    // Remove any leftover Staff 360 Insights elements if user switched sub-reports
     const oldInsightsTop = document.getElementById('staffInsightsTopWrap');
     if (oldInsightsTop) oldInsightsTop.remove();
     const oldHeaderSearch = document.getElementById('staffHeaderSearchWrap');
     if (oldHeaderSearch) oldHeaderSearch.remove();
+    const oldBreakdownRow = document.getElementById('staffRevenueBreakdownRow');
+    if (oldBreakdownRow) oldBreakdownRow.remove();
+
+    // Ensure Staff Overview retains the charts grid
+    const overviewChartsGrid = document.querySelector('.charts-grid');
+    if (overviewChartsGrid) overviewChartsGrid.style.display = '';
 
     const applyStaffCardColors = () => {
         const card1 = document.getElementById('kpiLabel1')?.closest('.kpi-card');
@@ -787,9 +793,14 @@ async function renderStaffInsights(data, supabase) {
     const urlParams = new URLSearchParams(window.location.search);
     let targetStaffId = urlParams.get('staffId') || null;
 
-    // Remove any leftover Overview tab bar if user switched sub-reports
+    // Remove any leftover Overview tab bar and hide the charts grid for Staff 360° Insights
     const oldOverviewTabs = document.getElementById('staffOverviewTabsBar');
     if (oldOverviewTabs) oldOverviewTabs.remove();
+
+    trendChartInstance = destroyChart(trendChartInstance);
+    distChartInstance = destroyChart(distChartInstance);
+    const chartsGrid = document.querySelector('.charts-grid');
+    if (chartsGrid) chartsGrid.style.display = 'none';
 
     // ── Inject Top Search & Staff Dossier Container ─────────────────────────
     let topWrap = document.getElementById('staffInsightsTopWrap');
@@ -997,7 +1008,6 @@ async function renderStaffInsights(data, supabase) {
 
         const profile = report.profile || {};
         const kpis = report.spend_kpis || {};
-        const trend = report.monthly_trend || {};
         const mix = report.revenue_mix || {};
         const ledger = report.ledger || {};
         const staffDirect = report.staff_directory || [];
@@ -1033,231 +1043,20 @@ async function renderStaffInsights(data, supabase) {
             }
         );
 
-        // 3. Render Revenue Breakdown Cards (between KPIs and charts)
+        // 3. Render Revenue Breakdown Cards (above transaction tabs; charts grid hidden on Staff 360)
         renderRevenueBreakdownCards(report.breakdown || {});
 
-        // 4. Render Left Chart: Net Revenue Breakdown by Stream (adaptive x-axis)
-        const leftCanvas = document.getElementById('trendChart');
-        if (leftCanvas) {
-            trendChartInstance = destroyChart(trendChartInstance);
+        // Ensure bar graph & donut chart stay destroyed and hidden on Staff 360
+        trendChartInstance = destroyChart(trendChartInstance);
+        distChartInstance = destroyChart(distChartInstance);
+        const insightsChartsGrid = document.querySelector('.charts-grid');
+        if (insightsChartsGrid) insightsChartsGrid.style.display = 'none';
 
-            // ── Adaptive x-axis: determine buckets from selected date range ──────
-            const rawStart = filterStart ? filterStart.value : null;
-            const rawEnd   = filterEnd   ? filterEnd.value   : null;
-
-            // Calculate span in days
-            const msDay = 86400000;
-            let spanDays = 30;
-            if (rawStart && rawEnd) {
-                spanDays = Math.max(1, Math.round((new Date(rawEnd) - new Date(rawStart)) / msDay));
-            }
-
-            // ── Build chart data from real net_revenue_trend (daily rows from RPC) ─
-            // trend rows: [{ date: 'YYYY-MM-DD', bookings_net, products_net, memberships_net }]
-            const trendRows = report.net_revenue_trend || [];
-            let xLabels = [], bkNet = [], prNet = [], memNet = [];
-
-            if (trendRows.length === 0) {
-                // No data — show empty placeholder bar
-                xLabels = ['No Data'];
-                bkNet = [0]; prNet = [0]; memNet = [0];
-            } else if (spanDays <= 7) {
-                // ≤7 days → show each day individually
-                trendRows.forEach(row => {
-                    const d = new Date(row.date);
-                    xLabels.push(d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' }));
-                    bkNet.push(row.bookings_net || 0);
-                    prNet.push(row.products_net || 0);
-                    memNet.push(row.memberships_net || 0);
-                });
-            } else if (spanDays <= 31) {
-                // ≤31 days → group by ISO week number, label as Week 1, Week 2…
-                const weekMap = new Map();
-                trendRows.forEach(row => {
-                    const d = new Date(row.date);
-                    // ISO week: days since start of range / 7
-                    const startD = rawStart ? new Date(rawStart) : new Date(trendRows[0].date);
-                    const weekIdx = Math.floor((d - startD) / (7 * msDay));
-                    const key = `Week ${weekIdx + 1}`;
-                    if (!weekMap.has(key)) weekMap.set(key, { bk: 0, pr: 0, mem: 0 });
-                    const w = weekMap.get(key);
-                    w.bk  += (row.bookings_net   || 0);
-                    w.pr  += (row.products_net   || 0);
-                    w.mem += (row.memberships_net || 0);
-                });
-                weekMap.forEach((v, k) => {
-                    xLabels.push(k);
-                    bkNet.push(v.bk); prNet.push(v.pr); memNet.push(v.mem);
-                });
-            } else {
-                // >31 days → group by calendar month (YYYY-MM)
-                const monthMap = new Map();
-                trendRows.forEach(row => {
-                    const d = new Date(row.date);
-                    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                    const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
-                    if (!monthMap.has(key)) monthMap.set(key, { label, bk: 0, pr: 0, mem: 0 });
-                    const m = monthMap.get(key);
-                    m.bk  += (row.bookings_net   || 0);
-                    m.pr  += (row.products_net   || 0);
-                    m.mem += (row.memberships_net || 0);
-                });
-                // Sort by key (YYYY-MM) so months are chronological
-                [...monthMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([, v]) => {
-                    xLabels.push(v.label);
-                    bkNet.push(v.bk); prNet.push(v.pr); memNet.push(v.mem);
-                });
-            }
-
-            trendChartInstance = new Chart(leftCanvas, {
-                type: 'bar',
-                data: {
-                    labels: xLabels,
-                    datasets: [
-                        {
-                            label: 'Bookings Net Rev',
-                            data: bkNet,
-                            backgroundColor: '#3b82f6',
-                            borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-                            barPercentage: 0.72,
-                            categoryPercentage: 0.8,
-                            stack: 'netrev'
-                        },
-                        {
-                            label: 'Product Sales Net Rev',
-                            data: prNet,
-                            backgroundColor: '#f59e0b',
-                            borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-                            barPercentage: 0.72,
-                            categoryPercentage: 0.8,
-                            stack: 'netrev'
-                        },
-                        {
-                            label: 'Membership Net Rev',
-                            data: memNet,
-                            backgroundColor: '#8b5cf6',
-                            borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-                            barPercentage: 0.72,
-                            categoryPercentage: 0.8,
-                            stack: 'netrev'
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            display: true,
-                            position: 'top',
-                            labels: {
-                                font: { size: 11, weight: '600', family: 'Inter' },
-                                boxWidth: 12,
-                                usePointStyle: true,
-                                pointStyle: 'rectRounded'
-                            }
-                        },
-                        tooltip: {
-                            mode: 'index',
-                            intersect: false,
-                            backgroundColor: '#0f172a',
-                            callbacks: {
-                                label: (ctx) => ` ${ctx.dataset.label}: ${formatCurrency(ctx.raw)}`,
-                                footer: (items) => {
-                                    const total = items.reduce((s, i) => s + (i.raw || 0), 0);
-                                    return `Total Net: ${formatCurrency(total)}`;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            stacked: true,
-                            grid: { display: false },
-                            ticks: { color: '#64748b', font: { size: 11 }, maxRotation: 45 }
-                        },
-                        y: {
-                            stacked: true,
-                            beginAtZero: true,
-                            ticks: {
-                                color: '#64748b',
-                                font: { size: 11 },
-                                callback: (v) => formatCurrency(v)
-                            },
-                            grid: { color: '#f1f5f9' }
-                        }
-                    }
-                }
-            });
-        }
-
-        // 4. Render Right Chart: Personal Revenue Mix Donut Chart
-        const distCanvas = document.getElementById('distributionChart');
-        if (distCanvas) {
-            distChartInstance = destroyChart(distChartInstance);
-
-            const totalDone = mix.total || kpis.total_revenue || 0;
-            const centerVal = document.getElementById('donutCenterValue');
-            const centerLbl = document.getElementById('donutCenterLabel');
-            if (centerVal) centerVal.textContent = formatCurrency(totalDone);
-            if (centerLbl) centerLbl.textContent = 'Total Sales';
-
-            const personalSlices = [
-                { label: 'Booking Sales', val: mix.bookings_val || 0, pct: mix.bookings_pct || 0, color: '#3b82f6' },
-                { label: 'Product Sales', val: mix.products_val || 0, pct: mix.products_pct || 0, color: '#f59e0b' },
-                { label: 'Membership Sales', val: mix.memberships_val || 0, pct: mix.memberships_pct || 0, color: '#8b5cf6' }
-            ];
-
-            distChartInstance = new Chart(distCanvas, {
-                type: 'doughnut',
-                data: {
-                    labels: personalSlices.map(s => s.label),
-                    datasets: [{
-                        data: personalSlices.map(s => s.val),
-                        backgroundColor: personalSlices.map(s => s.color),
-                        borderWidth: 2,
-                        borderColor: '#ffffff',
-                        hoverOffset: 4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: '72%',
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: '#0f172a',
-                            callbacks: {
-                                label: (ctx) => ` ${ctx.label}: ${formatCurrency(ctx.raw)} (${personalSlices[ctx.dataIndex].pct}%)`
-                            }
-                        }
-                    }
-                }
-            });
-
-            // Donut legend
-            const legendEl = document.getElementById('donutLegend');
-            if (legendEl) {
-                legendEl.innerHTML = personalSlices.map(d => `
-                    <div class="donut-legend-item" style="display:flex; align-items:center; justify-content:space-between; width:100%; padding:6px 10px; background:#f8fafc; border-radius:8px; margin-bottom:4px;">
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span class="donut-legend-dot" style="background-color: ${d.color}; width:9px; height:9px; border-radius:50%; display:inline-block;"></span>
-                            <span style="font-weight:600; color:#334155; font-size:0.82rem;">${d.label}</span>
-                        </div>
-                        <div style="font-weight:700; color:#0f172a; font-size:0.82rem;">
-                            ${formatCurrency(d.val)} <span style="font-weight:500; color:#64748b; font-size:0.75rem;">(${d.pct}%)</span>
-                        </div>
-                    </div>
-                `).join('');
-            }
-        }
-
-        // 5. Render 3 Activity Tabs (Booking Sales, Product Sales, Membership Sales)
+        // 4. Render 3 Activity Tabs (Booking Sales, Product Sales, Membership Sales)
         renderStaffActivityTabs(profile, ledger);
     };
 
-    // ── Revenue Breakdown Cards (3 stream cards between KPIs and charts) ─────
+    // ── Revenue Breakdown Cards (3 stream cards between KPIs and ledger) ────
     const renderRevenueBreakdownCards = (breakdown = {}) => {
         // Remove any existing breakdown row so it's always fresh on re-render
         const existing = document.getElementById('staffRevenueBreakdownRow');
@@ -1393,15 +1192,15 @@ async function renderStaffInsights(data, supabase) {
             ms.gross, ms.net
         );
 
-        // Create the wrapper row and inject before .charts-grid
+        // Create the wrapper row and inject above the hidden .charts-grid / ledger table
         const row = document.createElement('div');
         row.id = 'staffRevenueBreakdownRow';
-        row.style.cssText = 'display:flex; gap:16px; flex-wrap:wrap; margin:16px 0;';
+        row.style.cssText = 'display:flex; gap:16px; flex-wrap:wrap; margin:0 0 1.5rem 0;';
         row.innerHTML = bookingsCard + retailCard + memberCard;
 
-        const chartsGrid = document.querySelector('.charts-grid');
-        if (chartsGrid && chartsGrid.parentElement) {
-            chartsGrid.parentElement.insertBefore(row, chartsGrid);
+        const insertAnchor = document.querySelector('.charts-grid') || document.querySelector('.data-table-container');
+        if (insertAnchor && insertAnchor.parentElement) {
+            insertAnchor.parentElement.insertBefore(row, insertAnchor);
         }
 
         if (window.feather) feather.replace();
