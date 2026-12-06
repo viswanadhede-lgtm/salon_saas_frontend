@@ -1852,8 +1852,8 @@
 
 /* Modal container */
 #staffRevenueBreakdownModal {
-    width: min(760px, 96vw);
-    max-width: 760px;
+    width: min(960px, 96vw);
+    max-width: 960px;
     max-height: 88vh;
     display: flex;
     flex-direction: column;
