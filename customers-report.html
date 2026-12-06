@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <script src="scripts/auth-loader.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Customer Overview Report - BharathBots Salon SaaS.">
+    <title>Customer Overview - BharathBots Reports</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="submenu.css">
+    <link rel="stylesheet" href="styles/global-layout.css">
+    <link rel="stylesheet" href="reports.css">
+    <!-- Feather Icons -->
+    <script src="https://unpkg.com/feather-icons"></script>
+
+    <style>
+        /* ── Title Header ───────────────────────────────────────────── */
+        .report-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+            margin-bottom: 1.75rem;
+        }
+
+        /* ── Top Breadcrumb + Segmented Sub-Report Switcher Row ──────── */
+        .breadcrumb-nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 1.15rem;
+            font-size: 0.85rem;
+        }
+
+        .breadcrumb-left {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .breadcrumb-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+            color: #4f46e5;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .breadcrumb-link:hover {
+            color: #4338ca;
+            text-decoration: underline;
+        }
+
+        .breadcrumb-link svg, .breadcrumb-link i { width: 15px; height: 15px; }
+
+        .breadcrumb-sep {
+            color: #64748b;
+            font-weight: 500;
+            user-select: none;
+        }
+
+        .breadcrumb-current {
+            font-weight: 500;
+            color: #64748b;
+        }
+
+        .sub-report-nav-strip {
+            display: inline-flex;
+            align-items: center;
+            margin-left: auto;
+            background: transparent;
+            padding: 0;
+            gap: 8px;
+            border: none;
+            overflow-x: auto;
+            max-width: 100%;
+        }
+
+        .sub-report-nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 8px;
+            font-size: 0.815rem;
+            font-weight: 500;
+            color: #334155;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+            text-decoration: none !important;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .sub-report-nav-pill:hover {
+            color: #0f172a;
+            background: #f8fafc;
+            border-color: #94a3b8;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+            transform: translateY(-1px);
+        }
+
+        .sub-report-nav-pill.active {
+            background: #4f46e5;
+            border-color: #4338ca;
+            color: #ffffff;
+            font-weight: 600;
+            box-shadow: 0 2px 5px rgba(79, 70, 229, 0.3);
+        }
+
+        .sub-report-nav-pill i,
+        .sub-report-nav-pill svg {
+            width: 14px;
+            height: 14px;
+            color: #64748b;
+            transition: color 0.15s ease;
+        }
+
+        .sub-report-nav-pill:hover i,
+        .sub-report-nav-pill:hover svg {
+            color: #334155;
+        }
+
+        .sub-report-nav-pill.active i,
+        .sub-report-nav-pill.active svg {
+            color: #ffffff;
+        }
+
+        .report-title-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .report-page-title {
+            font-size: 1.65rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .report-page-subtitle {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #64748b;
+            margin: 0;
+            line-height: 1.35;
+        }
+
+        /* ── KPI Row (5 Stat Cards) ─────────────────────────────────── */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .kpi-card {
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #6366f1;
+            padding: 1.1rem 1.25rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            position: relative;
+            overflow: hidden;
+            transition: box-shadow 0.2s;
+        }
+
+        .kpi-card:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); }
+
+        .kpi-label {
+            font-size: 0.775rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .kpi-value {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+        }
+
+        .kpi-value.kpi-value-text {
+            font-size: 1.22rem;
+            line-height: 2.1rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .kpi-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-weight: 500;
+            margin-top: 4px;
+        }
+
+        /* ── Data Table ─────────────────────────────────────────────── */
+        .data-table-container {
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+
+        .table-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid #f1f5f9;
+            flex-wrap: wrap;
+        }
+
+        .table-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .table-badge {
+            background: #ede9fe;
+            color: #6d28d9;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            min-width: 190px;
+            max-width: 340px;
+        }
+
+        .search-box i, .search-box svg {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 15px;
+            height: 15px;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .search-box input {
+            width: 100%;
+            height: 36px;
+            padding: 0 12px 0 36px;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            color: #0f172a;
+            outline: none;
+            background: #f8fafc;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .search-box input:focus {
+            border-color: #6366f1;
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+
+        .search-box input::placeholder { color: #94a3b8; }
+
+        .toolbar-spacer { flex: 1; }
+
+        .btn-toolbar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 36px;
+            padding: 0 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            background: #fff;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+
+        .btn-toolbar:hover { background: #f8fafc; border-color: #94a3b8; }
+        .btn-toolbar svg, .btn-toolbar i { width: 14px; height: 14px; color: #6366f1; }
+
+        .table-scroll-wrap {
+            overflow: auto;
+            max-inline-size: 100%;
+            container-type: inline-size;
+        }
+
+        .table-scroll-wrap:focus-visible {
+            outline: 2px solid #6366f1;
+            outline-offset: -2px;
+        }
+
+        table.report-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.875rem;
+        }
+
+        .report-table thead {
+            position: sticky;
+            inset-block-start: 0;
+            z-index: 1;
+        }
+
+        .report-table thead th {
+            background: #f8fafc;
+            padding: 11px 12px 11px 16px;
+            text-align: left;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .report-table tbody td {
+            padding: 13px 12px 13px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+            color: #334155;
+        }
+
+        .report-table tbody tr:last-child td { border-bottom: none; }
+        .report-table tbody tr:hover { background: #fafafa; }
+
+        .cust-name-link {
+            color: #0f172a;
+            font-weight: 600;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .cust-name-link:hover {
+            color: #4f46e5;
+            text-decoration: underline;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: #94a3b8;
+            font-size: 0.9rem;
+        }
+
+        .empty-state i, .empty-state svg {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 10px;
+            opacity: 0.4;
+            display: block;
+            margin-inline: auto;
+        }
+
+        .pagination-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 1.25rem;
+            border-top: 1px solid #f1f5f9;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .pagination-info {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .status-pill, .tag-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .page-btn {
+            min-width: 34px;
+            height: 34px;
+            padding: 0 8px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background: #fff;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .page-btn:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
+        .page-btn.active { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* ── Responsive ─────────────────────────────────────────────── */
+        @media (max-width: 1100px) {
+            .kpi-row { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (max-width: 768px) {
+            .kpi-row { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (max-width: 540px) {
+            .kpi-row { grid-template-columns: 1fr 1fr; }
+        }
+
+        @media print {
+            .breadcrumb-nav, .btn-toolbar, .pagination-bar, .search-box { display: none !important; }
+        }
+
+        .toast-notification.error {
+            background-color: #991b1b;
+        }
+
+        .toast-notification.error::before {
+            content: "!";
+            background-color: #ef4444;
+        }
+    </style>
+</head>
+
+<body class="dashboard-body">
+
+    <!-- Global Sidebar Shell Placeholder -->
+    <div id="global-sidebar"></div>
+
+    <!-- Main Content Wrapper -->
+    <div class="main-wrapper" id="mainWrapper">
+
+        <!-- Global Header Shell Placeholder -->
+        <div id="global-header"></div>
+
+        <main class="content-area">
+
+            <!-- Top Breadcrumb + Customer 360° Switcher Pills -->
+            <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+                <div class="breadcrumb-left">
+                    <a href="reports.html" class="breadcrumb-link">
+                        <i data-feather="arrow-left"></i> Back to Report Library
+                    </a>
+                    <span class="breadcrumb-sep">/</span>
+                    <span class="breadcrumb-current">Customer Report</span>
+                </div>
+
+                <!-- Top-right Switcher Cards -->
+                <div class="sub-report-nav-strip" id="subReportNavStrip">
+                    <a href="customers-report.html" class="sub-report-nav-pill active" title="Customer Overview">
+                        <i data-feather="users"></i>
+                        <span>Customer Overview</span>
+                    </a>
+                    <a href="report-detail.html?type=cust-insights&cat=customers" class="sub-report-nav-pill" title="Customer 360° Insights">
+                        <i data-feather="user-check"></i>
+                        <span>Customer 360° Insights</span>
+                    </a>
+                </div>
+            </nav>
+
+            <!-- Title Header (No Page Filters per Specification) -->
+            <div class="report-header-row">
+                <div class="report-title-group">
+                    <h1 class="report-page-title">Customer Overview</h1>
+                    <p class="report-page-subtitle">Customer directory metrics, VIP base, top spender and retention activity</p>
+                </div>
+            </div>
+
+            <!-- ── KPI Row (5 Stat Cards) ──────────────────────────────── -->
+            <div class="kpi-row" id="kpiRow">
+                <div class="kpi-card" id="kpiCard1" style="border-left-color:#6366f1;">
+                    <div class="kpi-label" id="kpiLabel1">Total Customers</div>
+                    <div class="kpi-value" id="kpiVal1">—</div>
+                    <div class="kpi-sub" id="kpiSub1">Active non-deleted customers</div>
+                </div>
+                <div class="kpi-card" id="kpiCard2" style="border-left-color:#8b5cf6;">
+                    <div class="kpi-label" id="kpiLabel2">VIP Customers</div>
+                    <div class="kpi-value" id="kpiVal2">—</div>
+                    <div class="kpi-sub" id="kpiSub2">0.0% of total customers</div>
+                </div>
+                <div class="kpi-card" id="kpiCard3" style="border-left-color:#f59e0b;">
+                    <div class="kpi-label" id="kpiLabel3">Top Spender</div>
+                    <div class="kpi-value kpi-value-text" id="kpiVal3">—</div>
+                    <div class="kpi-sub" id="kpiSub3">No spend recorded</div>
+                </div>
+                <div class="kpi-card" id="kpiCard4" style="border-left-color:#ef4444;">
+                    <div class="kpi-label" id="kpiLabel4">Inactive Customers</div>
+                    <div class="kpi-value" id="kpiVal4">—</div>
+                    <div class="kpi-sub" id="kpiSub4">Last visit &gt; 90 days or never</div>
+                </div>
+                <div class="kpi-card" id="kpiCard5" style="border-left-color:#10b981;">
+                    <div class="kpi-label" id="kpiLabel5">Avg Spent / Customer</div>
+                    <div class="kpi-value" id="kpiVal5">—</div>
+                    <div class="kpi-sub" id="kpiSub5">Total Revenue: ₹0</div>
+                </div>
+            </div>
+
+            <!-- ── Data Table Shell (Exact 8 Headers) ──────────────────── -->
+            <div class="data-table-container">
+                <div class="table-toolbar">
+                    <h2 class="table-title" id="custTableTitle">Customer Registry</h2>
+                    <span class="table-badge" id="tableCountBadge">0 customers</span>
+
+                    <div class="search-box">
+                        <i data-feather="search"></i>
+                        <input type="search" id="tableSearch" name="customer_report_search" autocomplete="off"
+                            aria-label="Search customers by name, phone, email, tag, or status"
+                            placeholder="Search by name, phone, email, tag…">
+                    </div>
+
+                    <div class="toolbar-spacer"></div>
+
+                    <button type="button" class="btn-toolbar" id="btnExportCSV">
+                        <i data-feather="download"></i> CSV
+                    </button>
+                    <button type="button" class="btn-toolbar" id="btnPrint">
+                        <i data-feather="printer"></i> Print
+                    </button>
+                </div>
+
+                <div class="table-scroll-wrap" tabindex="0" role="region" aria-labelledby="custTableTitle">
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Customer Name</th>
+                                <th scope="col">Customer Phone</th>
+                                <th scope="col">Customer Email</th>
+                                <th scope="col">DOB</th>
+                                <th scope="col">Tag</th>
+                                <th scope="col">Total Spent</th>
+                                <th scope="col">Last Visit</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                            <tr>
+                                <td colspan="8" class="empty-state">
+                                    <i data-feather="users"></i>
+                                    Loading customer overview…
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination-bar">
+                    <span class="pagination-info" id="paginationInfo">Showing 0 customers</span>
+                    <div class="pagination-controls" id="paginationControls"></div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Toast -->
+    <div id="toastNotification" class="toast-notification" role="status" aria-live="polite"></div>
+
+    <script type="module" src="scripts/app-shell.js"></script>
+    <script>feather.replace();</script>
+    <script src="logout.js"></script>
+    <script src="change-password.js"></script>
+    <script type="module" src="scripts/global-auth-guard.js"></script>
+    <script type="module" src="scripts/reports/customers-report.js"></script>
+
+</body>
+</html>

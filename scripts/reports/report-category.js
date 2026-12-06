@@ -133,8 +133,9 @@ const CATEGORIES = {
         subReports: [
             {
                 type: 'cust-metrics',
+                href: 'customers-report.html',
                 label: 'Customer Overview',
-                desc: 'Total base, membership, VIP and loyal repeat clientele',
+                desc: 'Total base, VIP tag count, top spender, 90+ day inactive clients & avg spend',
                 icon: 'users',
                 colorClass: 'bg-violet'
             },
@@ -149,21 +150,22 @@ const CATEGORIES = {
     },
     staff: {
         title: 'Staff Performance',
-        subtitle: '',
+        subtitle: 'Team leaderboard, revenue attribution, and individual staff 360° insights',
         icon: 'user-check',
         colorClass: 'bg-amber',
         subReports: [
             {
                 type: 'staff-overview',
+                href: 'staff-report.html',
                 label: 'Staff Overview',
-                desc: '',
+                desc: 'Team performance leaderboard across bookings, retail, memberships and expenses',
                 icon: 'users',
                 colorClass: 'bg-amber'
             },
             {
                 type: 'staff-insights',
                 label: 'Staff 360° Insights',
-                desc: '',
+                desc: 'Individual staff dossier, multi-stream revenue breakdown and activity ledgers',
                 icon: 'award',
                 colorClass: 'bg-indigo'
             }
@@ -357,7 +359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!grid) return;
 
     grid.innerHTML = config.subReports.map(sr => `
-        <a href="report-detail.html?type=${sr.type}&cat=${cat}" class="sub-report-card" id="sr-${sr.type}">
+        <a href="${sr.href || `report-detail.html?type=${sr.type}&cat=${cat}`}" class="sub-report-card" id="sr-${sr.type}">
             <div class="sub-report-icon-wrap ${sr.colorClass}">
                 <i data-feather="${sr.icon}"></i>
             </div>

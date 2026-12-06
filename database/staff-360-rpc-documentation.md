@@ -4,7 +4,7 @@
 - `app.get_staff_revenue_stats_across_three_modules(p_company_id uuid, p_staff_id uuid DEFAULT NULL, p_branch_id uuid DEFAULT NULL, p_start_date date DEFAULT NULL, p_end_date date DEFAULT NULL)` (`OID 45893`)
 - `public.get_staff_revenue_stats_across_three_modules(...)` (`OID 45895`, thin `SECURITY DEFINER` wrapper delegating to `app.*`)
 
-**Migration:** `supabase/migrations/20261206000004_upgrade_staff_360_three_modules_engine.sql` + `supabase/migrations/20261206000005_add_phone_email_to_staff_directory.sql`  
+**Migration:** `supabase/migrations/20261206000004_upgrade_staff_360_three_modules_engine.sql` + `20261206000005` + `20261206000007`  
 **Pre-change backup:** `database/backups/pre-staff360-upgrade/get_staff_revenue_stats_across_three_modules_backup.sql`  
 **Frontend caller:** `callStaff360Rpc()` in `scripts/reports/report-modules/staff.js` (`report-detail.html?type=staff-insights&cat=staff`)
 
@@ -22,16 +22,20 @@ When called:
 
 ## 2. Step-by-Step Execution Flow Inside the RPC
 
-### Step 0: Date Range Normalization
-- Defaults `v_start_date` to `'2000-01-01'::date` (if `p_start_date IS NULL`) and `v_end_date` to `CURRENT_DATE` (if `p_end_date IS NULL`).
+### Step 0: Date Range Normalization (`Asia/Kolkata`)
+- Evaluates `v_ist_today := (NOW() AT TIME ZONE 'Asia/Kolkata')::date`.
+- Defaults `v_start_date` to `'2000-01-01'::date` (if `p_start_date IS NULL`) and `v_end_date` to `v_ist_today` (if `p_end_date IS NULL`).
 - If `v_start_date > v_end_date`, swaps them automatically so inverted inputs never return empty datasets.
 
-### Step 1: Security Gates (Section 1)
-1. **Gate 1.1 (Mandatory Company ID):** Raises `P0001` (`'company_id is mandatory'`) if `p_company_id IS NULL`.
-2. **Gate 1.2 (Tenant Access):** Calls `shared.verify_tenant_access(p_company_id, p_branch_id)` and raises `42501` (`Unauthorized`) on failure.
-3. **Gate 1.3 (Branch Ownership):** If `p_branch_id IS NOT NULL`, verifies `(p_branch_id, p_company_id)` exists in `shared.branches`; otherwise raises `42501`.
-4. **Gate 1.4 (Subscription):** Calls `shared.check_subscription(p_company_id)`.
-5. **Gate 1.5 (Staff Ownership & Soft-Delete Guard):** If `p_staff_id IS NOT NULL`, verifies `app.staff` has a matching row with `staff_id = p_staff_id`, `company_id = p_company_id`, and `LOWER(TRIM(COALESCE(status, ''))) <> 'deleted'`; otherwise raises `42501`.
+### Step 1: Security Gates (Section 1 — 8 Fail-Fast Checks)
+1. **Gate 1.1 (`anon` Block):** Extracts caller JWT role and raises `42501` (`UNAUTHENTICATED`) if `'anon'`.
+2. **Gate 1.2 (Mandatory Company ID):** Raises `P0001` (`'company_id is mandatory'`) if `p_company_id IS NULL`.
+3. **Gate 1.3 (Tenant Access):** Calls `shared.verify_tenant_access(p_company_id, p_branch_id)` and raises `42501` (`Unauthorized`) on failure.
+4. **Gate 1.4 (Branch Ownership):** If `p_branch_id IS NOT NULL`, verifies `(p_branch_id, p_company_id)` exists in `shared.branches`; otherwise raises `42501`.
+5. **Gate 1.5 (Subscription):** Calls `shared.check_subscription(p_company_id)`.
+6. **Gate 1.6 (Plan Feature Gate):** Calls `shared.check_plan_feature(p_company_id, 'report_staff_performance')`.
+7. **Gate 1.7 (RBAC Permission Gate):** Calls `shared.check_permission(p_company_id, 'report_staff_performance_view')`.
+8. **Gate 1.8 (Staff Ownership & Soft-Delete Guard):** If `p_staff_id IS NOT NULL`, verifies `app.staff` has a matching row with `staff_id = p_staff_id`, `company_id = p_company_id`, and `LOWER(TRIM(COALESCE(status, ''))) <> 'deleted'`; otherwise raises `42501`.
 
 ### Step 2: Staff Profile & Directory (Section 2)
 1. When `p_staff_id IS NOT NULL`, builds both:
@@ -136,4 +140,4 @@ Top-level keys returned by `get_staff_revenue_stats_across_three_modules`:
   - When `?staffId=` is omitted from the URL, `loadStaffProfile()` receives `profile: null` and `staff_directory: [...]`, automatically selects the first staff member (`staff_directory[0].staff_id`), and reloads the 360° profile cleanly.
   - All 5 KPI cards (`Total Revenue`, `Bookings Revenue`, `Products Revenue`, `Memberships Revenue`, `Total Expenses`), 3 breakdown cards, dossier header, and 4 ledger tabs (`Booking Sales`, `Product Sales`, `Membership Sales`, `Expenses`) read directly from this single RPC response.
   - `Staff Overview` (`callStaffOverviewRpc`) remains separate and continues to use `get_staff_reports`.
-- `scripts/reports/report-builder.js`: cache-busting query string bumped to `?v=7` for `./report-modules/staff.js?v=7`.
+- `scripts/reports/report-builder.js`: cache-busting query string bumped to `?v=8` for `./report-modules/staff.js?v=8`, and legacy `?type=staff-overview` / `?type=staff` bookmarks redirect automatically to `staff-report.html`.

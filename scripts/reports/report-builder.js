@@ -645,9 +645,9 @@ const TYPE_MODULE_MAP = {
     'cust-insights': './report-modules/customers.js',
 
     // Staff
-    'staff':          './report-modules/staff.js?v=7',
-    'staff-overview': './report-modules/staff.js?v=7',
-    'staff-insights': './report-modules/staff.js?v=7',
+    'staff':          './report-modules/staff.js?v=8',
+    'staff-overview': './report-modules/staff.js?v=8',
+    'staff-insights': './report-modules/staff.js?v=8',
 
     // Discounts
     'discount-usages': './report-modules/discounts.js?v=1',
@@ -878,6 +878,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
     let type = urlParams.get('type') || 'financial';
 
+    // Redirect legacy Overview bookmarks directly to standalone pages
+    if (type === 'staff-overview' || type === 'staff') {
+        window.location.replace('staff-report.html');
+        return;
+    }
+    if (type === 'cust-metrics' || type === 'customers') {
+        window.location.replace('customers-report.html');
+        return;
+    }
+
     // Normalize: fall back to financial if type is unrecognised
     if (!REPORT_TYPES[type]) {
         type = 'financial';
@@ -915,6 +925,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (type === 'staff-insights') {
             backLinkEl.textContent = '\u2190 Back to Staff Report';
             backLinkEl.href        = 'staff-report.html';
+        } else if (type === 'cust-insights') {
+            backLinkEl.textContent = '\u2190 Back to Customer Report';
+            backLinkEl.href        = 'customers-report.html';
         } else if (data.backCat) {
             const catLabels = {
                 financial:   'Financial',
@@ -964,8 +977,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 { type: 'fin-pending-dues', label: 'Pending Dues',           icon: 'clock' }
             ],
             customers: [
-                { type: 'cust-metrics',  label: 'Customer Overview',      icon: 'users' },
-                { type: 'cust-insights', label: 'Customer 360° Insights', icon: 'user-check' }
+                { type: 'cust-metrics',  label: 'Customer Overview',      icon: 'users',      href: 'customers-report.html' },
+                { type: 'cust-insights', label: 'Customer 360° Insights', icon: 'user-check', href: 'report-detail.html?type=cust-insights&cat=customers' }
             ],
             staff: [
                 { type: 'staff-overview', label: 'Staff Overview',      icon: 'users', href: 'staff-report.html' },

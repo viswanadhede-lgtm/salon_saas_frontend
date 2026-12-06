@@ -233,28 +233,30 @@ function setupReportTable(headers, rows, options = {}) {
         };
     }
 
-    // Wire Export CSV
+    // Wire Export CSV (with formula-injection protection & blob cleanup)
     if (exportBtn) {
         exportBtn.onclick = () => {
             if (!filteredRows || filteredRows.length === 0) {
                 alert(`No ${unitName} to export.`);
                 return;
             }
-            const cleanHeaders = headers.map(h => `"${h.replace(/"/g, '""')}"`);
+            const sanitizeCsv = (raw) => {
+                let s = String(raw ?? '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
+                if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+                return `"${s.replace(/"/g, '""')}"`;
+            };
+            const cleanHeaders = headers.map(h => sanitizeCsv(h));
             const csvLines = [cleanHeaders.join(',')];
             filteredRows.forEach(r => {
                 const rawCells = Array.isArray(r) ? r : Object.values(r);
-                const line = rawCells.map(c => {
-                    const plain = String(c).replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
-                    return `"${plain.replace(/"/g, '""')}"`;
-                });
-                csvLines.push(line.join(','));
+                csvLines.push(rawCells.map(c => sanitizeCsv(c)).join(','));
             });
             const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
             link.download = `${options.reportFileName || 'staff_report'}_${new Date().toISOString().split('T')[0]}.csv`;
             link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         };
     }
 
@@ -1425,6 +1427,25 @@ activateTab('bookings');
 if (btnApply) {
     btnApply.onclick = () => loadStaffProfile(targetStaffId);
 }
+
+if (filterBranch) {
+    filterBranch.onchange = () => loadStaffProfile(targetStaffId);
+}
+
+if (window.__staffInsightsBranchHandler) {
+    window.removeEventListener('branchChanged', window.__staffInsightsBranchHandler);
+    window.removeEventListener('branch:changed', window.__staffInsightsBranchHandler);
+}
+window.__staffInsightsBranchHandler = (ev) => {
+    if (!document.getElementById('staffInsightsTopWrap')) return;
+    const nextBid = ev?.detail?.branchId || localStorage.getItem('active_branch_id') || 'all';
+    if (filterBranch && Array.from(filterBranch.options || []).some(o => o.value === nextBid)) {
+        filterBranch.value = nextBid;
+    }
+    loadStaffProfile(targetStaffId);
+};
+window.addEventListener('branchChanged', window.__staffInsightsBranchHandler);
+window.addEventListener('branch:changed', window.__staffInsightsBranchHandler);
 
 await loadStaffProfile(targetStaffId);
 }
