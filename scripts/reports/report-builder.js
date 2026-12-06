@@ -346,12 +346,13 @@ const REPORT_TYPES = {
         subtitle: 'Single-customer lifetime profile, multi-channel spend & activity history',
         icon: 'user-check',
         backCat: 'customers',
-        kpi1: { label: 'Total Spent',            value: 'Loading...' },
-        kpi2: { label: 'Spent on Bookings',      value: 'Loading...' },
-        kpi3: { label: 'Spent on Products',      value: 'Loading...' },
-        kpi4: { label: 'Spent on Memberships',   value: 'Loading...' },
+        kpi1: { label: 'Total Spent',               value: 'Loading...' },
+        kpi2: { label: 'Bookings Revenue',          value: 'Loading...' },
+        kpi3: { label: 'Product Sales Revenue',     value: 'Loading...' },
+        kpi4: { label: 'Membership Sales Revenue',  value: 'Loading...' },
+        kpi5: { label: 'Discounts & Refunds',       value: 'Loading...' },
         tableTitle: 'Customer Activity Ledger',
-        headers: ['Date & Time', 'Service', 'Staff', 'Gross Total', 'Discount', 'Final Paid', 'Payment', 'Status'],
+        headers: ['Customer Name', 'Date & Time', 'Service(s)', 'Staff', 'Price', 'Discount', 'Final Amount', 'Booking Status', 'Payment Status'],
         rows: []
     },
 
@@ -638,9 +639,9 @@ const TYPE_MODULE_MAP = {
     'bk-refunds':   './report-modules/bookings.js',
 
     // Customers
-    'customers':     './report-modules/customers.js?v=2',
-    'cust-metrics':  './report-modules/customers.js?v=2',
-    'cust-insights': './report-modules/customers.js?v=2',
+    'customers':     './report-modules/customers.js?v=3',
+    'cust-metrics':  './report-modules/customers.js?v=3',
+    'cust-insights': './report-modules/customers.js?v=3',
 
     // Staff
     'staff':          './report-modules/staff.js?v=8',

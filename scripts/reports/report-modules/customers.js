@@ -1,94 +1,152 @@
 // scripts/reports/report-modules/customers.js
-// 360-Degree Customer Intelligence Module (Live Supabase Master RPC Integration)
-// Master RPC: public.get_customers_report(p_company_id, p_branch_id, p_start_date, p_end_date, p_customer_id)
-// Sub-Report 1: Customer Overview (Macro Salon-Wide Fleet View)
-// Sub-Report 2: Customer 360° Insights (Single-Customer Dossier & Spend History)
+// Sub-Report 2: Customer 360° Insights (Frontend Dummy-Data Prototype)
+// Features:
+//   - One selected customer at a time (search CRM bar + Customer Dossier header)
+//   - Filters: Date Filter (report-detail modal) + Staff Filter (All Staff / specific staff)
+//   - Local branch pill & charts grid (.charts-grid) hidden per design spec
+//   - 5 Stat Cards (Total Spent, Bookings Revenue, Product Sales Revenue, Membership Sales Revenue, Discounts & Refunds)
+//   - 3 Ledger Tabs (Bookings, Product Sales, Memberships) with exact 9 columns each
 
 import { formatCurrency, updateKPIs, updateTable } from './shared.js';
 
 let trendChartInstance = null;
-let distChartInstance = null;
+let distChartInstance  = null;
 
-// Helper: Safely destroy previous Chart.js instances
 function destroyChart(instance) {
     if (instance && typeof instance.destroy === 'function') {
-        try { instance.destroy(); } catch (e) { /* ignore */ }
+        try { instance.destroy(); } catch { /* ignore */ }
     }
     return null;
 }
 
-// Helper: Resolve Company ID
-function resolveCompanyId() {
-    const c = localStorage.getItem('company_id');
-    return (c && c !== 'null' && c !== 'undefined' && c !== 'all') ? c : null;
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
-// Helper: Resolve Branch ID
-function resolveBranchId(filterBranch) {
-    if (filterBranch && filterBranch.value !== undefined) {
-        if (filterBranch.value === 'all' || !filterBranch.value) return null;
-        return filterBranch.value;
-    }
-    const stored = localStorage.getItem('active_branch_id') || localStorage.getItem('branch_id');
-    return (stored && stored !== 'all' && stored !== 'null' && stored !== 'undefined') ? stored : null;
+function csvCell(val) {
+    const plain = String(val ?? '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
+    const safe  = /^[=+\-@\t\r]/.test(plain) ? `'${plain}` : plain;
+    return `"${safe.replace(/"/g, '""')}"`;
 }
 
-// Helper: Safely Unwrap RPC result from Supabase
-function unwrapRpcResult(data) {
-    if (!data) return {};
-    let res = data;
-    if (typeof res === 'string') {
-        try { res = JSON.parse(res); } catch (e) { console.warn('[customers] JSON parse warning:', e); }
-    }
-    if (Array.isArray(res)) {
-        res = res[0] || {};
-    }
-    if (res && typeof res === 'object') {
-        if (res.get_customers_report) {
-            res = res.get_customers_report;
-        } else if (res.customers_report) {
-            res = res.customers_report;
-        }
-    }
-    if (typeof res === 'string') {
-        try { res = JSON.parse(res); } catch (e) {}
-    }
-    return (res && typeof res === 'object') ? res : {};
+// Relative date helpers so dummy records remain visible under Today / Last 7 / Last 30 / Last 6M presets
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function isoDaysAgo(days) {
+    const d = new Date();
+    d.setDate(d.getDate() - days);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
 }
 
-// Helper: Call the Master RPC
-async function callCustomersRpc(supabase, companyId, branchId, start, end, customerId = null) {
-    const cid = (companyId && companyId !== 'null' && companyId !== 'undefined' && companyId !== 'all') ? companyId : null;
-    const bid = (branchId && branchId !== 'null' && branchId !== 'undefined' && branchId !== 'all') ? branchId : null;
+function fmtDateDisplay(isoDate, timeStr = '') {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '—';
+    const [y, m, day] = isoDate.split('-');
+    const base = `${day} ${MONTHS_SHORT[Number(m) - 1] || m} ${y}`;
+    return timeStr ? `${base}, ${timeStr}` : base;
+}
 
-    console.log('[customers] Calling get_customers_report with:', { cid, bid, start, end, customerId });
-    const { data, error } = await supabase.rpc('get_customers_report', {
-        p_company_id:  cid,
-        p_branch_id:   bid,
-        p_start_date:  start,
-        p_end_date:    end,
-        p_customer_id: customerId || null
-    });
-
-    if (error) {
-        console.error('[customers] get_customers_report RPC error:', error);
-        throw error;
-    }
-    return unwrapRpcResult(data);
+// ============================================================================
+// REALISTIC DUMMY DATASET (Frontend Prototype Prior to Backend Wiring)
+// ============================================================================
+function buildDummyCustomers() {
+    return [
+        {
+            id: 'ca92bacf-c52c-4a29-8e1f-644a01db4e67',
+            name: 'Savitri',
+            phone: '8897549538',
+            email: 'savitri@example.com',
+            dob: '14 May 1994',
+            joined: '09 Nov 2026',
+            tag: 'VIP',
+            status: 'active',
+            bookings: [
+                { date: isoDaysAgo(1),  time: '10:30 AM', service: 'Keratin Spa & Styling', staff: 'Shankar',       price: 2600, discount: 400,  final_amount: 2200, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(3),  time: '02:00 PM', service: 'Global Hair Color',     staff: 'Viswanadh',     price: 3200, discount: 300,  final_amount: 2900, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(6),  time: '11:15 AM', service: 'Bridal Glow Facial',    staff: 'Elena Rostova', price: 1800, discount: 200,  final_amount: 1600, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(9),  time: '04:00 PM', service: 'Manicure & Pedicure',   staff: 'Elena Rostova', price: 1200, discount: 100,  final_amount: 1100, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(12), time: '01:00 PM', service: 'Botox Hair Treatment',  staff: 'Shankar',       price: 1700, discount: 200,  final_amount: 1500, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(14), time: '05:30 PM', service: 'Root Touch-Up',         staff: 'Viswanadh',     price: 1100, discount: 0,    final_amount: 1100, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(16), time: '12:00 PM', service: 'De-Tan & Cleanup',      staff: 'Elena Rostova', price: 950,  discount: 50,   final_amount: 900,  booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(19), time: '03:15 PM', service: 'Deep Conditioning',     staff: 'Shankar',       price: 900,  discount: 0,    final_amount: 900,  booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(22), time: '06:00 PM', service: 'Party Hair Styling',    staff: 'Viswanadh',     price: 1400, discount: 150,  final_amount: 1250, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(26), time: '10:00 AM', service: 'Classic Haircut',       staff: 'Shankar',       price: 800,  discount: 0,    final_amount: 800,  booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(5),  time: '04:30 PM', service: 'Hydra Facial Session',  staff: 'Elena Rostova', price: 1500, discount: 0,    final_amount: 0,    booking_status: 'Cancelled', payment_status: 'Unpaid' },
+                { date: isoDaysAgo(20), time: '11:00 AM', service: 'Scalp Detox Ritual',    staff: 'Viswanadh',     price: 500,  discount: 0,    final_amount: 500,  booking_status: 'Cancelled', payment_status: 'Refunded' },
+                { date: isoDaysAgo(24), time: '02:45 PM', service: 'Eyebrow & Threading',   staff: 'Elena Rostova', price: 300,  discount: 0,    final_amount: 0,    booking_status: 'No-Show',   payment_status: 'Unpaid' },
+            ],
+            products: [
+                { date: isoDaysAgo(2),  time: '11:45 AM', products: 'Moroccanoil Serum, Silk Mask',     qty: 8,  staff: 'Shankar',       price: 3600, discount: 200, final_amount: 3400, payment_status: 'Paid' },
+                { date: isoDaysAgo(8),  time: '03:10 PM', products: 'Kerastase Repair Shampoo (3x)',     qty: 6,  staff: 'Viswanadh',     price: 2700, discount: 100, final_amount: 2600, payment_status: 'Paid' },
+                { date: isoDaysAgo(15), time: '05:20 PM', products: 'Vitamin C Glow Kit, Sunscreen',     qty: 6,  staff: 'Elena Rostova', price: 2400, discount: 0,   final_amount: 2400, payment_status: 'Paid' },
+                { date: isoDaysAgo(18), time: '01:05 PM', products: 'Argan Leave-In Conditioner (Ret.)', qty: 12, staff: 'Shankar',       price: 300,  discount: 0,   final_amount: 300,  payment_status: 'Refunded' },
+            ],
+            memberships: [
+                { date: isoDaysAgo(4),  time: '01:20 PM', name: 'Platinum Luxe Annual', duration: '12 Months', staff: 'Shankar',   price: 6300, discount: 300, final_amount: 6000, status: 'Active', payment_status: 'Paid' },
+                { date: isoDaysAgo(21), time: '12:30 PM', name: 'Salon Glow Quarterly', duration: '3 Months',  staff: 'Viswanadh', price: 2500, discount: 0,   final_amount: 2500, status: 'Active', payment_status: 'Paid' },
+            ],
+        },
+        {
+            id: '64bfa5ec-2236-4f45-9a25-8813374b186a',
+            name: 'sireesha viswanadh',
+            phone: '9876543210',
+            email: 'viswanath.ede@gmail.com',
+            dob: '21 Jul 1991',
+            joined: '09 Nov 2026',
+            tag: 'Regular',
+            status: 'active',
+            bookings: [
+                { date: isoDaysAgo(2),  time: '11:00 AM', service: 'Layer Haircut & Wash',  staff: 'Shankar',       price: 1200, discount: 100, final_amount: 1100, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(11), time: '04:15 PM', service: 'Gold Clean-Up',          staff: 'Elena Rostova', price: 1500, discount: 150, final_amount: 1350, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(25), time: '12:45 PM', service: 'Hair Spa & Trim',        staff: 'Viswanadh',     price: 1800, discount: 0,   final_amount: 0,    booking_status: 'Cancelled', payment_status: 'Unpaid' },
+            ],
+            products: [
+                { date: isoDaysAgo(2),  time: '11:30 AM', products: 'Nourishing Hair Cream', qty: 2, staff: 'Shankar',   price: 950, discount: 50, final_amount: 900, payment_status: 'Paid' },
+                { date: isoDaysAgo(13), time: '06:00 PM', products: 'Travel Mist Bottle',    qty: 1, staff: 'Viswanadh', price: 450, discount: 0,  final_amount: 450, payment_status: 'Refunded' },
+            ],
+            memberships: [
+                { date: isoDaysAgo(10), time: '03:00 PM', name: 'Silver Care Plan', duration: '6 Months', staff: 'Elena Rostova', price: 3500, discount: 250, final_amount: 3250, status: 'Cancelled', payment_status: 'Refunded' },
+            ],
+        },
+        {
+            id: '64c741fc-0886-4288-8d70-04862857a6d0',
+            name: 'Asha Mehta',
+            phone: '8877665544',
+            email: 'asha.mehta@example.com',
+            dob: '03 Feb 1996',
+            joined: '13 Nov 2026',
+            tag: 'VIP',
+            status: 'active',
+            bookings: [
+                { date: isoDaysAgo(0),  time: '09:45 AM', service: 'Silk Press & Gloss',    staff: 'Shankar',       price: 2200, discount: 200, final_amount: 2000, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(17), time: '02:30 PM', service: 'Aromatherapy Massage',  staff: 'Elena Rostova', price: 2000, discount: 0,   final_amount: 2000, booking_status: 'Completed', payment_status: 'Paid' },
+                { date: isoDaysAgo(28), time: '05:00 PM', service: 'Waxing Full Arms',      staff: 'Elena Rostova', price: 650,  discount: 0,   final_amount: 0,    booking_status: 'No-Show',   payment_status: 'Unpaid' },
+            ],
+            products: [
+                { date: isoDaysAgo(0), time: '10:15 AM', products: 'Heat Protectant Spray, Curl Gel', qty: 4, staff: 'Shankar', price: 1900, discount: 150, final_amount: 1750, payment_status: 'Paid' },
+            ],
+            memberships: [
+                { date: isoDaysAgo(17), time: '03:15 PM', name: 'Gold Spa Club', duration: '6 Months', staff: 'Elena Rostova', price: 4200, discount: 200, final_amount: 4000, status: 'Active', payment_status: 'Paid' },
+            ],
+        },
+    ];
 }
 
 // ============================================================================
 // REUSABLE PAGINATION & TABLE CONTROLLER
 // ============================================================================
-
 function setupReportTable(headers, rows, options = {}) {
-    const thead = document.getElementById('tableHead');
-    const tbody = document.getElementById('tableBody');
-    const recordBadge = document.getElementById('tableRecordCountBadge');
-    const searchInput = document.getElementById('tableSearchInput');
-    const exportBtn = document.getElementById('btnExportCSV');
-    const printBtn = document.getElementById('btnPrintTable');
-    const paginationInfo = document.getElementById('paginationInfo');
+    const thead              = document.getElementById('tableHead');
+    const tbody              = document.getElementById('tableBody');
+    const recordBadge        = document.getElementById('tableRecordCountBadge');
+    const searchInput        = document.getElementById('tableSearchInput');
+    const exportBtn          = document.getElementById('btnExportCSV');
+    const printBtn           = document.getElementById('btnPrintTable');
+    const paginationInfo     = document.getElementById('paginationInfo');
     const paginationControls = document.getElementById('paginationControls');
 
     const pageSize = options.pageSize || 10;
@@ -96,9 +154,8 @@ function setupReportTable(headers, rows, options = {}) {
     let currentPage = 1;
     let filteredRows = [...(rows || [])];
 
-    // Set table headers
     if (thead) {
-        thead.innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
+        thead.innerHTML = `<tr>${headers.map(h => `<th scope="col">${escHtml(h)}</th>`).join('')}</tr>`;
     }
 
     function renderPage(page) {
@@ -109,18 +166,16 @@ function setupReportTable(headers, rows, options = {}) {
         if (currentPage < 1) currentPage = 1;
 
         const startIdx = (currentPage - 1) * pageSize;
-        const endIdx = Math.min(startIdx + pageSize, total);
+        const endIdx   = Math.min(startIdx + pageSize, total);
         const pageItems = filteredRows.slice(startIdx, endIdx);
 
-        // Update record count badge
         if (recordBadge) {
             recordBadge.textContent = `${total.toLocaleString('en-IN')} ${unitName}`;
         }
 
-        // Render rows
         if (!tbody) return;
         if (pageItems.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${headers.length}" style="text-align:center;padding:2.5rem;color:#94a3b8;">No matching ${unitName} found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${headers.length}" style="text-align:center;padding:2.5rem;color:#94a3b8;">No matching ${escHtml(unitName)} found for selected filters.</td></tr>`;
         } else {
             tbody.innerHTML = pageItems.map(r => {
                 const cells = Array.isArray(r) ? r : Object.values(r);
@@ -128,7 +183,6 @@ function setupReportTable(headers, rows, options = {}) {
             }).join('');
         }
 
-        // Update pagination text
         if (paginationInfo) {
             if (total === 0) {
                 paginationInfo.textContent = `Showing 0 to 0 of 0 ${unitName}`;
@@ -137,38 +191,36 @@ function setupReportTable(headers, rows, options = {}) {
             }
         }
 
-        // Update pagination controls
         if (paginationControls) {
             if (totalPages <= 1) {
                 paginationControls.innerHTML = '';
             } else {
                 let html = '';
-                html += `<button class="page-btn" ${currentPage === 1 ? 'disabled' : ''} data-page="${currentPage - 1}">Previous</button>`;
+                html += `<button type="button" class="page-btn" ${currentPage === 1 ? 'disabled' : ''} data-page="${currentPage - 1}">Previous</button>`;
                 for (let p = 1; p <= totalPages; p++) {
                     if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
-                        html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" data-page="${p}">${p}</button>`;
+                        html += `<button type="button" class="page-btn ${p === currentPage ? 'active' : ''}" data-page="${p}">${p}</button>`;
                     } else if (p === currentPage - 2 || p === currentPage + 2) {
                         html += `<span class="page-dots" style="color:#94a3b8;padding:0 4px;font-size:0.85rem;">...</span>`;
                     }
                 }
-                html += `<button class="page-btn" ${currentPage === totalPages ? 'disabled' : ''} data-page="${currentPage + 1}">Next</button>`;
+                html += `<button type="button" class="page-btn" ${currentPage === totalPages ? 'disabled' : ''} data-page="${currentPage + 1}">Next</button>`;
                 paginationControls.innerHTML = html;
 
                 paginationControls.querySelectorAll('.page-btn:not([disabled])').forEach(btn => {
                     btn.onclick = () => {
-                        const target = parseInt(btn.getAttribute('data-page'));
+                        const target = Number(btn.getAttribute('data-page'));
                         if (!isNaN(target)) renderPage(target);
                     };
                 });
             }
         }
 
-        if (window.feather) {
-            try { feather.replace(); } catch (e) {}
+        if (typeof feather !== 'undefined') {
+            try { feather.replace(); } catch { /* ignore */ }
         }
     }
 
-    // Wire live search
     if (searchInput) {
         if (options.clearSearch !== false) {
             searchInput.value = '';
@@ -182,17 +234,6 @@ function setupReportTable(headers, rows, options = {}) {
                 filteredRows = [...(rows || [])];
             } else {
                 filteredRows = (rows || []).filter(r => {
-                    if (options.searchPredicate) {
-                        return options.searchPredicate(r, q);
-                    }
-                    if (r && r._raw) {
-                        const raw = r._raw;
-                        const match = (raw.name || '').toLowerCase().includes(q) ||
-                                      (raw.phone || '').toLowerCase().includes(q) ||
-                                      (raw.email || '').toLowerCase().includes(q) ||
-                                      (raw.tag || '').toLowerCase().includes(q);
-                        if (match) return true;
-                    }
                     const text = Array.isArray(r)
                         ? r.map(c => String(c).replace(/<[^>]*>?/gm, '')).join(' ').toLowerCase()
                         : JSON.stringify(r).toLowerCase();
@@ -203,36 +244,27 @@ function setupReportTable(headers, rows, options = {}) {
         };
     }
 
-    // Wire Export CSV
     if (exportBtn) {
         exportBtn.onclick = () => {
             if (!filteredRows || filteredRows.length === 0) {
                 alert(`No ${unitName} to export.`);
                 return;
             }
-            const cleanHeaders = headers.map(h => `"${h.replace(/"/g, '""')}"`);
-            const csvLines = [cleanHeaders.join(',')];
+            const csvLines = [headers.map(csvCell).join(',')];
             filteredRows.forEach(r => {
                 const rawCells = Array.isArray(r) ? r : Object.values(r);
-                const line = rawCells.map(c => {
-                    const plain = String(c).replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
-                    return `"${plain.replace(/"/g, '""')}"`;
-                });
-                csvLines.push(line.join(','));
+                csvLines.push(rawCells.map(csvCell).join(','));
             });
             const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${options.reportFileName || 'Customer_Report'}_${new Date().toISOString().split('T')[0]}.csv`;
-            document.body.appendChild(a);
+            a.download = `${options.reportFileName || 'Customer_360_Report'}_${new Date().toISOString().split('T')[0]}.csv`;
             a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         };
     }
 
-    // Wire Print
     if (printBtn) {
         printBtn.onclick = () => window.print();
     }
@@ -241,543 +273,254 @@ function setupReportTable(headers, rows, options = {}) {
 }
 
 // ============================================================================
-// 1. SUB-REPORT 1: CUSTOMER OVERVIEW (Macro Salon-Wide View)
+// STATUS & BADGE HELPERS
 // ============================================================================
-
-async function renderCustMetrics(data, supabase) {
-    console.log('[customers.js] Initializing Sub-Report 1: Customer Overview');
-
-    const companyId    = resolveCompanyId();
-    const filterStart  = document.getElementById('filterStartDate');
-    const filterEnd    = document.getElementById('filterEndDate');
-    const filterBranch = document.getElementById('filterBranch');
-    const btnApply     = document.getElementById('btnApplyFilters');
-
-    // Remove any leftover Customer Insights container or tabs if user switched sub-reports
-    const oldInsightsWrap = document.getElementById('custInsightsTopWrap');
-    if (oldInsightsWrap) oldInsightsWrap.remove();
-    const oldInsightsTabs = document.getElementById('custInsightsTabsBar');
-    if (oldInsightsTabs) oldInsightsTabs.remove();
-
-    const loadCustomerOverview = async () => {
-        const start = filterStart ? filterStart.value : ((new Date(Date.now() - 30 * 86400000)).toISOString().split('T')[0]);
-        const end   = filterEnd   ? filterEnd.value   : (new Date().toISOString().split('T')[0]);
-        const bid   = resolveBranchId(filterBranch);
-
-        // Set Loading state
-        updateKPIs(
-            { label: 'Total Customers',            value: 'Loading...' },
-            { label: 'Membership Clients',         value: 'Loading...' },
-            { label: 'VIP Clients',                value: 'Loading...' },
-            { label: 'Loyal Customers (2+ Visits)', value: 'Loading...' }
-        );
-
-        const tbody = document.getElementById('tableBody');
-        if (tbody) {
-            tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:2.5rem;color:#94a3b8;">Loading customer analytics from database...</td></tr>';
-        }
-
-        try {
-            const report = await callCustomersRpc(supabase, companyId, bid, start, end, null);
-            const kpis   = report.kpis || {};
-            const trend  = report.trend_chart || {};
-            const dist   = report.tier_distribution || {};
-            const rawRows = report.registry_table || [];
-
-            // 1. Render 4 Stat Cards with Rich High-Value Sub-Metrics
-            const totalCust     = Number(kpis.total_customers || 0);
-            const newCust       = Number(kpis.new_customers || 0);
-            const returningCust = Number(kpis.returning_customers || 0);
-
-            const memberClients = Number(kpis.membership_clients || 0);
-            const memberPen     = Number(kpis.membership_pen_pct || 0);
-            const memberExpSoon = Number(kpis.membership_expiring_soon || 0);
-
-            const vipClients    = Number(kpis.vip_clients || 0);
-            const regularClients = Number(kpis.regular_clients || 0);
-            const vipPct        = Number(kpis.vip_pct || 0);
-            const regularPct    = Number(kpis.regular_pct || 0);
-
-            const loyalClients  = Number(kpis.loyal_clients || 0);
-            const repeatRate    = Number(kpis.repeat_rate_pct || 0);
-            const loyalAvgVisits = Number(kpis.loyal_avg_visits || 0);
-
-            updateKPIs(
-                { 
-                    label: 'Total Customers',            
-                    value: totalCust.toLocaleString('en-IN'), 
-                    subHtml: `<strong style="color:#059669;">+${newCust} New Joined</strong> • <span>${returningCust.toLocaleString('en-IN')} Returning</span>` 
-                },
-                { 
-                    label: 'Membership Clients',         
-                    value: memberClients.toLocaleString('en-IN'), 
-                    subHtml: `<strong style="color:#d97706;">${memberPen}%</strong> Penetration Rate • <span>${memberExpSoon} Expiring Soon</span>` 
-                },
-                { 
-                    label: 'VIP Clients',                
-                    value: vipClients.toLocaleString('en-IN'), 
-                    subHtml: `<strong style="color:#7c3aed;">${vipPct}%</strong> of Base • <span>Regular: ${regularClients.toLocaleString('en-IN')} (${regularPct}%)</span>` 
-                },
-                { 
-                    label: 'Loyal Customers (2+ Visits)', 
-                    value: loyalClients.toLocaleString('en-IN'), 
-                    subHtml: `<strong style="color:#059669;">${repeatRate}%</strong> Repeat Rate • <span>Avg ${loyalAvgVisits} visits / client</span>` 
-                }
-            );
-
-            // Update Left Chart Header Title
-            const leftChartTitleEl = document.getElementById('leftChartTitle');
-            if (leftChartTitleEl) leftChartTitleEl.textContent = 'Total Customers vs. Total Revenue';
-
-            // 2. Render Left Chart: Dual-Bar with Dual Y-Axis (Total Customers vs. Total Revenue)
-            const trendCanvas = document.getElementById('trendChart');
-            if (trendCanvas) {
-                trendChartInstance = destroyChart(trendChartInstance);
-                trendChartInstance = new Chart(trendCanvas, {
-                    type: 'bar',
-                    data: {
-                        labels: trend.months || ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-                        datasets: [
-                            {
-                                label: 'Total Customers',
-                                data: trend.customers || [],
-                                backgroundColor: '#6366f1',
-                                borderRadius: 6,
-                                barPercentage: 0.65,
-                                categoryPercentage: 0.75,
-                                yAxisID: 'y'
-                            },
-                            {
-                                label: 'Total Revenue',
-                                data: trend.revenue || [],
-                                backgroundColor: '#10b981',
-                                borderRadius: 6,
-                                barPercentage: 0.65,
-                                categoryPercentage: 0.75,
-                                yAxisID: 'y1'
-                            }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: {
-                            mode: 'index',
-                            intersect: false
-                        },
-                        plugins: {
-                            legend: {
-                                display: true,
-                                position: 'top',
-                                labels: {
-                                    font: { size: 12, weight: '600', family: 'Inter' },
-                                    boxWidth: 12,
-                                    boxHeight: 12,
-                                    usePointStyle: true
-                                }
-                            },
-                            tooltip: {
-                                backgroundColor: '#0f172a',
-                                padding: 12,
-                                cornerRadius: 8,
-                                callbacks: {
-                                    label: (ctx) => {
-                                        if (ctx.dataset.yAxisID === 'y1') {
-                                            return ` Total Revenue: ${formatCurrency(ctx.raw)}`;
-                                        }
-                                        return ` Total Customers: ${Number(ctx.raw || 0).toLocaleString('en-IN')}`;
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            y: {
-                                type: 'linear',
-                                display: true,
-                                position: 'left',
-                                beginAtZero: true,
-                                grid: { color: '#f1f5f9' },
-                                title: {
-                                    display: true,
-                                    text: 'Customers (Count)',
-                                    color: '#6366f1',
-                                    font: { size: 11, weight: '600' }
-                                },
-                                ticks: { color: '#6366f1', font: { size: 11 } }
-                            },
-                            y1: {
-                                type: 'linear',
-                                display: true,
-                                position: 'right',
-                                beginAtZero: true,
-                                grid: { drawOnChartArea: false },
-                                title: {
-                                    display: true,
-                                    text: 'Revenue (₹)',
-                                    color: '#10b981',
-                                    font: { size: 11, weight: '600' }
-                                },
-                                ticks: { 
-                                    color: '#10b981', 
-                                    font: { size: 11 },
-                                    callback: (v) => formatCurrency(v)
-                                }
-                            },
-                            x: {
-                                grid: { display: false },
-                                ticks: { color: '#64748b', font: { size: 11, weight: '500' } }
-                            }
-                        }
-                    }
-                });
-            }
-
-            // 3. Render Right Chart: Tier Composition Donut
-            const distCanvas = document.getElementById('distributionChart');
-            if (distCanvas) {
-                distChartInstance = destroyChart(distChartInstance);
-
-                const centerVal = document.getElementById('donutCenterValue');
-                const centerLbl = document.getElementById('donutCenterLabel');
-                if (centerVal) centerVal.textContent = totalCust.toLocaleString('en-IN');
-                if (centerLbl) centerLbl.textContent = 'Total Clients';
-
-                const tierData = [
-                    { label: 'Regular Clients', count: regularClients, perc: regularPct, color: '#6366f1' },
-                    { label: 'VIP Clients',     count: vipClients,     perc: vipPct,     color: '#8b5cf6' },
-                    { label: 'Membership Plans', count: memberClients,  perc: memberPen,  color: '#f59e0b' }
-                ];
-
-                distChartInstance = new Chart(distCanvas, {
-                    type: 'doughnut',
-                    data: {
-                        labels: tierData.map(d => d.label),
-                        datasets: [{
-                            data: tierData.map(d => d.count),
-                            backgroundColor: tierData.map(d => d.color),
-                            borderWidth: 2,
-                            borderColor: '#ffffff',
-                            hoverOffset: 4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '72%',
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: '#0f172a',
-                                callbacks: {
-                                    label: (ctx) => ` ${ctx.label}: ${ctx.raw} clients (${tierData[ctx.dataIndex].perc}%)`
-                                }
-                            }
-                        }
-                    }
-                });
-
-                // Render Donut Legend below
-                const legendEl = document.getElementById('donutLegend');
-                if (legendEl) {
-                    legendEl.innerHTML = tierData.map(d => `
-                        <div class="donut-legend-item">
-                            <span class="donut-legend-dot" style="background-color: ${d.color};"></span>
-                            <div class="donut-legend-text">
-                                <strong>${d.label}:</strong> ${d.count} clients
-                                <span style="color:#64748b; font-size:0.75rem; margin-left:4px;">(${d.perc}%)</span>
-                            </div>
-                        </div>
-                    `).join('');
-                }
-            }
-
-            // 4. Render Table with 4 Tabs (All, Loyal, VIP, Members)
-            renderOverviewTableWithTabs(rawRows);
-
-        } catch (err) {
-            console.error('[customers.js] Error loading overview data:', err);
-            if (tbody) {
-                tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:2.5rem;color:#ef4444;">Failed to load customer analytics. Please try again or check console.</td></tr>';
-            }
-        }
-    };
-
-    // Helper: Build Table with 4 Cohort Tabs and Interactive Pagination
-    const renderOverviewTableWithTabs = (clients) => {
-        const tableContainer = document.querySelector('.data-table-container');
-        if (!tableContainer) return;
-
-        const titleEl = document.getElementById('tableTitleText');
-        if (titleEl) titleEl.textContent = 'Customer Registry';
-
-        let tabBar = document.getElementById('custOverviewTabsBar');
-        if (!tabBar) {
-            tabBar = document.createElement('div');
-            tabBar.id = 'custOverviewTabsBar';
-            tabBar.className = 'report-tabs-bar';
-            const topBar = tableContainer.querySelector('.table-top-bar');
-            if (topBar) {
-                topBar.insertAdjacentElement('afterend', tabBar);
-            }
-        }
-
-        const counts = {
-            all: clients.length,
-            loyal: clients.filter(c => c.is_loyal).length,
-            vip: clients.filter(c => c.is_vip).length,
-            member: clients.filter(c => c.is_member).length
-        };
-
-        tabBar.innerHTML = `
-            <button class="report-tab-btn active" data-tab="all">
-                All Customers <span class="tab-badge">${counts.all}</span>
-            </button>
-            <button class="report-tab-btn" data-tab="loyal">
-                Loyal (2+ Visits) <span class="tab-badge">${counts.loyal}</span>
-            </button>
-            <button class="report-tab-btn" data-tab="vip">
-                VIP Clients <span class="tab-badge">${counts.vip}</span>
-            </button>
-            <button class="report-tab-btn" data-tab="member">
-                Membership Clients <span class="tab-badge">${counts.member}</span>
-            </button>
-        `;
-
-        const headers = [
-            'Customer', 'Joined Date', 'Total Visits', 'Total Spent',
-            'Bookings', 'Products', 'Membership', 'Discounts Saved',
-            'Last Visit', 'Tag', 'Action'
-        ];
-
-        const formatCustomerRows = (list) => {
-            return list.map(c => {
-                const row = [
-                    `<div style="display:flex;align-items:center;gap:10px;">
-                        <div class="cust-avatar-pill">${(c.name || 'C').charAt(0).toUpperCase()}</div>
-                        <div>
-                            <strong style="color:#0f172a;display:block;">${c.name}</strong>
-                            <span style="color:#64748b;font-size:0.75rem;">${c.phone}</span>
-                        </div>
-                    </div>`,
-                    c.joined,
-                    `<strong>${c.visits}</strong>`,
-                    `<strong>${formatCurrency(c.spent)}</strong>`,
-                    `<span style="color:#2563eb;font-weight:500;">${formatCurrency(c.spent_bookings)}</span>`,
-                    `<span style="color:#d97706;font-weight:500;">${formatCurrency(c.spent_products)}</span>`,
-                    `<span style="color:#ca8a04;font-weight:500;">${formatCurrency(c.spent_memberships)}</span>`,
-                    `<span style="color:#e11d48;font-weight:600;">${c.discounts > 0 ? '-' + formatCurrency(c.discounts) : '₹0'}</span>`,
-                    c.last_visit,
-                    `<span class="status-pill ${c.tag.toLowerCase()}">${c.tag}</span>`,
-                    `<a href="report-detail.html?type=cust-insights&customerId=${c.id}&cat=customers" class="btn-view-360">
-                        <i data-feather="user-check" style="width:13px;height:13px;"></i> View 360°
-                    </a>`
-                ];
-                row._raw = c;
-                return row;
-            });
-        };
-
-        const tabDatasets = {
-            all:    { name: 'All Customers', rows: formatCustomerRows(clients) },
-            loyal:  { name: 'Loyal Clients', rows: formatCustomerRows(clients.filter(c => c.is_loyal)) },
-            vip:    { name: 'VIP Clients', rows: formatCustomerRows(clients.filter(c => c.is_vip)) },
-            member: { name: 'Membership Clients', rows: formatCustomerRows(clients.filter(c => c.is_member)) }
-        };
-
-        const activateTab = (tabKey) => {
-            tabBar.querySelectorAll('.report-tab-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-tab') === tabKey);
-            });
-
-            const ds = tabDatasets[tabKey] || tabDatasets.all;
-            setupReportTable(headers, ds.rows, {
-                unitName: 'customers',
-                reportFileName: `Customer_Registry_${tabKey}`,
-                searchPlaceholder: 'Search customer by name, phone, or email...',
-                pageSize: 10
-            });
-        };
-
-        // Wire Tab click
-        tabBar.querySelectorAll('.report-tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const tabKey = btn.getAttribute('data-tab');
-                activateTab(tabKey);
-            });
-        });
-
-        // Initialize with 'all' tab
-        activateTab('all');
-    };
-
-    if (btnApply) {
-        btnApply.onclick = loadCustomerOverview;
-    }
-
-    await loadCustomerOverview();
+function renderStatusPill(rawStatus) {
+    const val = String(rawStatus || '').trim();
+    const norm = val.toLowerCase();
+    let cls = 'status-pending';
+    if (norm === 'completed' || norm === 'paid' || norm === 'active') cls = 'status-completed';
+    else if (norm === 'cancelled' || norm === 'canceled' || norm === 'refunded') cls = 'status-cancelled';
+    else if (norm === 'no-show' || norm === 'noshow' || norm === 'no_show') cls = 'status-noshow';
+    else if (norm === 'confirmed' || norm === 'booked') cls = 'status-confirmed';
+    return `<span class="status-pill ${cls}">${escHtml(val || '—')}</span>`;
 }
 
 // ============================================================================
-// 2. SUB-REPORT 2: CUSTOMER 360° INSIGHTS (Live Individual Profile)
+// FILTER & METRICS COMPUTATION (DUMMY ENGINE)
 // ============================================================================
+function filterCustomerData(customer, { start, end, staff }) {
+    const inDate  = (row) => (!start || row.date >= start) && (!end || row.date <= end);
+    const byStaff = (row) => (!staff || staff === 'all' || row.staff === staff);
 
-async function renderCustInsights(data, supabase) {
-    console.log('[customers.js] Initializing Sub-Report 2: Customer 360° Insights');
+    const bookings    = (customer.bookings || []).filter(r => inDate(r) && byStaff(r));
+    const products    = (customer.products || []).filter(r => inDate(r) && byStaff(r));
+    const memberships = (customer.memberships || []).filter(r => inDate(r) && byStaff(r));
 
-    const companyId    = resolveCompanyId();
-    const filterStart  = document.getElementById('filterStartDate');
-    const filterEnd    = document.getElementById('filterEndDate');
-    const filterBranch = document.getElementById('filterBranch');
-    const btnApply     = document.getElementById('btnApplyFilters');
+    // Card 2: Bookings metrics
+    let bookingsRev = 0;
+    let bkCompleted = 0;
+    let bkCancelled = 0;
+    let bkNoshow    = 0;
+    let bkDisc      = 0;
+    let bkRef       = 0;
 
-    // Read target customerId from URL parameter
+    bookings.forEach(b => {
+        const bs = b.booking_status.toLowerCase();
+        const ps = b.payment_status.toLowerCase();
+        if (bs === 'completed' && ps === 'paid') {
+            bkCompleted++;
+            bookingsRev += Number(b.final_amount || 0);
+            bkDisc      += Number(b.discount || 0);
+        } else if (bs === 'cancelled') {
+            bkCancelled++;
+        } else if (bs === 'no-show') {
+            bkNoshow++;
+        }
+        if (ps === 'refunded') {
+            bkRef += Math.abs(Number(b.final_amount || 0));
+        }
+    });
+
+    // Card 3: Product Sales metrics
+    let posPaidRev    = 0;
+    let unitsBought   = 0;
+    let unitsReturned = 0;
+    let posDisc       = 0;
+    let posRef        = 0;
+
+    products.forEach(p => {
+        const ps = p.payment_status.toLowerCase();
+        if (ps === 'paid') {
+            unitsBought += Number(p.qty || 0);
+            posPaidRev  += Number(p.final_amount || 0);
+            posDisc     += Number(p.discount || 0);
+        } else if (ps === 'refunded') {
+            unitsReturned += Number(p.qty || 0);
+            posRef        += Math.abs(Number(p.final_amount || 0));
+        }
+    });
+    const productsRev = Math.max(0, posPaidRev - posRef);
+
+    // Card 4: Membership metrics
+    let membershipsRev = 0;
+    let memCount       = 0;
+    let memCancelled   = 0;
+    let memDisc        = 0;
+    let memRef         = 0;
+
+    memberships.forEach(m => {
+        const st = m.status.toLowerCase();
+        const ps = m.payment_status.toLowerCase();
+        if (ps === 'paid') {
+            memCount++;
+            membershipsRev += Number(m.final_amount || 0);
+            memDisc        += Number(m.discount || 0);
+        }
+        if (st === 'cancelled') {
+            memCancelled++;
+        }
+        if (ps === 'refunded') {
+            memRef += Math.abs(Number(m.final_amount || 0));
+        }
+    });
+
+    const totalSpent      = bookingsRev + productsRev + membershipsRev;
+    const totalDiscounts  = bkDisc + posDisc + memDisc;
+    const totalRefunds    = bkRef + posRef + memRef;
+    const discAndRefTotal = totalDiscounts + totalRefunds;
+
+    return {
+        bookings,
+        products,
+        memberships,
+        metrics: {
+            totalSpent,
+            bookingsRev,
+            productsRev,
+            membershipsRev,
+            bkCompleted,
+            bkCancelled,
+            bkNoshow,
+            unitsBought,
+            unitsReturned,
+            memCount,
+            memCancelled,
+            totalDiscounts,
+            totalRefunds,
+            discAndRefTotal,
+        },
+    };
+}
+
+// ============================================================================
+// SUB-REPORT 2: CUSTOMER 360° INSIGHTS CONTROLLER
+// ============================================================================
+async function renderCustInsights() {
+    console.log('[customers.js] Initializing Sub-Report 2: Customer 360° Insights (Dummy Data Prototype)');
+
+    const DUMMY_CUSTOMERS = buildDummyCustomers();
+    const filterStart = document.getElementById('filterStartDate');
+    const filterEnd   = document.getElementById('filterEndDate');
+    const btnApply    = document.getElementById('btnApplyFilters');
+
     const urlParams = new URLSearchParams(window.location.search);
-    let targetCustomerId = urlParams.get('customerId') || null;
+    let targetCustomerId = urlParams.get('customerId') || DUMMY_CUSTOMERS[0].id;
+    let activeTab = 'bookings';
 
-    // Remove any leftover Customer Overview tab bar and hide the charts grid on Customer 360°
-    const oldOverviewTabs = document.getElementById('custOverviewTabsBar');
-    if (oldOverviewTabs) oldOverviewTabs.remove();
-
+    // 1. Hide charts grid (.charts-grid) & destroy any Chart.js instances
     trendChartInstance = destroyChart(trendChartInstance);
-    distChartInstance = destroyChart(distChartInstance);
+    distChartInstance  = destroyChart(distChartInstance);
     const chartsGrid = document.querySelector('.charts-grid');
     if (chartsGrid) chartsGrid.style.display = 'none';
 
-    // ── Inject Top Search & Profile Dossier Container ───────────────────────
+    // Remove legacy overview tab bar if present
+    const oldOverviewTabs = document.getElementById('custOverviewTabsBar');
+    if (oldOverviewTabs) oldOverviewTabs.remove();
+
+    // 2. Hide local #branchFilterPill (rely on global header branch switcher only)
+    const branchPill = document.getElementById('branchFilterPill');
+    if (branchPill) branchPill.style.display = 'none';
+
+    // 3. Inject Staff Filter pill cleanly into #headerRightActions (Date Filter + Staff Filter + Download)
+    let staffSelect = document.getElementById('filterCustStaff');
+    const headerActions = document.getElementById('headerRightActions');
+    const dateContainer = document.getElementById('dateFilterDropdownContainer');
+    if (headerActions && !staffSelect) {
+        const staffPill = document.createElement('div');
+        staffPill.className = 'report-filter-pill';
+        staffPill.id = 'custStaffFilterPill';
+        staffPill.title = 'Filter by Staff';
+        staffPill.innerHTML = `
+            <i data-feather="user-check" class="pill-icon"></i>
+            <select id="filterCustStaff" class="pill-select" aria-label="Filter by Staff">
+                <option value="all">All Staff</option>
+            </select>
+        `;
+        if (dateContainer) {
+            headerActions.insertBefore(staffPill, dateContainer.nextSibling);
+        } else {
+            headerActions.prepend(staffPill);
+        }
+        staffSelect = document.getElementById('filterCustStaff');
+        if (typeof feather !== 'undefined') {
+            try { feather.replace(); } catch { /* ignore */ }
+        }
+    }
+
+    // 4. Create Top Customer Search & Dossier container above KPI row
     let topWrap = document.getElementById('custInsightsTopWrap');
     if (!topWrap) {
         topWrap = document.createElement('div');
         topWrap.id = 'custInsightsTopWrap';
         topWrap.className = 'cust-insights-top-wrap';
-
         const kpiRow = document.getElementById('kpiRow');
         if (kpiRow && kpiRow.parentElement) {
             kpiRow.parentElement.insertBefore(topWrap, kpiRow);
         }
     }
 
-    const loadCustomerProfile = async (customerIdToLoad) => {
-        const start = filterStart ? filterStart.value : ((new Date(Date.now() - 180 * 86400000)).toISOString().split('T')[0]);
-        const end   = filterEnd   ? filterEnd.value   : (new Date().toISOString().split('T')[0]);
-        const bid   = resolveBranchId(filterBranch);
-
-        // Set Loading state on Stat Cards
-        updateKPIs(
-            { label: 'Total Spent',           value: 'Loading...' },
-            { label: 'Spent on Bookings',     value: 'Loading...' },
-            { label: 'Spent on Products',     value: 'Loading...' },
-            { label: 'Spent on Memberships',  value: 'Loading...' }
-        );
-
-        try {
-            const report = await callCustomersRpc(supabase, companyId, bid, start, end, customerIdToLoad);
-            const crmDirectory = report.crm_directory || [];
-
-            // If no customerId was provided or customer not found, default to first in CRM directory
-            if ((!customerIdToLoad || report.error) && crmDirectory.length > 0) {
-                targetCustomerId = crmDirectory[0].id;
-                return await loadCustomerProfile(targetCustomerId);
-            }
-
-            const profile     = report.profile || {};
-            const spendKpis   = report.spend_kpis || {};
-            const monthly     = report.monthly_trend || {};
-            const walletShare = report.wallet_share || {};
-            const ledger      = report.ledger || {};
-
-            // 1. Render Top Search & Profile Dossier Card
-            renderTopSearchAndDossier(profile, crmDirectory);
-
-            // 2. Render 4 Spending KPI Cards with Sub-Metrics
-            const totalSpent  = Number(spendKpis.spent_total || 0);
-            const visitsTotal = Number(spendKpis.visits_total || 0);
-            const avgPerVisit = Number(spendKpis.avg_per_visit || (visitsTotal > 0 ? Math.round(totalSpent / visitsTotal) : totalSpent));
-
-            const spentBookings    = Number(spendKpis.spent_bookings || 0);
-            const bookingsPct      = Number(spendKpis.bookings_pct || 0);
-            const spentProducts    = Number(spendKpis.spent_products || 0);
-            const productsPct      = Number(spendKpis.products_pct || 0);
-            const spentMemberships = Number(spendKpis.spent_memberships || 0);
-            const membershipsPct   = Number(spendKpis.memberships_pct || 0);
-
-            updateKPIs(
-                { 
-                    label: 'Total Spent',           
-                    value: formatCurrency(totalSpent),       
-                    subHtml: `From <strong>${visitsTotal} total visits</strong> • <span>Avg ${formatCurrency(avgPerVisit)} / visit</span>` 
-                },
-                { 
-                    label: 'Spent on Bookings',     
-                    value: formatCurrency(spentBookings),    
-                    subHtml: `<strong style="color:#2563eb;">${bookingsPct}%</strong> of total spend` 
-                },
-                { 
-                    label: 'Spent on Products',     
-                    value: formatCurrency(spentProducts),    
-                    subHtml: `<strong style="color:#d97706;">${productsPct}%</strong> of total spend` 
-                },
-                { 
-                    label: 'Spent on Memberships',  
-                    value: formatCurrency(spentMemberships), 
-                    subHtml: `<strong style="color:#ca8a04;">${membershipsPct}%</strong> of total spend` 
-                }
-            );
-
-            // Ensure bar graph & donut chart stay destroyed and hidden on Customer 360°
-            trendChartInstance = destroyChart(trendChartInstance);
-            distChartInstance = destroyChart(distChartInstance);
-            const insightsChartsGrid = document.querySelector('.charts-grid');
-            if (insightsChartsGrid) insightsChartsGrid.style.display = 'none';
-
-            // 3. Render Table with 3 Activity Tabs (Bookings, Retail POS, Memberships)
-            renderInsightsActivityTabs(profile, ledger);
-
-        } catch (err) {
-            console.error('[customers.js] Error loading customer profile:', err);
-        }
+    const resolveSelectedCustomer = () => {
+        return DUMMY_CUSTOMERS.find(c => c.id === targetCustomerId) || DUMMY_CUSTOMERS[0];
     };
 
-    const renderTopSearchAndDossier = (profile, crmDirectory) => {
-        const initial = (profile.name || 'C').charAt(0).toUpperCase();
+    const syncStaffFilterOptions = (customer) => {
+        if (!staffSelect) return;
+        const prev = staffSelect.value || 'all';
+        const staffNames = Array.from(new Set([
+            ...(customer.bookings || []).map(b => b.staff),
+            ...(customer.products || []).map(p => p.staff),
+            ...(customer.memberships || []).map(m => m.staff),
+        ].filter(Boolean))).sort((a, b) => a.localeCompare(b));
+
+        staffSelect.innerHTML = `<option value="all">All Staff</option>` +
+            staffNames.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+        staffSelect.value = staffNames.includes(prev) ? prev : 'all';
+    };
+
+    const renderDossierAndSearch = (customer, metrics) => {
+        const initial = escHtml((customer.name || 'C').charAt(0).toUpperCase());
+        const tagStyle = customer.tag === 'VIP'
+            ? 'background:#fef3c7;color:#92400e;'
+            : 'background:#dbeafe;color:#1e40af;';
 
         topWrap.innerHTML = `
-            <!-- Progressive CRM Search Bar -->
             <div class="cust-search-bar-wrap">
                 <div class="cust-search-input-box">
                     <i data-feather="search"></i>
-                    <input type="text" id="custProfileSearchInput" placeholder="Search customer CRM by name, phone (+91), or email to load 360° profile..." autocomplete="off">
+                    <input type="text" id="custProfileSearchInput" placeholder="Search customer by name, phone, or email to switch 360° profile..." autocomplete="off">
                 </div>
                 <div class="cust-search-dropdown" id="custSearchDropdown"></div>
             </div>
 
-            <!-- Customer 360 Dossier Header Card -->
             <div class="cust-profile-dossier">
                 <div class="cust-dossier-left">
                     <div class="cust-dossier-avatar">${initial}</div>
                     <div>
-                        <h3 class="cust-dossier-name">${profile.name || 'Customer'}</h3>
+                        <h3 class="cust-dossier-name">${escHtml(customer.name)}</h3>
                         <div class="cust-dossier-meta">
-                            <span><i data-feather="phone" style="width:12px;height:12px;"></i> ${profile.phone || '—'}</span>
-                            <span><i data-feather="mail" style="width:12px;height:12px;"></i> ${profile.email || '—'}</span>
-                            <span><i data-feather="calendar" style="width:12px;height:12px;"></i> DOB: ${profile.dob || 'Not Specified'}</span>
-                            <span><i data-feather="clock" style="width:12px;height:12px;"></i> Member Since: ${profile.joined || '—'}</span>
+                            <span><i data-feather="phone" style="width:12px;height:12px;"></i> ${escHtml(customer.phone)}</span>
+                            <span><i data-feather="mail" style="width:12px;height:12px;"></i> ${escHtml(customer.email)}</span>
+                            <span><i data-feather="calendar" style="width:12px;height:12px;"></i> DOB: ${escHtml(customer.dob)}</span>
+                            <span><i data-feather="clock" style="width:12px;height:12px;"></i> Member Since: ${escHtml(customer.joined)}</span>
                         </div>
                     </div>
                 </div>
                 <div class="cust-dossier-right">
-                    <span class="status-pill" style="${profile.tag === 'VIP' ? 'background:#f3e8ff;color:#6b21a8;' : (profile.tag === 'Member' ? 'background:#fef3c7;color:#92400e;' : 'background:#f1f5f9;color:#64748b;')} font-size:0.8rem; padding:4px 14px;">
-                        ${profile.tag || 'Regular'} Client
+                    <span class="status-pill" style="${tagStyle} font-size:0.8rem; padding:4px 14px;">
+                        ${escHtml(customer.tag)} Client
                     </span>
                     <span class="badge-discounts-used">
-                        <i data-feather="tag"></i> ${profile.discounts_used_count || 0} Discounts Claimed • Saved ${formatCurrency(profile.discounts_total_saved || 0)}
+                        <i data-feather="tag"></i> Discounts: ${formatCurrency(metrics.totalDiscounts)} • Refunds: ${formatCurrency(metrics.totalRefunds)}
                     </span>
                 </div>
             </div>
         `;
 
-        if (window.feather) feather.replace();
+        if (typeof feather !== 'undefined') {
+            try { feather.replace(); } catch { /* ignore */ }
+        }
 
-        // Wire progressive search auto-complete
         const searchInput = document.getElementById('custProfileSearchInput');
         const dropdown    = document.getElementById('custSearchDropdown');
 
@@ -789,59 +532,63 @@ async function renderCustInsights(data, supabase) {
                     return;
                 }
 
-                const matches = crmDirectory.filter(c =>
-                    (c.name || '').toLowerCase().includes(q) ||
-                    (c.phone || '').toLowerCase().includes(q) ||
-                    (c.email || '').toLowerCase().includes(q)
+                const matches = DUMMY_CUSTOMERS.filter(c =>
+                    c.name.toLowerCase().includes(q) ||
+                    c.phone.toLowerCase().includes(q) ||
+                    c.email.toLowerCase().includes(q)
                 );
 
                 if (matches.length === 0) {
-                    dropdown.innerHTML = `<div style="padding:12px 16px;color:#94a3b8;font-size:0.85rem;">No customer matches found for "${q}"</div>`;
+                    dropdown.innerHTML = `<div style="padding:12px 16px;color:#94a3b8;font-size:0.85rem;">No customer matches found for "${escHtml(q)}"</div>`;
                     dropdown.style.display = 'block';
                     return;
                 }
 
-                dropdown.innerHTML = matches.slice(0, 8).map(c => `
-                    <div class="cust-search-item" data-id="${c.id}">
+                dropdown.innerHTML = matches.map(c => `
+                    <div class="cust-search-item" data-id="${escHtml(c.id)}">
                         <div class="cust-search-left">
-                            <div class="cust-avatar-circle">${(c.name || 'C').charAt(0).toUpperCase()}</div>
+                            <div class="cust-avatar-circle">${escHtml(c.name.charAt(0).toUpperCase())}</div>
                             <div class="cust-info-text">
-                                <strong>${c.name} <span style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:10px;font-size:0.7rem;font-weight:700;background:#e0e7ff;color:#3730a3;">${c.tag || 'Regular'}</span></strong>
-                                <span>${c.phone || '—'} • ${c.email || '—'}</span>
+                                <strong>${escHtml(c.name)} <span style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:10px;font-size:0.7rem;font-weight:700;background:#e0e7ff;color:#3730a3;">${escHtml(c.tag)}</span></strong>
+                                <span>${escHtml(c.phone)} • ${escHtml(c.email)}</span>
                             </div>
                         </div>
                     </div>
                 `).join('');
-
                 dropdown.style.display = 'block';
 
                 dropdown.querySelectorAll('.cust-search-item').forEach(item => {
                     item.addEventListener('click', () => {
                         const selId = item.getAttribute('data-id');
-                        if (selId) {
-                            // Update URL query string without reloading
+                        if (!selId) return;
+                        targetCustomerId = selId;
+                        try {
                             const newUrl = new URL(window.location.href);
                             newUrl.searchParams.set('customerId', selId);
                             window.history.pushState({}, '', newUrl);
-
-                            dropdown.style.display = 'none';
-                            searchInput.value = '';
-                            loadCustomerProfile(selId);
-                        }
+                        } catch { /* ignore */ }
+                        dropdown.style.display = 'none';
+                        searchInput.value = '';
+                        syncStaffFilterOptions(resolveSelectedCustomer());
+                        refreshView();
                     });
                 });
-            });
-
-            // Close dropdown when clicking outside
-            document.addEventListener('click', (ev) => {
-                if (!topWrap.contains(ev.target)) {
-                    dropdown.style.display = 'none';
-                }
             });
         }
     };
 
-    const renderInsightsActivityTabs = (profile, ledger) => {
+    if (!document.__cust360OutsideClickBound) {
+        document.__cust360OutsideClickBound = true;
+        document.addEventListener('click', (ev) => {
+            const wrap = document.getElementById('custInsightsTopWrap');
+            const dd   = document.getElementById('custSearchDropdown');
+            if (wrap && dd && !wrap.contains(ev.target)) {
+                dd.style.display = 'none';
+            }
+        });
+    }
+
+    const renderActivityTabs = (customer, filtered) => {
         const tableContainer = document.querySelector('.data-table-container');
         if (!tableContainer) return;
 
@@ -856,116 +603,173 @@ async function renderCustInsights(data, supabase) {
             }
         }
 
-        const rawBookings    = ledger.bookings || [];
-        const rawProducts    = ledger.products || [];
-        const rawMemberships = ledger.memberships || [];
+        const custName = customer.name || 'Customer';
+        const rawBookings    = filtered.bookings || [];
+        const rawProducts    = filtered.products || [];
+        const rawMemberships = filtered.memberships || [];
 
         tabBar.innerHTML = `
-            <button class="report-tab-btn active" data-tab="bookings">
+            <button type="button" class="report-tab-btn ${activeTab === 'bookings' ? 'active' : ''}" data-tab="bookings">
                 Bookings <span class="tab-badge">${rawBookings.length}</span>
             </button>
-            <button class="report-tab-btn" data-tab="products">
-                Retail POS <span class="tab-badge">${rawProducts.length}</span>
+            <button type="button" class="report-tab-btn ${activeTab === 'products' ? 'active' : ''}" data-tab="products">
+                Product Sales <span class="tab-badge">${rawProducts.length}</span>
             </button>
-            <button class="report-tab-btn" data-tab="memberships">
+            <button type="button" class="report-tab-btn ${activeTab === 'memberships' ? 'active' : ''}" data-tab="memberships">
                 Memberships <span class="tab-badge">${rawMemberships.length}</span>
             </button>
         `;
 
+        const safeSlug = custName.replace(/\s+/g, '_');
+
         const tabConfigs = {
             bookings: {
-                title: `${profile.name || 'Customer'}'s Booking History`,
-                headers: ['Date & Time', 'Service(s)', 'Staff', 'Gross Total', 'Discount', 'Final Paid', 'Payment', 'Status'],
+                title: `${custName} — Bookings`,
+                headers: ['Customer Name', 'Date & Time', 'Service(s)', 'Staff', 'Price', 'Discount', 'Final Amount', 'Booking Status', 'Payment Status'],
                 unitName: 'bookings',
-                reportFileName: `${(profile.name || 'Customer').replace(/\s+/g, '_')}_Bookings`,
+                reportFileName: `${safeSlug}_Bookings`,
                 rows: rawBookings.map(b => [
-                    b.col_datetime,
-                    `<span class="status-pill active" style="background:#e0e7ff;color:#3730a3;">${b.col_service}</span>`,
-                    b.col_staff,
-                    formatCurrency(b.col_gross),
-                    (b.col_discount && b.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${b.col_discount}</span>` : (b.col_discount || '—'),
-                    `<strong>${formatCurrency(b.col_final)}</strong>`,
-                    `<span class="status-pill completed">${b.col_payment}</span>`,
-                    `<span class="status-pill ${(b.col_status || '').toLowerCase()}">${b.col_status}</span>`
-                ])
+                    `<strong>${escHtml(custName)}</strong>`,
+                    escHtml(fmtDateDisplay(b.date, b.time)),
+                    `<span style="font-weight:500;color:#1e293b;">${escHtml(b.service)}</span>`,
+                    escHtml(b.staff),
+                    formatCurrency(b.price),
+                    b.discount > 0 ? `<span style="color:#e11d48;font-weight:600;">-${formatCurrency(b.discount)}</span>` : '—',
+                    `<strong>${formatCurrency(b.final_amount)}</strong>`,
+                    renderStatusPill(b.booking_status),
+                    renderStatusPill(b.payment_status),
+                ]),
             },
             products: {
-                title: `${profile.name || 'Customer'}'s Retail POS Purchases`,
-                headers: ['Sale Date', 'Products', 'Categories', 'Qty', 'Gross Total', 'Discount', 'Final Amount', 'Payment Mode', 'Billed By'],
-                unitName: 'product purchases',
-                reportFileName: `${(profile.name || 'Customer').replace(/\s+/g, '_')}_Retail_POS`,
+                title: `${custName} — Product Sales`,
+                headers: ['Customer Name', 'Date & Time', 'Products', 'Qty', 'Staff', 'Price', 'Discount', 'Final Amount', 'Payment Status'],
+                unitName: 'product sales',
+                reportFileName: `${safeSlug}_Product_Sales`,
                 rows: rawProducts.map(p => [
-                    p.col_date,
-                    p.col_products,
-                    p.col_categories,
-                    p.col_qty,
-                    formatCurrency(p.col_gross),
-                    (p.col_discount && p.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${p.col_discount}</span>` : (p.col_discount || '—'),
-                    `<strong>${formatCurrency(p.col_final)}</strong>`,
-                    p.col_payment,
-                    p.col_billed_by
-                ])
+                    `<strong>${escHtml(custName)}</strong>`,
+                    escHtml(fmtDateDisplay(p.date, p.time)),
+                    `<span style="font-weight:500;color:#1e293b;">${escHtml(p.products)}</span>`,
+                    `<strong>${p.qty}</strong>`,
+                    escHtml(p.staff),
+                    formatCurrency(p.price),
+                    p.discount > 0 ? `<span style="color:#e11d48;font-weight:600;">-${formatCurrency(p.discount)}</span>` : '—',
+                    `<strong>${formatCurrency(p.final_amount)}</strong>`,
+                    renderStatusPill(p.payment_status),
+                ]),
             },
             memberships: {
-                title: `${profile.name || 'Customer'}'s Membership Plans`,
-                headers: ['Plan Name', 'Purchase Date', 'Duration', 'Expiry Date', 'Plan Price', 'Discount', 'Final Paid', 'Payment Mode', 'Status'],
-                unitName: 'membership plans',
-                reportFileName: `${(profile.name || 'Customer').replace(/\s+/g, '_')}_Memberships`,
+                title: `${custName} — Memberships`,
+                headers: ['Customer Name', 'Date & Time', 'Membership Name', 'Duration', 'Staff', 'Price', 'Discount', 'Final Amount', 'Payment Status'],
+                unitName: 'memberships',
+                reportFileName: `${safeSlug}_Memberships`,
                 rows: rawMemberships.map(m => [
-                    m.col_plan,
-                    m.col_purchase_date,
-                    m.col_duration,
-                    m.col_expiry_date,
-                    formatCurrency(m.col_plan_price),
-                    (m.col_discount && m.col_discount.startsWith('-')) ? `<span style="color:#e11d48;font-weight:600;">${m.col_discount}</span>` : (m.col_discount || '—'),
-                    `<strong>${formatCurrency(m.col_final)}</strong>`,
-                    m.col_payment,
-                    `<span class="status-pill ${(m.col_status || '').toLowerCase() === 'active' ? 'active' : 'cancelled'}">${m.col_status}</span>`
-                ])
-            }
+                    `<strong>${escHtml(custName)}</strong>`,
+                    escHtml(fmtDateDisplay(m.date, m.time)),
+                    `<span style="font-weight:500;color:#1e293b;">${escHtml(m.name)}</span>`,
+                    escHtml(m.duration),
+                    escHtml(m.staff),
+                    formatCurrency(m.price),
+                    m.discount > 0 ? `<span style="color:#e11d48;font-weight:600;">-${formatCurrency(m.discount)}</span>` : '—',
+                    `<strong>${formatCurrency(m.final_amount)}</strong>`,
+                    renderStatusPill(m.payment_status),
+                ]),
+            },
         };
 
         const activateTab = (tabKey) => {
+            activeTab = tabConfigs[tabKey] ? tabKey : 'bookings';
             tabBar.querySelectorAll('.report-tab-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-tab') === tabKey);
+                btn.classList.toggle('active', btn.getAttribute('data-tab') === activeTab);
             });
 
-            const config = tabConfigs[tabKey] || tabConfigs.bookings;
+            const cfg = tabConfigs[activeTab];
             const titleEl = document.getElementById('tableTitleText');
-            if (titleEl) titleEl.textContent = config.title;
+            if (titleEl) titleEl.textContent = cfg.title;
 
-            setupReportTable(config.headers, config.rows, {
-                unitName: config.unitName,
-                reportFileName: config.reportFileName,
-                searchPlaceholder: 'Search within selected ledger tab...',
-                pageSize: 10
+            setupReportTable(cfg.headers, cfg.rows, {
+                unitName: cfg.unitName,
+                reportFileName: cfg.reportFileName,
+                searchPlaceholder: 'Search within selected tab...',
+                pageSize: 10,
             });
         };
 
-        // Wire Tab click
         tabBar.querySelectorAll('.report-tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const tabKey = btn.getAttribute('data-tab');
-                activateTab(tabKey);
-            });
+            btn.addEventListener('click', () => activateTab(btn.getAttribute('data-tab')));
         });
 
-        // Initialize with 'bookings' tab
-        activateTab('bookings');
+        activateTab(activeTab);
     };
 
+    const refreshView = () => {
+        const customer = resolveSelectedCustomer();
+        const start    = filterStart ? filterStart.value : isoDaysAgo(29);
+        const end      = filterEnd   ? filterEnd.value   : isoDaysAgo(0);
+        const staff    = staffSelect ? staffSelect.value : 'all';
+
+        const filtered = filterCustomerData(customer, { start, end, staff });
+        const m        = filtered.metrics;
+
+        // Render top Search + Dossier
+        renderDossierAndSearch(customer, m);
+
+        // Render 5 Stat Cards
+        updateKPIs(
+            {
+                label: 'Total Spent',
+                value: formatCurrency(m.totalSpent),
+                subHtml: `<span>Bookings <strong>${formatCurrency(m.bookingsRev)}</strong> • POS <strong>${formatCurrency(m.productsRev)}</strong> • Memberships <strong>${formatCurrency(m.membershipsRev)}</strong></span>`,
+            },
+            {
+                label: 'Bookings Revenue',
+                value: formatCurrency(m.bookingsRev),
+                subHtml: `<span><strong style="color:#15803d;">${m.bkCompleted} completed</strong> • <strong style="color:#b91c1c;">${m.bkCancelled} cancelled</strong> • <strong style="color:#b45309;">${m.bkNoshow} no-show</strong></span>`,
+            },
+            {
+                label: 'Product Sales Revenue',
+                value: formatCurrency(m.productsRev),
+                subHtml: `<span><strong style="color:#1d4ed8;">${m.unitsBought} units bought</strong> • <strong style="color:#b91c1c;">${m.unitsReturned} units returned</strong></span>`,
+            },
+            {
+                label: 'Membership Sales Revenue',
+                value: formatCurrency(m.membershipsRev),
+                subHtml: `<span><strong style="color:#7c3aed;">${m.memCount} memberships</strong> • <strong>${m.memCancelled} cancelled</strong></span>`,
+            },
+            {
+                label: 'Discounts & Refunds',
+                value: formatCurrency(m.discAndRefTotal),
+                subHtml: `<span><strong style="color:#d97706;">Disc. ${formatCurrency(m.totalDiscounts)}</strong> • <strong style="color:#e11d48;">Ref. ${formatCurrency(m.totalRefunds)}</strong></span>`,
+            }
+        );
+
+        // Keep charts destroyed & hidden
+        trendChartInstance = destroyChart(trendChartInstance);
+        distChartInstance  = destroyChart(distChartInstance);
+        const g = document.querySelector('.charts-grid');
+        if (g) g.style.display = 'none';
+
+        // Render 3 Activity Tabs
+        renderActivityTabs(customer, filtered);
+    };
+
+    const selectedCust = resolveSelectedCustomer();
+    syncStaffFilterOptions(selectedCust);
+
+    if (staffSelect) {
+        staffSelect.onchange = refreshView;
+    }
     if (btnApply) {
-        btnApply.onclick = () => loadCustomerProfile(targetCustomerId);
+        btnApply.onclick = refreshView;
     }
 
-    await loadCustomerProfile(targetCustomerId);
+    refreshView();
 }
 
-// ── Shared Module Dispatcher ────────────────────────────────────────────────
+// ============================================================================
+// SHARED MODULE DISPATCHER
+// ============================================================================
 const handlers = {
-    'cust-metrics': renderCustMetrics,
     'cust-insights': renderCustInsights,
-    'customers': renderCustMetrics
 };
 
 export async function render(data, supabase, type = data?.type) {
