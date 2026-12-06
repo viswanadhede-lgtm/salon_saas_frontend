@@ -51,6 +51,62 @@ function getCategoryMeta(categoryName, serviceName) {
     return { icon: 'tag', theme: 'theme-indigo' };
 }
 
+/**
+ * Calculates proportional staff revenue allocation for a package.
+ * Uses original service prices as allocation weights.
+ * Does not modify the package's actual selling price.
+ */
+function calculatePackageStaffRevenue(packageItem) {
+    if (!packageItem || !Array.isArray(packageItem.services)) {
+        return [];
+    }
+
+    const services = packageItem.services.map(service => {
+        const originalService = liveServicesDB.find(
+            s => s.service_id === service.serviceId
+        );
+
+        return {
+            ...service,
+            originalPrice: Number(originalService?.price) || 0
+        };
+    });
+
+    const totalOriginalPrice = services.reduce(
+        (sum, service) => sum + service.originalPrice,
+        0
+    );
+
+    if (totalOriginalPrice <= 0) {
+        return [];
+    }
+
+    const packagePriceCents = Math.round(
+        (Number(packageItem.price) || 0) * 100
+    );
+
+    let allocatedCents = 0;
+
+    return services.map((service, index) => {
+        const revenueCents = index === services.length - 1
+            ? packagePriceCents - allocatedCents
+            : Math.round(
+                (service.originalPrice / totalOriginalPrice)
+                * packagePriceCents
+            );
+
+        allocatedCents += revenueCents;
+
+        return {
+            ...service,
+            allocationPercentage:
+                (service.originalPrice / totalOriginalPrice) * 100,
+            allocatedRevenue: revenueCents / 100
+        };
+    });
+}
+
+
 // ----------------------------------------------------------------
 // GLOBAL STATE & DATA REGISTRIES
 // ----------------------------------------------------------------
