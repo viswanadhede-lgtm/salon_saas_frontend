@@ -639,9 +639,9 @@ const TYPE_MODULE_MAP = {
     'bk-refunds':   './report-modules/bookings.js',
 
     // Customers
-    'customers':     './report-modules/customers.js?v=3',
-    'cust-metrics':  './report-modules/customers.js?v=3',
-    'cust-insights': './report-modules/customers.js?v=3',
+    'customers':     './report-modules/customers.js?v=4',
+    'cust-metrics':  './report-modules/customers.js?v=4',
+    'cust-insights': './report-modules/customers.js?v=4',
 
     // Staff
     'staff':          './report-modules/staff.js?v=8',

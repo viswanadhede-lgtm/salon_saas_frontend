@@ -1957,6 +1957,15 @@ html:has(.dashboard-body) {
     font-weight: bold;
 }
 
+.toast-notification.error {
+    background-color: #991b1b;
+}
+
+.toast-notification.error::before {
+    content: "!";
+    background-color: #ef4444;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .modal-split {
