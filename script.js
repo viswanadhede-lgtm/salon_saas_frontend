@@ -590,6 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const emailRes = await supabase.schema('shared').from('users')
                         .select('user_id, company_id, branch_id, role_id, status, email')
                         .eq('email', userEmail);
+                    if (emailRes.error) console.warn('[signin] Email profile lookup error:', emailRes.error);
                     if (emailRes.data && emailRes.data.length > 0) {
                         userData = emailRes.data;
                     }
@@ -598,6 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const idRes = await supabase.schema('shared').from('users')
                         .select('user_id, company_id, branch_id, role_id, status, email')
                         .eq('user_id', user_id);
+                    if (idRes.error) console.warn('[signin] ID profile lookup error:', idRes.error);
                     if (idRes.data && idRes.data.length > 0) {
                         userData = idRes.data;
                     }

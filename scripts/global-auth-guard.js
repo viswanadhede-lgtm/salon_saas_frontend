@@ -536,14 +536,20 @@ export async function runGlobalAuthGuard() {
             return;
         }
 
-        // 3. Load user record from public.users
+        // 3. Load user record from shared.users
         const cachedCompanyId = localStorage.getItem('company_id');
         const { data: userRows, error: userErr } = await supabase.schema('shared').from('users')
             .select('company_id, branch_id, role_id, role_name, name, email, phone, status, last_login_at, last_logout_at, created_at')
             .eq('user_id', user_id);
 
+        if (userErr) {
+            console.error('[Auth Guard] Failed to load user profile:', userErr);
+            showAuthBlockModal('ERROR', 'Unable to load your user profile from server. Please try again.', 'Refresh', window.location.href);
+            return;
+        }
+
         const userRow = userRows?.[0];
-        if (userErr || !userRow) {
+        if (!userRow) {
             showAuthBlockModal('ERROR', 'User profile not found. Please contact support.', 'Sign In', 'signin.html');
             return;
         }
