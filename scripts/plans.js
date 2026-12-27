@@ -192,6 +192,71 @@ async function fetchCurrentSubscription(supabase, companyId) {
     return null;
 }
 
+async function fetchPendingPlanChange(supabase, subscriptionId) {
+    if (!supabase || !subscriptionId) return null;
+    try {
+        const { data: rows, error } = await supabase.schema('platform')
+            .from('subscription_plan_changes')
+            .select('id, subscription_id, company_id, old_plan_id, new_plan_id, old_billing_cycle, new_billing_cycle, new_amount_minor, change_type, change_timing, status, effective_at, requested_at')
+            .eq('subscription_id', subscriptionId)
+            .in('status', ['requested', 'scheduled'])
+            .order('requested_at', { ascending: false })
+            .limit(1);
+
+        if (error) {
+            console.warn('[plans] Could not fetch pending plan change:', error);
+            return null;
+        }
+        return (Array.isArray(rows) && rows.length > 0) ? rows[0] : null;
+    } catch (err) {
+        console.warn('[plans] Pending plan change lookup exception:', err);
+        return null;
+    }
+}
+
+function markScheduledPlanChangeUI(pendingChange, plansCatalog, activeSubscription) {
+    if (!pendingChange) return;
+
+    const targetPlanRow = (pendingChange.new_plan_id && plansCatalog?.byId?.[pendingChange.new_plan_id]) || null;
+    const targetPlanNameRaw = targetPlanRow?.plan_name || pendingChange.new_plan_name || '';
+    const targetPlanKey = targetPlanNameRaw.toLowerCase().replace(/\s+plan$/, '').trim();
+    const targetUpper = (targetPlanNameRaw || 'your new plan').toUpperCase();
+    const isRequestedOnly = pendingChange.status === 'requested';
+    const effectiveDate = formatDateDisplay(pendingChange.effective_at || activeSubscription?.current_period_end_at) || 'the end of your current billing cycle';
+
+    const banner = document.getElementById('plansScheduledBanner');
+    if (banner) {
+        banner.hidden = false;
+        banner.textContent = isRequestedOnly
+            ? `Plan change to ${targetUpper} is pending provider verification. Additional plan changes are locked until verification completes.`
+            : `Downgrade scheduled: Your subscription will switch to ${targetUpper} on ${effectiveDate}. Current plan features remain active until then.`;
+    }
+
+    document.querySelectorAll('.plan-card').forEach(card => {
+        if (card.classList.contains('is-current-plan')) return;
+        const btn = card.querySelector('.btn-plan');
+        if (!btn) return;
+
+        const cardPlanKey = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
+        if (targetPlanKey && cardPlanKey === targetPlanKey) {
+            card.classList.add('is-scheduled-plan');
+            if (!card.querySelector('.scheduled-plan-badge')) {
+                const badge = document.createElement('div');
+                badge.className = 'scheduled-plan-badge';
+                badge.textContent = isRequestedOnly ? 'Pending Verification' : 'Scheduled Downgrade';
+                card.insertBefore(badge, card.firstChild);
+            }
+            btn.textContent = isRequestedOnly ? 'Pending Verification' : `Scheduled (${effectiveDate})`;
+            btn.classList.add('btn-scheduled-plan');
+            btn.disabled = true;
+        } else {
+            btn.classList.add('btn-plan-locked');
+            btn.disabled = true;
+            btn.title = 'A plan change is already scheduled for this subscription';
+        }
+    });
+}
+
 function bindDialogDismissBehavior(dialog, closeBtn) {
     if (!dialog) return;
 
@@ -230,6 +295,7 @@ function setupDowngradeDialog() {
     const btnCloseSuccess = document.getElementById('btnCloseDowngradeSuccessDialog');
     const btnConfirm = document.getElementById('btnConfirmDowngrade');
     const btnGoToDashboard = document.getElementById('btnGoToDashboard');
+    const errorEl = document.getElementById('dgErrorMsg');
 
     bindDialogDismissBehavior(dialog, btnClose);
     bindDialogDismissBehavior(successDialog, btnCloseSuccess);
@@ -243,47 +309,168 @@ function setupDowngradeDialog() {
         if (el) el.textContent = text;
     };
 
+    const setError = (msg) => {
+        if (!errorEl) return;
+        if (msg) {
+            errorEl.textContent = msg;
+            errorEl.hidden = false;
+        } else {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+        }
+    };
+
     let pendingDowngrade = null;
     let isSubmitting = false;
+    let supabaseClient = null;
 
-    btnConfirm?.addEventListener('click', () => {
+    dialog.addEventListener('cancel', (e) => {
+        if (isSubmitting) {
+            e.preventDefault();
+        }
+    });
+
+    btnConfirm?.addEventListener('click', async () => {
         if (!pendingDowngrade || isSubmitting || btnConfirm.disabled) return;
 
-        isSubmitting = true;
-        btnConfirm.disabled = true;
-        btnConfirm.textContent = 'Scheduling downgrade...';
-
         const {
+            companyId,
+            subscriptionId,
+            targetPlanId,
             currentPlanUpper,
             newPlanUpper,
             newPrice,
             cycleUnit,
-            effectiveDateText
+            effectiveDateText,
+            onScheduledSuccess
         } = pendingDowngrade;
 
-        setElText('dgSuccessCurrentPlan', currentPlanUpper);
-        setElText('dgSuccessScheduledPlan', newPlanUpper);
-        setElText('dgSuccessEffectiveDate', effectiveDateText);
-        setElText('dgSuccessNextRenewal', `${fmtRupees(newPrice)}/${cycleUnit}`);
-        setElText(
-            'dgSuccessNote',
-            `You can continue using all ${currentPlanUpper} features until your current billing period ends. Your ${newPlanUpper} plan will take effect from the next billing cycle.`
-        );
+        setError('');
 
-        dialog.close('confirmed');
-        if (successDialog && typeof successDialog.showModal === 'function') {
-            successDialog.showModal();
+        if (!companyId || !subscriptionId || !targetPlanId) {
+            setError('Could not identify your active subscription details. Please refresh this page and try again.');
+            return;
+        }
+
+        const token = localStorage.getItem('token');
+        if (!token) {
+            setError('Your session has expired. Please sign in again.');
+            return;
+        }
+
+        isSubmitting = true;
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = 'Scheduling downgrade...';
+        if (btnClose) btnClose.disabled = true;
+
+        try {
+            const sb = supabaseClient || (await import('../lib/supabase.js')).supabase;
+            const supabaseUrl = sb?._url || 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
+            const supabaseAnonKey = sb?._key || 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
+            const endpoint = `${supabaseUrl}/functions/v1/change-subscription-plan`;
+            const requestBody = JSON.stringify({
+                company_id: companyId,
+                subscription_id: subscriptionId,
+                new_plan_id: targetPlanId,
+                customer_notify: true
+            });
+
+            const postChange = (bearerToken) => fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'apikey': supabaseAnonKey,
+                    'Authorization': `Bearer ${bearerToken}`
+                },
+                body: requestBody
+            });
+
+            let res = await postChange(token);
+            if (res.status === 401 && sb?.auth?.refreshSession) {
+                try {
+                    const refreshed = await sb.auth.refreshSession();
+                    const freshToken = refreshed?.data?.session?.access_token;
+                    if (freshToken) {
+                        res = await postChange(freshToken);
+                    }
+                } catch (_) {}
+            }
+
+            const result = await res.json().catch(() => ({}));
+
+            if (res.status === 202 || result.status === 'requested' || result.reconciliation_required) {
+                const reconMsg = result.message || result.error || 'Downgrade request was submitted and is awaiting verification.';
+                setError(reconMsg);
+                btnConfirm.textContent = 'Awaiting verification';
+                btnConfirm.disabled = true;
+                if (typeof onScheduledSuccess === 'function') {
+                    onScheduledSuccess({
+                        status: 'requested',
+                        new_plan_id: targetPlanId,
+                        new_plan_name: newPlanUpper,
+                        effective_at: result.effective_at || null
+                    });
+                }
+                isSubmitting = false;
+                if (btnClose) btnClose.disabled = false;
+                return;
+            }
+
+            if (!res.ok || result.success === false || result.error) {
+                throw new Error(result.error || result.message || `Request failed (${res.status})`);
+            }
+
+            const confirmedEffectiveText = formatDateDisplay(result.effective_at) || effectiveDateText;
+
+            setElText('dgSuccessCurrentPlan', currentPlanUpper);
+            setElText('dgSuccessScheduledPlan', newPlanUpper);
+            setElText('dgSuccessEffectiveDate', confirmedEffectiveText);
+            setElText('dgSuccessNextRenewal', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText(
+                'dgSuccessNote',
+                `You can continue using all ${currentPlanUpper} features until your current billing period ends. Your ${newPlanUpper} plan will take effect from the next billing cycle.`
+            );
+
+            if (typeof onScheduledSuccess === 'function') {
+                onScheduledSuccess({
+                    status: result.status || 'scheduled',
+                    new_plan_id: targetPlanId,
+                    new_plan_name: newPlanUpper,
+                    effective_at: result.effective_at || null
+                });
+            }
+
+            isSubmitting = false;
+            if (btnClose) btnClose.disabled = false;
+            dialog.close('confirmed');
+            if (successDialog && typeof successDialog.showModal === 'function') {
+                successDialog.showModal();
+            }
+        } catch (err) {
+            console.error('[plans] Downgrade scheduling error:', err);
+            setError(err instanceof Error ? err.message : 'Could not schedule downgrade. Please try again.');
+            isSubmitting = false;
+            btnConfirm.disabled = false;
+            btnConfirm.textContent = 'Confirm downgrade';
+            if (btnClose) btnClose.disabled = false;
         }
     });
 
     return {
+        setSupabaseClient(client) {
+            supabaseClient = client || null;
+        },
         open({
+            companyId,
+            subscriptionId,
+            targetPlanId,
             currentPlanName,
             currentPrice,
             newPlanName,
             newPrice,
             cycle,
-            effectiveDateText
+            effectiveDateText,
+            onScheduledSuccess
         }) {
             const currentUpper = (currentPlanName || '—').toUpperCase();
             const newUpper = (newPlanName || '—').toUpperCase();
@@ -291,14 +478,20 @@ function setupDowngradeDialog() {
             const dateLabel = effectiveDateText || 'End of current billing period';
 
             pendingDowngrade = {
+                companyId: companyId || null,
+                subscriptionId: subscriptionId || null,
+                targetPlanId: targetPlanId || null,
                 currentPlanUpper: currentUpper,
                 newPlanUpper: newUpper,
                 newPrice,
                 cycleUnit,
-                effectiveDateText: dateLabel
+                effectiveDateText: dateLabel,
+                onScheduledSuccess
             };
 
             isSubmitting = false;
+            setError('');
+            if (btnClose) btnClose.disabled = false;
             if (btnConfirm) {
                 btnConfirm.disabled = false;
                 btnConfirm.textContent = 'Confirm downgrade';
@@ -352,12 +545,17 @@ export async function initPlans() {
         byId: {}
     };
     let activeSubscription = null;
+    let pendingPlanChange = null;
 
     try {
         const { supabase } = await import('../lib/supabase.js');
+        downgradeModal?.setSupabaseClient(supabase);
         plansCatalog = await fetchPlansCatalog(supabase);
         if (companyId) {
             activeSubscription = await fetchCurrentSubscription(supabase, companyId);
+            if (activeSubscription?.id) {
+                pendingPlanChange = await fetchPendingPlanChange(supabase, activeSubscription.id);
+            }
         }
     } catch (err) {
         console.warn('[plans] Continuing with fallback catalog:', err);
@@ -389,6 +587,9 @@ export async function initPlans() {
     // If active subscription exists and we aren't in ?flow=upgrade, ensure the active card is highlighted
     if (currentPlanKey && flow !== 'upgrade') {
         highlightCurrentPlanCard(currentPlanKey);
+        if (pendingPlanChange) {
+            markScheduledPlanChangeUI(pendingPlanChange, plansCatalog, activeSubscription);
+        }
     }
 
     // Check if user is in UPGRADE flow (paywall prompts)
@@ -490,12 +691,18 @@ export async function initPlans() {
                     const effectiveDateText = formatDateDisplay(effectiveRaw) || 'End of current billing period';
 
                     downgradeModal?.open({
+                        companyId,
+                        subscriptionId: activeSubscription?.id || null,
+                        targetPlanId: targetPlanRow?.plan_id || null,
                         currentPlanName: currentPlanRow.plan_name || currentPlanKey,
                         currentPrice,
                         newPlanName: targetPlanRow.plan_name || selectedPlan,
                         newPrice: targetPrice,
                         cycle: cycleForPricing,
-                        effectiveDateText
+                        effectiveDateText,
+                        onScheduledSuccess(scheduledInfo) {
+                            markScheduledPlanChangeUI(scheduledInfo, plansCatalog, activeSubscription);
+                        }
                     });
                     return;
                 }

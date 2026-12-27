@@ -639,6 +639,64 @@ dialog.plan-change-dialog--success {
     line-height: 1.4;
 }
 
+.plan-change-error {
+    margin: 0;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.84rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.scheduled-change-banner {
+    max-width: 1120px;
+    margin: 0 auto 1.25rem;
+    padding: 0.85rem 1.15rem;
+    border-radius: 12px;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #fef3c7;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
+    backdrop-filter: blur(8px);
+}
+
+.plan-card.is-scheduled-plan {
+    outline: 2px solid #f59e0b;
+    outline-offset: 2px;
+}
+
+.scheduled-plan-badge {
+    display: inline-block;
+    background: #d97706;
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+}
+
+.btn-scheduled-plan {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+    border: 1.5px solid #f59e0b !important;
+    cursor: default !important;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.btn-plan-locked:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 @media (max-width: 480px) {
     .plan-change-dialog-inner {
         padding: 1.25rem 1.25rem 1.35rem;

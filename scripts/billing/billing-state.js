@@ -59,6 +59,7 @@ export const state = {
         cancellationRequested: false,    // boolean indicating cancellation requested
         cancellationRequestedAt: null    // subscriptions.cancellation_requested_at
     },
+    scheduledPlanChange: null,
     activeAddonIds: [],
     paymentMethod: {
         type: '',

@@ -51,6 +51,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
         }
 
         if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
+        if (dom.planScheduledChangeBanner) dom.planScheduledChangeBanner.style.display = 'none';
 
         if (dom.planSubNotice) {
             dom.planSubNotice.style.display = 'block';
@@ -99,6 +100,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
         }
 
         if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
+        if (dom.planScheduledChangeBanner) dom.planScheduledChangeBanner.style.display = 'none';
 
         if (dom.planMetaGrid) dom.planMetaGrid.style.display = 'grid';
         if (dom.metaBillingCycleLabel) dom.metaBillingCycleLabel.textContent = 'Billing cycle';
@@ -151,6 +153,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
 
     if (state.currentMode === 'cancelled' || state.plan.status?.toLowerCase() === 'cancelled') {
         if (dom.currentPlanCard) dom.currentPlanCard.className = 'billing-plan-card billing-plan-card--cancelled';
+        if (dom.planScheduledChangeBanner) dom.planScheduledChangeBanner.style.display = 'none';
         if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-cancelling';
         if (dom.planStatusText) dom.planStatusText.textContent = 'CANCELLING';
 
@@ -177,6 +180,23 @@ export function renderCurrentPlan(handleRenewSubscription) {
             }
 
             if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
+
+            if (dom.planScheduledChangeBanner) {
+                const pendingChange = state.scheduledPlanChange;
+                if (pendingChange && (pendingChange.status === 'scheduled' || pendingChange.status === 'requested')) {
+                    const targetTier = (pendingChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase();
+                    const effectiveLabel = formatDateDisplay(pendingChange.effectiveAt)
+                        || (state.plan.validUntil && state.plan.validUntil !== '—' ? state.plan.validUntil : 'next billing cycle');
+                    dom.planScheduledChangeBanner.style.display = 'flex';
+                    if (dom.planScheduledChangeText) {
+                        dom.planScheduledChangeText.textContent = pendingChange.status === 'requested'
+                            ? `Plan change to ${targetTier} is pending provider verification.`
+                            : `Downgrade to ${targetTier} scheduled for ${effectiveLabel}.`;
+                    }
+                } else {
+                    dom.planScheduledChangeBanner.style.display = 'none';
+                }
+            }
         }
 
         if (dom.metaNextRenewalLabel) dom.metaNextRenewalLabel.textContent = 'Ends on';
@@ -204,6 +224,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
                     dom.planTrialBannerText.textContent = `Your free trial ends on ${trialEndDate || '—'}. First charge on ${trialEndDate || '—'}.`;
                 }
             }
+            if (dom.planScheduledChangeBanner) dom.planScheduledChangeBanner.style.display = 'none';
 
             if (dom.metaNextRenewalLabel) dom.metaNextRenewalLabel.textContent = 'Trial ends';
             if (dom.metaNextBilling) dom.metaNextBilling.textContent = trialEndDate || '—';
@@ -222,6 +243,23 @@ export function renderCurrentPlan(handleRenewSubscription) {
             }
 
             if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
+
+            if (dom.planScheduledChangeBanner) {
+                const pendingChange = state.scheduledPlanChange;
+                if (pendingChange && (pendingChange.status === 'scheduled' || pendingChange.status === 'requested')) {
+                    const targetTier = (pendingChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase();
+                    const effectiveLabel = formatDateDisplay(pendingChange.effectiveAt)
+                        || (state.plan.validUntil && state.plan.validUntil !== '—' ? state.plan.validUntil : 'next billing cycle');
+                    dom.planScheduledChangeBanner.style.display = 'flex';
+                    if (dom.planScheduledChangeText) {
+                        dom.planScheduledChangeText.textContent = pendingChange.status === 'requested'
+                            ? `Plan change to ${targetTier} is pending provider verification.`
+                            : `Downgrade to ${targetTier} scheduled for ${effectiveLabel}.`;
+                    }
+                } else {
+                    dom.planScheduledChangeBanner.style.display = 'none';
+                }
+            }
 
             if (dom.metaNextRenewalLabel) {
                 dom.metaNextRenewalLabel.textContent = state.plan.autoRenew === false ? 'Ends on' : 'Next renewal';

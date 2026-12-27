@@ -340,6 +340,16 @@
     flex-shrink: 0;
 }
 
+.plan-scheduled-banner {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.38);
+    color: #fef3c7;
+}
+
+.plan-scheduled-banner i {
+    stroke: #fbbf24;
+}
+
 .status-pill.is-unsubscribed {
     background: rgba(148, 163, 184, 0.2);
     color: #cbd5e1;

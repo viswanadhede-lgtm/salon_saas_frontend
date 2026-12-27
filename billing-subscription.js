@@ -69,6 +69,8 @@
             planPricePeriod: document.getElementById('planPricePeriod'),
             planTrialBanner: document.getElementById('planTrialBanner'),
             planTrialBannerText: document.getElementById('planTrialBannerText'),
+            planScheduledChangeBanner: document.getElementById('planScheduledChangeBanner'),
+            planScheduledChangeText: document.getElementById('planScheduledChangeText'),
             planSubNotice: document.getElementById('planSubNotice'),
             planMetaGrid: document.getElementById('planMetaGrid'),
             metaBillingCycleLabel: document.getElementById('metaBillingCycleLabel'),

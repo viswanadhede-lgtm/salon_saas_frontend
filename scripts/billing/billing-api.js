@@ -501,6 +501,54 @@ export async function loadPlanFeatures(supabase, planId) {
     }
 }
 
+export async function loadScheduledPlanChange(supabase, subscriptionId) {
+    state.scheduledPlanChange = null;
+    if (!supabase || !subscriptionId) return null;
+
+    try {
+        const { data: rows, error } = await supabase.schema('platform')
+            .from('subscription_plan_changes')
+            .select('id, new_plan_id, new_billing_cycle, new_amount_minor, change_type, change_timing, status, effective_at, requested_at')
+            .eq('subscription_id', subscriptionId)
+            .in('status', ['requested', 'scheduled'])
+            .order('requested_at', { ascending: false })
+            .limit(1);
+
+        if (error || !Array.isArray(rows) || rows.length === 0) {
+            return null;
+        }
+
+        const row = rows[0];
+        let newPlanName = '';
+        if (row.new_plan_id) {
+            const { data: planRow } = await supabase.schema('platform')
+                .from('plans')
+                .select('plan_name')
+                .eq('plan_id', row.new_plan_id)
+                .maybeSingle();
+            if (planRow?.plan_name) {
+                newPlanName = planRow.plan_name;
+            }
+        }
+
+        state.scheduledPlanChange = {
+            id: row.id,
+            newPlanId: row.new_plan_id,
+            newPlanName,
+            newBillingCycle: row.new_billing_cycle || null,
+            newAmountMinor: row.new_amount_minor ?? null,
+            changeType: row.change_type || 'downgrade',
+            changeTiming: row.change_timing || 'cycle_end',
+            status: row.status,
+            effectiveAt: row.effective_at || null
+        };
+        return state.scheduledPlanChange;
+    } catch (err) {
+        console.warn('[Billing] Scheduled plan change lookup warning:', err);
+        return null;
+    }
+}
+
 // ── Master Unified Read RPC Loader ─────────────────────────────
 
 export async function loadActiveSubscriptionViaRpc(supabase, companyId) {
@@ -781,6 +829,9 @@ export async function loadActiveSubscriptionViaRpc(supabase, companyId) {
             }
         }
 
+        // 8b. Load pending scheduled downgrade/change if subscription is active
+        await loadScheduledPlanChange(supabase, state.localSubscriptionId);
+
         // 9. Re-render all cards
         renderCurrentPlan(_renderCallbacks.handleRenewSubscription);
         renderPlanFeatures();
@@ -827,6 +878,7 @@ export async function loadActiveSubscription() {
         state.razorpaySubscriptionId = null;
         state.subscriptionId = null;
         state.planId = null;
+        state.scheduledPlanChange = null;
         state.features = { included: [], excluded: [], loaded: true };
         state.activeAddons = [];
         state.activeAddonIds = [];
@@ -1019,6 +1071,7 @@ export async function loadActiveSubscription() {
         // Load features, active add-ons, available add-ons catalog, billing settings,
         // billing information, and payment history in parallel
         await Promise.all([
+            loadScheduledPlanChange(supabase, state.localSubscriptionId),
             loadPlanFeatures(supabase, sub.plan_id),
             loadActiveAddons(supabase, state.localSubscriptionId, companyId),
             loadAvailableAddonsCatalog(supabase),
@@ -1027,6 +1080,7 @@ export async function loadActiveSubscription() {
             loadPaymentHistory(supabase, companyId)
         ]);
 
+        renderCurrentPlan(_renderCallbacks.handleRenewSubscription);
         renderBillingSummary();
         renderBillingInfo();
         renderPaymentMethod();

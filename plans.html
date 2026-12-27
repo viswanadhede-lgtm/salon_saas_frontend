@@ -86,6 +86,9 @@
             </div>
         </header>
 
+        <!-- Scheduled Change Banner (shown when a pending downgrade exists) -->
+        <div class="scheduled-change-banner" id="plansScheduledBanner" hidden></div>
+
         <!-- Plans Grid -->
         <div class="plans-grid">
 
@@ -268,6 +271,8 @@
             <p class="plan-change-note" id="dgScheduleNote">
                 You'll continue enjoying all current plan features until your current billing period ends. New plan features and pricing will apply from your next billing cycle.
             </p>
+
+            <p class="plan-change-error" id="dgErrorMsg" role="alert" hidden></p>
 
             <button type="button" class="plan-change-confirm-btn" id="btnConfirmDowngrade">
                 Confirm downgrade
