@@ -290,30 +290,35 @@ export function renderActiveAddons() {
 // ── Plan Features ──────────────────────────────────────────────
 
 export function renderPlanFeatures() {
-    dom.featuresCardSubtitle.textContent = 'Features included in your Current Plan';
+    if (!dom.featuresIncludedList && !dom.featuresCardSubtitle) return;
+    if (dom.featuresCardSubtitle) dom.featuresCardSubtitle.textContent = 'Features included in your Current Plan';
 
     if (state.currentMode === 'noplan' || (!state.planId && state.features.loaded)) {
-        dom.featuresIncludedCountBadge.textContent = '0 Included';
-        dom.featuresIncludedList.innerHTML = `
+        if (dom.featuresIncludedCountBadge) dom.featuresIncludedCountBadge.textContent = '0 Included';
+        if (dom.featuresIncludedList) {
+            dom.featuresIncludedList.innerHTML = `
             <div class="empty-neutral-state" style="padding: 1rem 0; color: #94a3b8;">
                 No active plan. Choose a plan to view included features.
             </div>
         `;
+        }
         if (dom.featuresExcludedCol) dom.featuresExcludedCol.style.display = 'none';
-        dom.featuresExcludedList.innerHTML = '';
+        if (dom.featuresExcludedList) dom.featuresExcludedList.innerHTML = '';
         if (window.feather) feather.replace();
         return;
     }
 
     if (!state.features.loaded) {
-        dom.featuresIncludedCountBadge.textContent = 'Loading...';
-        dom.featuresIncludedList.innerHTML = `
+        if (dom.featuresIncludedCountBadge) dom.featuresIncludedCountBadge.textContent = 'Loading...';
+        if (dom.featuresIncludedList) {
+            dom.featuresIncludedList.innerHTML = `
             <div style="padding: 1rem 0; color: #94a3b8; font-size: 0.9rem;">
                 Loading plan features...
             </div>
         `;
+        }
         if (dom.featuresExcludedCol) dom.featuresExcludedCol.style.display = 'none';
-        dom.featuresExcludedList.innerHTML = '';
+        if (dom.featuresExcludedList) dom.featuresExcludedList.innerHTML = '';
         return;
     }
 
@@ -326,34 +331,38 @@ export function renderPlanFeatures() {
     const includedItems = unpackList(state.features.included);
     const excludedItems = unpackList(state.features.excluded).filter(f => !includedItems.includes(f));
 
-    dom.featuresIncludedCountBadge.textContent = `${includedItems.length} Included`;
+    if (dom.featuresIncludedCountBadge) dom.featuresIncludedCountBadge.textContent = `${includedItems.length} Included`;
 
-    if (includedItems.length === 0) {
-        dom.featuresIncludedList.innerHTML = `
+    if (dom.featuresIncludedList) {
+        if (includedItems.length === 0) {
+            dom.featuresIncludedList.innerHTML = `
             <div class="empty-neutral-state" style="padding: 1rem 0; color: #94a3b8;">
                 No features assigned to this plan.
             </div>
         `;
-    } else {
-        dom.featuresIncludedList.innerHTML = includedItems.map(item => `
+        } else {
+            dom.featuresIncludedList.innerHTML = includedItems.map(item => `
             <div class="feature-item">
                 <span class="feature-check-icon"><i data-feather="check"></i></span>
                 <span>${item}</span>
             </div>
         `).join('');
+        }
     }
 
     if (excludedItems && excludedItems.length > 0) {
         if (dom.featuresExcludedCol) dom.featuresExcludedCol.style.display = 'flex';
-        dom.featuresExcludedList.innerHTML = excludedItems.map(item => `
+        if (dom.featuresExcludedList) {
+            dom.featuresExcludedList.innerHTML = excludedItems.map(item => `
             <div class="feature-item feature-item--excluded">
                 <span class="feature-check-icon"><i data-feather="x"></i></span>
                 <span>${item}</span>
             </div>
         `).join('');
+        }
     } else {
         if (dom.featuresExcludedCol) dom.featuresExcludedCol.style.display = 'none';
-        dom.featuresExcludedList.innerHTML = '';
+        if (dom.featuresExcludedList) dom.featuresExcludedList.innerHTML = '';
     }
 
     if (window.feather) feather.replace();
@@ -363,7 +372,9 @@ export function renderPlanFeatures() {
 // NOTE: innerHTML + event binding kept together intentionally (risk noted in analysis)
 
 export function renderAvailableAddons(openAddAddonModal) {
-    dom.availableAddonsBadge.textContent = `${CATALOG_ADDONS.length} Available`;
+    if (!dom.availableAddonsList && !dom.availableAddonsBadge) return;
+    if (dom.availableAddonsBadge) dom.availableAddonsBadge.textContent = `${CATALOG_ADDONS.length} Available`;
+    if (!dom.availableAddonsList) return;
 
     if (!CATALOG_ADDONS || CATALOG_ADDONS.length === 0) {
         dom.availableAddonsList.innerHTML = `
@@ -419,6 +430,7 @@ export function renderAvailableAddons(openAddAddonModal) {
 // ── Billing Summary ────────────────────────────────────────────
 
 export function renderBillingSummary() {
+    if (!dom.summaryLineItems && !dom.summarySubtotal && !dom.summaryTotalAmount) return;
     const activeItems = state.currentMode === 'noplan' ? [] : (state.activeAddons || []);
     const basePlanCost = state.currentMode === 'noplan' ? 0 : (Number(state.plan.price) || 0);
 
@@ -739,6 +751,7 @@ export function renderPaymentHistory(openInvoiceModal) {
 // ── Billing Info ───────────────────────────────────────────────
 
 export function renderBillingInfo() {
+    if (!dom.infoBusinessName && !dom.infoBillingAddress && !dom.infoBillingEmail) return;
     if (dom.infoBusinessName) dom.infoBusinessName.textContent = state.billingInfo.legalName || '—';
     if (dom.infoGstin) dom.infoGstin.textContent = state.billingInfo.gstin || '—';
     if (dom.infoPan) dom.infoPan.textContent = state.billingInfo.pan || '—';
