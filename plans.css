@@ -340,6 +340,18 @@
     }
 }
 
+@media (min-width: 901px) {
+    .plans-page {
+        align-items: center;
+        align-items: safe center;
+        padding: 1rem 1.5rem;
+    }
+
+    .plans-container {
+        zoom: 0.80;
+    }
+}
+
 @media (max-width: 900px) {
     .plans-grid {
         grid-template-columns: 1fr;
