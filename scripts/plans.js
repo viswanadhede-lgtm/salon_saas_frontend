@@ -66,23 +66,112 @@ function hideFreeTrialBanner() {
 function highlightCurrentPlanCard(planKey) {
     if (!planKey) return;
     const norm = planKey.toLowerCase().replace(/\s+plan$/, '').trim();
-    const currentCard = document.querySelector(`.plan-card [data-plan="${norm}"]`)?.closest('.plan-card');
-    if (!currentCard) return;
 
-    currentCard.classList.add('is-current-plan');
-    if (!currentCard.querySelector('.current-plan-badge')) {
-        const badge = document.createElement('div');
-        badge.className = 'current-plan-badge';
-        badge.textContent = '✓ Current Plan';
-        currentCard.insertBefore(badge, currentCard.firstChild);
+    document.querySelectorAll('.plan-card').forEach(card => {
+        const cardBtn = card.querySelector('.btn-plan');
+        const cardKey = (cardBtn?.getAttribute('data-plan') || '').toLowerCase().trim();
+        const badge = card.querySelector('.current-plan-badge');
+        if (cardKey === norm) {
+            card.classList.add('is-current-plan');
+            if (!badge) {
+                const el = document.createElement('div');
+                el.className = 'current-plan-badge';
+                el.textContent = '✓ Current Plan';
+                card.insertBefore(el, card.firstChild);
+            }
+            if (cardBtn) {
+                cardBtn.textContent = 'Current Plan';
+                cardBtn.classList.add('btn-current-plan');
+                cardBtn.disabled = true;
+            }
+        } else {
+            card.classList.remove('is-current-plan');
+            badge?.remove();
+            if (cardBtn && cardBtn.classList.contains('btn-current-plan')) {
+                cardBtn.classList.remove('btn-current-plan');
+                cardBtn.disabled = false;
+                cardBtn.textContent = 'Select Plan';
+            }
+        }
+    });
+}
+
+function addCycleToDate(baseDate, cycle) {
+    const d = new Date(baseDate.getTime());
+    if (normalizeCycle(cycle) === 'yearly') {
+        d.setFullYear(d.getFullYear() + 1);
+    } else {
+        d.setMonth(d.getMonth() + 1);
+    }
+    return d;
+}
+
+function syncCompanyPlanLocalState(newPlanId, newPlanName, billingCycle) {
+    const normName = String(newPlanName || '').trim();
+    const normKey = normName.toLowerCase().replace(/\s+plan$/, '').trim();
+    const normCycle = normalizeCycle(billingCycle) === 'yearly' ? 'yearly' : 'monthly';
+
+    try {
+        const ctxStr = localStorage.getItem('appContext');
+        if (ctxStr) {
+            const ctx = JSON.parse(ctxStr);
+            if (ctx && typeof ctx === 'object' && ctx.company) {
+                if (newPlanId) ctx.company.plan_id = newPlanId;
+                if (normName) {
+                    ctx.company.plan_name = normName.toUpperCase();
+                    ctx.company.plan = normKey || ctx.company.plan;
+                }
+                ctx.company.subscription_status = 'active';
+                ctx.company.subscription_type = 'PAID';
+                ctx.company.billing_cycle = normCycle;
+                localStorage.setItem('appContext', JSON.stringify(ctx));
+            }
+        }
+    } catch (e) {
+        console.warn('[plans] Could not sync appContext:', e);
     }
 
-    const btn = currentCard.querySelector('.btn-plan');
-    if (btn) {
-        btn.textContent = 'Current Plan';
-        btn.classList.add('btn-current-plan');
-        btn.disabled = true;
+    localStorage.removeItem('userFeatures');
+    localStorage.removeItem('userSubFeatures');
+}
+
+async function postEdgeJson(supabaseClient, functionSlug, payload) {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        const err = new Error('Your session has expired. Please sign in again.');
+        err.code = 'NO_TOKEN';
+        throw err;
     }
+
+    const sb = supabaseClient || (await import('../lib/supabase.js')).supabase;
+    const supabaseUrl = sb?._url || 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
+    const supabaseAnonKey = sb?._key || 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
+    const endpoint = `${supabaseUrl}/functions/v1/${functionSlug}`;
+    const body = JSON.stringify(payload);
+
+    const doFetch = (bearer) => fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${bearer}`
+        },
+        body
+    });
+
+    let res = await doFetch(token);
+    if (res.status === 401 && sb?.auth?.refreshSession) {
+        try {
+            const refreshed = await sb.auth.refreshSession();
+            const freshToken = refreshed?.data?.session?.access_token;
+            if (freshToken) {
+                res = await doFetch(freshToken);
+            }
+        } catch (_) {}
+    }
+
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
 }
 
 function setBilling(mode) {
@@ -364,39 +453,12 @@ function setupDowngradeDialog() {
         if (btnClose) btnClose.disabled = true;
 
         try {
-            const sb = supabaseClient || (await import('../lib/supabase.js')).supabase;
-            const supabaseUrl = sb?._url || 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
-            const supabaseAnonKey = sb?._key || 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
-            const endpoint = `${supabaseUrl}/functions/v1/change-subscription-plan`;
-            const requestBody = JSON.stringify({
+            const { res, data: result } = await postEdgeJson(supabaseClient, 'change-subscription-plan', {
                 company_id: companyId,
                 subscription_id: subscriptionId,
                 new_plan_id: targetPlanId,
                 customer_notify: true
             });
-
-            const postChange = (bearerToken) => fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'apikey': supabaseAnonKey,
-                    'Authorization': `Bearer ${bearerToken}`
-                },
-                body: requestBody
-            });
-
-            let res = await postChange(token);
-            if (res.status === 401 && sb?.auth?.refreshSession) {
-                try {
-                    const refreshed = await sb.auth.refreshSession();
-                    const freshToken = refreshed?.data?.session?.access_token;
-                    if (freshToken) {
-                        res = await postChange(freshToken);
-                    }
-                } catch (_) {}
-            }
-
-            const result = await res.json().catch(() => ({}));
 
             if (res.status === 202 || result.status === 'requested' || result.reconciliation_required) {
                 const reconMsg = result.message || result.error || 'Downgrade request was submitted and is awaiting verification.';
@@ -417,7 +479,8 @@ function setupDowngradeDialog() {
             }
 
             if (!res.ok || result.success === false || result.error) {
-                throw new Error(result.error || result.message || `Request failed (${res.status})`);
+                const rzpStatusNote = result.razorpay_status ? ` (Razorpay status: ${result.razorpay_status})` : '';
+                throw new Error((result.error || result.message || `Request failed (${res.status})`) + rzpStatusNote);
             }
 
             const confirmedEffectiveText = formatDateDisplay(result.effective_at) || effectiveDateText;
@@ -517,6 +580,310 @@ function setupDowngradeDialog() {
     };
 }
 
+function resolveUpgradeCustomerInfo(activeSubscription) {
+    let name = activeSubscription?.customer_name || '';
+    let email = activeSubscription?.customer_email || '';
+    let phone = activeSubscription?.customer_phone || '';
+
+    try {
+        const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+        name = name || ctx.user?.full_name || ctx.company?.display_name || '';
+        email = email || ctx.user?.email || '';
+        phone = phone || ctx.user?.phone || '';
+    } catch (_) {}
+
+    try {
+        const sd = JSON.parse(localStorage.getItem('signup_data') || '{}');
+        name = name || sd.full_name || '';
+        email = email || sd.email || '';
+        phone = phone || sd.phone || '';
+    } catch (_) {}
+
+    let cleanPhone = String(phone || '').replace(/\D/g, '');
+    if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.substring(2);
+    return { name, email, phone: cleanPhone };
+}
+
+function setupUpgradeDialog() {
+    const dialog = document.getElementById('upgradeConfirmDialog');
+    const successDialog = document.getElementById('upgradeSuccessDialog');
+    if (!dialog) return null;
+
+    const btnClose = document.getElementById('btnCloseUpgradeConfirmDialog');
+    const btnCloseSuccess = document.getElementById('btnCloseUpgradeSuccessDialog');
+    const btnConfirm = document.getElementById('btnConfirmUpgrade');
+    const btnGoToDashboard = document.getElementById('btnUpgradeGoToDashboard');
+    const errorEl = document.getElementById('ugErrorMsg');
+
+    bindDialogDismissBehavior(dialog, btnClose);
+    bindDialogDismissBehavior(successDialog, btnCloseSuccess);
+
+    btnGoToDashboard?.addEventListener('click', () => {
+        window.location.href = 'dashboard.html';
+    });
+
+    const setElText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+
+    const setError = (msg) => {
+        if (!errorEl) return;
+        if (msg) {
+            errorEl.textContent = msg;
+            errorEl.hidden = false;
+        } else {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+        }
+    };
+
+    let pendingUpgrade = null;
+    let isSubmitting = false;
+    let supabaseClient = null;
+
+    const resetButtonLabel = () => {
+        if (!btnConfirm) return;
+        btnConfirm.disabled = false;
+        btnConfirm.textContent = pendingUpgrade
+            ? `Pay ${fmtRupees(pendingUpgrade.newPrice)} & Activate`
+            : 'Pay Now & Activate';
+        if (btnClose) btnClose.disabled = false;
+    };
+
+    dialog.addEventListener('cancel', (e) => {
+        if (isSubmitting) e.preventDefault();
+    });
+
+    btnConfirm?.addEventListener('click', async () => {
+        if (!pendingUpgrade || isSubmitting || btnConfirm.disabled) return;
+
+        const {
+            companyId,
+            subscriptionId,
+            targetPlanId,
+            currentPlanUpper,
+            newPlanUpper,
+            newPrice,
+            cycle,
+            cycleUnit,
+            nextRenewalFallback,
+            customerInfo,
+            onUpgradedSuccess
+        } = pendingUpgrade;
+
+        setError('');
+
+        if (!companyId || !subscriptionId || !targetPlanId) {
+            setError('Could not identify your active subscription details. Please refresh and try again.');
+            return;
+        }
+
+        if (typeof window.Razorpay !== 'function') {
+            setError('Payment checkout script is still loading. Please wait a moment and try again.');
+            return;
+        }
+
+        isSubmitting = true;
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = 'Preparing payment...';
+        if (btnClose) btnClose.disabled = true;
+
+        try {
+            const { res, data: checkout } = await postEdgeJson(supabaseClient, 'upgrade-subscription', {
+                action: 'create_checkout',
+                company_id: companyId,
+                subscription_id: subscriptionId,
+                new_plan_id: targetPlanId,
+                customer_name: customerInfo?.name || '',
+                customer_email: customerInfo?.email || '',
+                customer_phone: customerInfo?.phone || ''
+            });
+
+            if (!res.ok || checkout.success === false || checkout.error) {
+                throw new Error(checkout.error || checkout.message || `Could not start upgrade checkout (${res.status})`);
+            }
+            if (!checkout.subscription_id || !checkout.key_id || !checkout.local_new_subscription_id) {
+                throw new Error('Invalid checkout session response from payment service.');
+            }
+
+            const localNewSubId = checkout.local_new_subscription_id;
+            const rzpNewSubId = checkout.subscription_id;
+            let checkoutHandled = false;
+            let failureDetail = '';
+
+            // Close top-layer <dialog> BEFORE opening Razorpay Checkout so iframe receives all pointer input cleanly
+            dialog.close('checkout');
+
+            const options = {
+                key: checkout.key_id,
+                subscription_id: rzpNewSubId,
+                name: 'BharathBots',
+                description: `Upgrade to ${newPlanUpper} (${cycleUnit === 'year' ? 'Annual' : 'Monthly'})`,
+                image: 'https://www.bharathbots.com/favicon.ico',
+                prefill: {
+                    name: checkout.customer_name || customerInfo?.name || '',
+                    email: checkout.customer_email || customerInfo?.email || '',
+                    contact: checkout.customer_phone || customerInfo?.phone || ''
+                },
+                theme: { color: '#4f46e5' },
+                handler: async (rzpResponse) => {
+                    checkoutHandled = true;
+                    isSubmitting = true;
+                    if (typeof dialog.showModal === 'function' && !dialog.open) {
+                        dialog.showModal();
+                    }
+                    setError('');
+                    if (btnConfirm) {
+                        btnConfirm.disabled = true;
+                        btnConfirm.textContent = 'Verifying & activating plan...';
+                    }
+                    if (btnClose) btnClose.disabled = true;
+
+                    try {
+                        const { res: verifyRes, data: verifyData } = await postEdgeJson(supabaseClient, 'upgrade-subscription', {
+                            action: 'verify_and_activate',
+                            company_id: companyId,
+                            subscription_id: subscriptionId,
+                            local_new_subscription_id: localNewSubId,
+                            razorpay_payment_id: rzpResponse?.razorpay_payment_id || '',
+                            razorpay_subscription_id: rzpResponse?.razorpay_subscription_id || rzpNewSubId,
+                            razorpay_signature: rzpResponse?.razorpay_signature || ''
+                        });
+
+                        if (!verifyRes.ok || verifyData.success === false || verifyData.error) {
+                            throw new Error(verifyData.error || verifyData.message || `Activation verification failed (${verifyRes.status})`);
+                        }
+
+                        syncCompanyPlanLocalState(targetPlanId, verifyData.plan_name || newPlanUpper, verifyData.billing_cycle || cycle);
+
+                        const effectiveLabel = formatDateDisplay(verifyData.effective_at) || formatDateDisplay(new Date()) || 'Today';
+                        const nextRenewalLabel = formatDateDisplay(verifyData.next_billing_at) || nextRenewalFallback;
+
+                        setElText('ugSuccessOldPlan', currentPlanUpper);
+                        setElText('ugSuccessNewPlan', (verifyData.plan_name || newPlanUpper).toUpperCase());
+                        setElText('ugSuccessEffectiveDate', effectiveLabel);
+                        setElText('ugSuccessNextRenewal', `${nextRenewalLabel} (${fmtRupees(newPrice)}/${cycleUnit})`);
+                        setElText(
+                            'ugSuccessNote',
+                            `All ${(verifyData.plan_name || newPlanUpper).toUpperCase()} features are now unlocked on your workspace, and your previous ${currentPlanUpper} subscription has been cancelled.`
+                        );
+
+                        if (typeof onUpgradedSuccess === 'function') {
+                            onUpgradedSuccess(verifyData);
+                        }
+
+                        isSubmitting = false;
+                        if (btnClose) btnClose.disabled = false;
+                        dialog.close('upgraded');
+                        if (successDialog && typeof successDialog.showModal === 'function') {
+                            successDialog.showModal();
+                        }
+                    } catch (verifyErr) {
+                        console.error('[plans] Upgrade verification error:', verifyErr);
+                        setError(verifyErr instanceof Error ? verifyErr.message : 'Payment was received, but activation verification failed. Please refresh Billing & Subscriptions.');
+                        isSubmitting = false;
+                        resetButtonLabel();
+                    }
+                },
+                modal: {
+                    ondismiss: async () => {
+                        if (checkoutHandled) return;
+                        try {
+                            await postEdgeJson(supabaseClient, 'upgrade-subscription', {
+                                action: 'abort_checkout',
+                                company_id: companyId,
+                                local_new_subscription_id: localNewSubId
+                            });
+                        } catch (_) {}
+
+                        isSubmitting = false;
+                        if (typeof dialog.showModal === 'function' && !dialog.open) {
+                            dialog.showModal();
+                        }
+                        setError(failureDetail || 'Payment was cancelled. Your current plan was not changed.');
+                        resetButtonLabel();
+                    }
+                }
+            };
+
+            const rzp = new window.Razorpay(options);
+            rzp.on('payment.failed', (failResp) => {
+                failureDetail = failResp?.error?.description
+                    ? `Payment failed: ${failResp.error.description}`
+                    : 'Payment failed. Please try another payment method.';
+            });
+            rzp.open();
+        } catch (err) {
+            console.error('[plans] Upgrade checkout error:', err);
+            isSubmitting = false;
+            if (typeof dialog.showModal === 'function' && !dialog.open) {
+                dialog.showModal();
+            }
+            setError(err instanceof Error ? err.message : 'Could not initiate upgrade checkout. Please try again.');
+            resetButtonLabel();
+        }
+    });
+
+    return {
+        setSupabaseClient(client) {
+            supabaseClient = client || null;
+        },
+        open({
+            companyId,
+            subscriptionId,
+            targetPlanId,
+            currentPlanName,
+            currentPrice,
+            newPlanName,
+            newPrice,
+            cycle,
+            customerInfo,
+            onUpgradedSuccess
+        }) {
+            const currentUpper = (currentPlanName || '—').toUpperCase();
+            const newUpper = (newPlanName || '—').toUpperCase();
+            const cycleUnit = normalizeCycle(cycle) === 'yearly' ? 'year' : 'month';
+            const nextRenewalFallback = formatDateDisplay(addCycleToDate(new Date(), cycle)) || 'Next billing cycle';
+
+            pendingUpgrade = {
+                companyId: companyId || null,
+                subscriptionId: subscriptionId || null,
+                targetPlanId: targetPlanId || null,
+                currentPlanUpper: currentUpper,
+                newPlanUpper: newUpper,
+                newPrice,
+                cycle,
+                cycleUnit,
+                nextRenewalFallback,
+                customerInfo,
+                onUpgradedSuccess
+            };
+
+            isSubmitting = false;
+            setError('');
+            resetButtonLabel();
+
+            setElText('ugCurrentPlanName', currentUpper);
+            setElText('ugCurrentPlanPrice', `${fmtRupees(currentPrice)}/${cycleUnit}`);
+            setElText('ugNewPlanName', newUpper);
+            setElText('ugNewPlanPrice', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText('ugPayNow', fmtRupees(newPrice));
+            setElText('ugActivationTiming', 'Immediate (today)');
+            setElText('ugNextRenewalDate', nextRenewalFallback);
+            setElText('ugNextRenewalAmount', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText(
+                'ugUpgradeNote',
+                `Pay ${fmtRupees(newPrice)} now to activate ${newUpper} immediately. Your previous ${currentUpper} subscription will be cancelled automatically once payment succeeds.`
+            );
+
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            }
+        }
+    };
+}
+
 export async function initPlans() {
     const params = new URLSearchParams(window.location.search);
     const flow = params.get('flow');
@@ -534,6 +901,7 @@ export async function initPlans() {
     }
 
     const downgradeModal = setupDowngradeDialog();
+    const upgradeModal = setupUpgradeDialog();
 
     // Load live plans catalog & current company subscription from Supabase
     let plansCatalog = {
@@ -550,6 +918,7 @@ export async function initPlans() {
     try {
         const { supabase } = await import('../lib/supabase.js');
         downgradeModal?.setSupabaseClient(supabase);
+        upgradeModal?.setSupabaseClient(supabase);
         plansCatalog = await fetchPlansCatalog(supabase);
         if (companyId) {
             activeSubscription = await fetchCurrentSubscription(supabase, companyId);
@@ -581,8 +950,8 @@ export async function initPlans() {
         currentSubPlanName = currentPlanParam;
     }
 
-    const currentPlanKey = (currentSubPlanName || '').toLowerCase().replace(/\s+plan$/, '').trim();
-    const currentPlanRow = currentPlanKey ? plansCatalog.byName[currentPlanKey] : null;
+    let currentPlanKey = (currentSubPlanName || '').toLowerCase().replace(/\s+plan$/, '').trim();
+    let currentPlanRow = currentPlanKey ? plansCatalog.byName[currentPlanKey] : null;
 
     // If active subscription exists and we aren't in ?flow=upgrade, ensure the active card is highlighted
     if (currentPlanKey && flow !== 'upgrade') {
@@ -661,6 +1030,10 @@ export async function initPlans() {
                 btn.innerHTML = `UPGRADE <span style="display:block; font-size:0.75rem; font-weight:normal; opacity:0.9;">to ${prettyName}</span>`;
             }
         });
+
+        if (pendingPlanChange) {
+            markScheduledPlanChangeUI(pendingPlanChange, plansCatalog, activeSubscription);
+        }
     }
 
     // Plan Selection Logic
@@ -673,7 +1046,7 @@ export async function initPlans() {
             const selectedPlan = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
             const targetPlanRow = plansCatalog.byName[selectedPlan] || null;
 
-            // Detect Downgrade:
+            // Detect Downgrade or Upgrade when changing an existing plan:
             // Compare target plan price vs current subscription plan price from `platform.plans`
             if (isChangingExistingPlan && currentPlanRow && targetPlanRow && currentPlanKey !== selectedPlan) {
                 const cycleForPricing = activeSubscription?.billing_cycle
@@ -702,6 +1075,38 @@ export async function initPlans() {
                         effectiveDateText,
                         onScheduledSuccess(scheduledInfo) {
                             markScheduledPlanChangeUI(scheduledInfo, plansCatalog, activeSubscription);
+                        }
+                    });
+                    return;
+                }
+
+                // Upgrade via Option 2 ("Pay Now & Activate" -> Razorpay Checkout)
+                if (activeSubscription?.id && currentPrice !== null && targetPrice !== null && targetPrice > currentPrice) {
+                    upgradeModal?.open({
+                        companyId,
+                        subscriptionId: activeSubscription.id,
+                        targetPlanId: targetPlanRow?.plan_id || null,
+                        currentPlanName: currentPlanRow.plan_name || currentPlanKey,
+                        currentPrice,
+                        newPlanName: targetPlanRow.plan_name || selectedPlan,
+                        newPrice: targetPrice,
+                        cycle: cycleForPricing,
+                        customerInfo: resolveUpgradeCustomerInfo(activeSubscription),
+                        onUpgradedSuccess(verifyData) {
+                            const upgradedName = verifyData.plan_name || targetPlanRow.plan_name || selectedPlan;
+                            const upgradedKey = upgradedName.toLowerCase().replace(/\s+plan$/, '').trim();
+                            currentPlanKey = upgradedKey;
+                            currentPlanRow = plansCatalog.byName[upgradedKey] || targetPlanRow;
+                            activeSubscription = {
+                                ...activeSubscription,
+                                id: verifyData.local_subscription_id || activeSubscription.id,
+                                razorpay_subscription_id: verifyData.razorpay_subscription_id || activeSubscription.razorpay_subscription_id,
+                                plan_id: verifyData.plan_id || targetPlanRow.plan_id,
+                                plan_name: upgradedName,
+                                billing_cycle: verifyData.billing_cycle || cycleForPricing,
+                                status: 'active'
+                            };
+                            highlightCurrentPlanCard(upgradedKey);
                         }
                     });
                     return;

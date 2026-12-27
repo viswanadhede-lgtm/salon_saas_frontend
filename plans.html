@@ -11,6 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="plans.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <style>
         .current-plan-badge {
             display: inline-block;
@@ -323,6 +324,120 @@
             </p>
 
             <button type="button" class="plan-change-confirm-btn" id="btnGoToDashboard">
+                Go to Dashboard
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Upgrade Confirmation Modal (Native Top-Layer Dialog) -->
+    <dialog id="upgradeConfirmDialog" class="plan-change-dialog" closedby="any" aria-labelledby="upgradeChangeTitle">
+        <div class="plan-change-dialog-inner">
+            <div class="plan-change-header">
+                <h1 id="upgradeChangeTitle" class="plan-change-title">Confirm plan upgrade</h1>
+                <div class="plan-change-header-actions">
+                    <span class="plan-change-badge plan-change-badge--upgrade">Upgrade</span>
+                    <button type="button" class="plan-change-close" id="btnCloseUpgradeConfirmDialog" aria-label="Close upgrade dialog" autofocus>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="plan-change-compare">
+                <div class="plan-change-tier">
+                    <span class="plan-change-tier-label">YOUR CURRENT PLAN</span>
+                    <strong class="plan-change-tier-name" id="ugCurrentPlanName">—</strong>
+                    <span class="plan-change-tier-price" id="ugCurrentPlanPrice">—</span>
+                </div>
+
+                <div class="plan-change-arrow" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+                </div>
+
+                <div class="plan-change-tier">
+                    <span class="plan-change-tier-label">YOUR NEW PLAN</span>
+                    <strong class="plan-change-tier-name" id="ugNewPlanName">—</strong>
+                    <span class="plan-change-tier-price" id="ugNewPlanPrice">—</span>
+                </div>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <div class="plan-change-summary">
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Pay now</span>
+                    <strong class="plan-change-row-value" id="ugPayNow">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Activation</span>
+                    <strong class="plan-change-row-value" id="ugActivationTiming">Immediate (today)</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Next renewal date</span>
+                    <strong class="plan-change-row-value" id="ugNextRenewalDate">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Next renewal amount</span>
+                    <strong class="plan-change-row-value" id="ugNextRenewalAmount">—</strong>
+                </div>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <p class="plan-change-note" id="ugUpgradeNote">
+                Pay now to activate your upgraded plan immediately. Your previous subscription will be cancelled automatically once payment is confirmed.
+            </p>
+
+            <p class="plan-change-error" id="ugErrorMsg" role="alert" hidden></p>
+
+            <button type="button" class="plan-change-confirm-btn plan-change-confirm-btn--upgrade" id="btnConfirmUpgrade">
+                Pay Now &amp; Activate
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Upgrade Success Modal (Native Top-Layer Dialog) -->
+    <dialog id="upgradeSuccessDialog" class="plan-change-dialog plan-change-dialog--success" closedby="any" aria-labelledby="upgradeSuccessTitle">
+        <div class="plan-change-dialog-inner plan-change-dialog-inner--success">
+            <button type="button" class="plan-change-close plan-change-close--floating" id="btnCloseUpgradeSuccessDialog" aria-label="Close upgrade success modal" autofocus>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+
+            <div class="downgrade-success-hero">
+                <div class="downgrade-success-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <h1 id="upgradeSuccessTitle" class="downgrade-success-title">Plan upgraded successfully</h1>
+                <p class="downgrade-success-subtitle">Your new plan is active now.</p>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <div class="plan-change-summary">
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Previous plan</span>
+                    <strong class="plan-change-row-value" id="ugSuccessOldPlan">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Active plan</span>
+                    <strong class="plan-change-row-value" id="ugSuccessNewPlan">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Effective date</span>
+                    <strong class="plan-change-row-value" id="ugSuccessEffectiveDate">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Next renewal</span>
+                    <strong class="plan-change-row-value" id="ugSuccessNextRenewal">—</strong>
+                </div>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <p class="plan-change-note" id="ugSuccessNote">
+                All upgraded features are now unlocked on your workspace, and your previous subscription has been cancelled.
+            </p>
+
+            <button type="button" class="plan-change-confirm-btn plan-change-confirm-btn--upgrade" id="btnUpgradeGoToDashboard">
                 Go to Dashboard
             </button>
         </div>

@@ -144,10 +144,24 @@ async function updateSubscription(localSubscriptionId, changes) {
 // the latest saved subscription state into companies for convenient app reads.
 // It deliberately does not infer state from the incoming webhook payload.
 async function syncCompanySubscriptionSnapshot(localSubscriptionId) {
-  const { data: subscription, error: subscriptionError } = await supabaseAdmin.schema("platform").from("subscriptions").select("id, company_id, plan_id, plan_name, is_trial, status, billing_cycle, paid_count").eq("id", localSubscriptionId).maybeSingle();
+  const { data: subscription, error: subscriptionError } = await supabaseAdmin.schema("platform").from("subscriptions").select("id, company_id, plan_id, plan_name, is_trial, status, billing_cycle, paid_count, metadata").eq("id", localSubscriptionId).maybeSingle();
   if (subscriptionError || !subscription) {
     console.error("Company snapshot subscription lookup failed:", subscriptionError);
     throw new WebhookError("Could not load the latest subscription for company synchronization.");
+  }
+  const subStatusLower = String(subscription.status || "").toLowerCase();
+  // Never overwrite shared.companies from an old subscription superseded by an upgrade,
+  // or when a newer active/trial subscription exists for this company.
+  if (subscription.metadata?.superseded_by_subscription_id) {
+    console.log("Skipping company snapshot sync for superseded subscription:", subscription.id);
+    return;
+  }
+  if (["cancelled", "completed", "expired"].includes(subStatusLower)) {
+    const { data: newerActiveSubs } = await supabaseAdmin.schema("platform").from("subscriptions").select("id").eq("company_id", subscription.company_id).in("status", ["active", "trial"]).neq("id", subscription.id).limit(1);
+    if (newerActiveSubs && newerActiveSubs.length > 0) {
+      console.log("Skipping company snapshot sync for inactive subscription because an active subscription exists:", subscription.id);
+      return;
+    }
   }
   const normalizedCycle = String(subscription.billing_cycle || "").toLowerCase();
   // is_trial is a historical marker and remains true after conversion.
@@ -157,7 +171,7 @@ async function syncCompanySubscriptionSnapshot(localSubscriptionId) {
     plan_id: subscription.plan_id || null,
     plan_name: subscription.plan_name || null,
     subscription_type: subscription.is_trial && !hasConvertedFromTrial ? "TRIAL" : "PAID",
-    subscription_status: String(subscription.status || "").toLowerCase() || null,
+    subscription_status: subStatusLower || null,
     billing_cycle: normalizedCycle === "monthly" || normalizedCycle === "yearly" ? normalizedCycle : null,
     updated_at: nowIso()
   };
@@ -167,6 +181,101 @@ async function syncCompanySubscriptionSnapshot(localSubscriptionId) {
     throw new WebhookError("Failed to synchronize the company subscription snapshot.");
   }
   console.log("Company subscription snapshot synchronized:", subscription.company_id, companySnapshot.subscription_status, companySnapshot.subscription_type, companySnapshot.billing_cycle);
+}
+
+async function completeUpgradeCheckoutFromWebhook(newSubscription) {
+  const meta = asRecord(newSubscription?.metadata);
+  if (meta.source !== "upgrade-subscription" || meta.upgrade_completed === true) {
+    return;
+  }
+  const oldSubId = meta.upgrade_from_subscription_id ? String(meta.upgrade_from_subscription_id) : null;
+  const oldRzpSubId = meta.old_razorpay_subscription_id ? String(meta.old_razorpay_subscription_id).trim() : "";
+  const now = nowIso();
+
+  if (oldSubId) {
+    const { data: oldSubRow } = await supabaseAdmin.schema("platform").from("subscriptions").select("id, remarks, metadata").eq("id", oldSubId).eq("company_id", newSubscription.company_id).maybeSingle();
+    if (oldSubRow) {
+      const oldMeta = asRecord(oldSubRow.metadata);
+      const prevRemarks = typeof oldSubRow.remarks === "string" ? oldSubRow.remarks.trim() : "";
+      const note = `Cancelled immediately via webhook (${now}): superseded by upgrade (${newSubscription.id})`;
+      await supabaseAdmin.schema("platform").from("subscriptions").update({
+        status: "cancelled",
+        auto_renew: false,
+        cancel_at_cycle_end: false,
+        cancellation_requested_at: now,
+        cancelled_at: now,
+        ended_at: now,
+        remarks: prevRemarks ? `${prevRemarks}\n\n${note}` : note,
+        metadata: {
+          ...oldMeta,
+          superseded_by_subscription_id: newSubscription.id,
+          superseded_at: now
+        },
+        updated_at: now
+      }).eq("id", oldSubRow.id);
+    }
+  }
+
+  let oldCancelOutcome = "skipped";
+  if (oldRzpSubId && oldRzpSubId !== newSubscription.razorpay_subscription_id && RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) {
+    try {
+      const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(oldRzpSubId)}/cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Basic " + btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`)
+        },
+        body: JSON.stringify({ cancel_at_cycle_end: 0 })
+      });
+      oldCancelOutcome = res.ok ? "cancelled" : `status_${res.status}`;
+    } catch (e) {
+      console.warn("Webhook fallback old subscription cancel warning:", e);
+      oldCancelOutcome = "network_error";
+    }
+  }
+
+  const { data: existingAudit } = await supabaseAdmin.schema("platform").from("subscription_plan_changes").select("id").eq("subscription_id", newSubscription.id).eq("status", "applied").limit(1);
+  if (!existingAudit || existingAudit.length === 0) {
+    const cycleNorm = newSubscription.billing_cycle === "yearly" ? "yearly" : "monthly";
+    await supabaseAdmin.schema("platform").from("subscription_plan_changes").insert({
+      subscription_id: newSubscription.id,
+      company_id: newSubscription.company_id,
+      old_plan_id: meta.old_plan_id || newSubscription.plan_id,
+      new_plan_id: newSubscription.plan_id,
+      old_razorpay_plan_id: meta.old_razorpay_plan_id || newSubscription.razorpay_plan_id || "",
+      new_razorpay_plan_id: newSubscription.razorpay_plan_id || "",
+      old_billing_cycle: meta.old_billing_cycle === "yearly" ? "yearly" : cycleNorm,
+      new_billing_cycle: cycleNorm,
+      old_amount_minor: Number(meta.old_amount_minor || 0),
+      new_amount_minor: Number(newSubscription.billing_amount_minor || 0),
+      currency: String(newSubscription.currency || "INR").trim().toUpperCase(),
+      change_type: "upgrade",
+      change_timing: "now",
+      status: "applied",
+      requested_by: meta.requested_by || newSubscription.user_id || newSubscription.company_id,
+      requested_at: newSubscription.created_at || now,
+      effective_at: now,
+      applied_at: now,
+      razorpay_response: {
+        source: "razorpay_webhook_upgrade_fallback",
+        old_subscription_cancel_outcome: oldCancelOutcome
+      },
+      metadata: {
+        checkout_flow: "upgrade_checkout",
+        upgrade_from_subscription_id: oldSubId,
+        new_subscription_id: newSubscription.id
+      }
+    });
+  }
+
+  await supabaseAdmin.schema("platform").from("subscriptions").update({
+    metadata: {
+      ...meta,
+      upgrade_completed: true,
+      upgrade_completed_at: now
+    },
+    updated_at: now
+  }).eq("id", newSubscription.id);
 }
 async function findLocalInvoiceId(razorpayInvoiceId) {
   if (!razorpayInvoiceId) {
@@ -419,6 +528,7 @@ async function handleInvoicePaid(event) {
   // reconcile the provider's effective plan before associating this invoice
   // and payment with a local plan_id.
   await reconcileSubscriptionPlanChange(razorpaySubscriptionId);
+  await completeUpgradeCheckoutFromWebhook(subscription);
   subscription = await findSubscription(razorpaySubscriptionId);
   const amountPaid = toMinor(invoice.amount_paid) ?? toMinor(payment.amount) ?? toMinor(invoice.amount);
   if (amountPaid === null || amountPaid <= 0) {
@@ -933,6 +1043,9 @@ async function handleSubscriptionLifecycle(event) {
   await updateSubscription(subscription.id, changes);
   if (eventName === "subscription.updated") {
     await reconcileSubscriptionPlanChange(razorpaySubscriptionId);
+  }
+  if (eventName === "subscription.activated") {
+    await completeUpgradeCheckoutFromWebhook(subscription);
   }
   // Sync only after lifecycle and any plan reconciliation writes complete.
   await syncCompanySubscriptionSnapshot(subscription.id);
