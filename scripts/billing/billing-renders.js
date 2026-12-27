@@ -517,6 +517,7 @@ export function renderBillingSummary() {
 export function renderPaymentMethod() {
     const visual = document.getElementById('paymentCardVisual');
     const modalVisual = document.getElementById('modalCurrentPaymentCardVisual');
+    if (!visual && !modalVisual) return;
     const pm = state.paymentMethod || {};
 
     let visualClass = 'payment-card-visual';

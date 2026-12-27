@@ -25,7 +25,6 @@
         rendersModule,
         modalAddonsModule,
         modalCancelModule,
-        modalPaymentModule,
         modalInvoiceModule,
         apiModule
     ] = await Promise.all([
@@ -34,7 +33,6 @@
         import('./scripts/billing/billing-renders.js'),
         import('./scripts/billing/billing-modal-addons.js'),
         import('./scripts/billing/billing-modal-cancel.js'),
-        import('./scripts/billing/billing-modal-payment.js'),
         import('./scripts/billing/billing-modal-invoice.js'),
         import('./scripts/billing/billing-api.js')
     ]);
@@ -44,7 +42,6 @@
     const { initRenders, renderAll, closeModal } = rendersModule;
     const { initModalAddons, openAddAddonModal, bindManageAddonsEvents } = modalAddonsModule;
     const { initModalCancel, openCancelSubscriptionModal, handleRenewSubscription, bindCancelModalEvents } = modalCancelModule;
-    const { initModalPayment, bindPaymentModalEvents } = modalPaymentModule;
     const { initModalInvoice, openInvoiceModal, bindInvoiceModalEvents } = modalInvoiceModule;
     const { initApi, loadActiveSubscriptionOnce } = apiModule;
 
@@ -84,13 +81,7 @@
             activeAddonsCountBadge: document.getElementById('activeAddonsCountBadge'),
             activeAddonsTotalVal: document.getElementById('activeAddonsTotalVal'),
 
-            // Row 2: Payment Method (Full Width)
-            cardMaskDisplay: document.getElementById('cardMaskDisplay'),
-            cardHolderDisplay: document.getElementById('cardHolderDisplay'),
-            cardExpiryDisplay: document.getElementById('cardExpiryDisplay'),
-            cardNetworkLabel: document.getElementById('cardNetworkLabel'),
-
-            // Row 3: History
+            // Row 2: History
             paymentHistoryBody: document.getElementById('paymentHistoryBody'),
 
             // Bottom
@@ -117,21 +108,6 @@
             cancelOtherFeedback: document.getElementById('cancelOtherFeedback'),
             cancelOtherTextarea: document.getElementById('cancelOtherTextarea'),
 
-            // Modal: Change Payment Method
-            modalChangePayment: document.getElementById('modalChangePayment'),
-            inputCardHolder: document.getElementById('inputCardHolder'),
-            inputCardNumber: document.getElementById('inputCardNumber'),
-            inputCardExpiry: document.getElementById('inputCardExpiry'),
-            inputCardCvv: document.getElementById('inputCardCvv'),
-            inputCardBrandBadge: document.getElementById('inputCardBrandBadge'),
-            paymentMethodTabs: document.getElementById('paymentMethodTabs'),
-            inputUpiId: document.getElementById('inputUpiId'),
-            upiAppGrid: document.getElementById('upiAppGrid'),
-            upiHandlesRow: document.getElementById('upiHandlesRow'),
-            bankSelectorGrid: document.getElementById('bankSelectorGrid'),
-            selectOtherBank: document.getElementById('selectOtherBank'),
-            btnSavePaymentMethod: document.getElementById('btnSavePaymentMethod'),
-
             // Modal: View Invoice
             modalViewInvoice: document.getElementById('modalViewInvoice'),
             invoiceModalTitle: document.getElementById('invoiceModalTitle'),
@@ -154,14 +130,12 @@
         initRenders(dom);
         initModalAddons(dom);
         initModalCancel(dom);
-        initModalPayment(dom);
         initModalInvoice(dom);
         initApi(renderCallbacks);
 
         // Bind all static event listeners
         bindManageAddonsEvents();
         bindCancelModalEvents();
-        bindPaymentModalEvents();
         bindInvoiceModalEvents();
 
         // Global Modal Close Listeners (Backdrop + data-close-modal)
