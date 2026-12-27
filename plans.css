@@ -377,3 +377,244 @@
         font-size: 2rem;
     }
 }
+
+/* ============================================================
+   Plan Change / Downgrade Confirmation Dialog
+   ============================================================ */
+
+dialog.plan-change-dialog {
+    margin: auto;
+    padding: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+    color: #0f172a;
+    width: min(560px, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.25);
+    font-family: inherit;
+}
+
+dialog.plan-change-dialog[open] {
+    display: block;
+}
+
+dialog.plan-change-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.plan-change-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.plan-change-dialog-inner {
+    padding: 1.5rem 1.75rem 1.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.05rem;
+}
+
+.plan-change-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.plan-change-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.015em;
+}
+
+.plan-change-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.plan-change-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.plan-change-badge--downgrade {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.plan-change-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 9999px;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.plan-change-close:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.plan-change-close:focus-visible {
+    outline: 2px solid #94a3b8;
+    outline-offset: 2px;
+}
+
+.plan-change-compare {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.plan-change-tier {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.plan-change-tier-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.plan-change-tier-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+}
+
+.plan-change-tier-price {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.plan-change-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.15rem 0;
+    color: #64748b;
+}
+
+.plan-change-divider {
+    height: 1px;
+    background: #e2e8f0;
+    width: 100%;
+}
+
+.plan-change-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.plan-change-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.92rem;
+}
+
+.plan-change-row-label {
+    color: #64748b;
+    font-weight: 400;
+}
+
+.plan-change-row-value {
+    color: #0f172a;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.plan-change-note {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #64748b;
+}
+
+.plan-change-feedback {
+    display: none;
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.plan-change-feedback.is-info {
+    display: block;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.plan-change-feedback.is-success {
+    display: block;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.plan-change-confirm-btn {
+    width: 100%;
+    padding: 0.8rem 1.25rem;
+    border-radius: 9999px;
+    border: none;
+    background: #0f172a;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+}
+
+.plan-change-confirm-btn:hover:not(:disabled) {
+    background: #1e293b;
+    transform: translateY(-1px);
+}
+
+.plan-change-confirm-btn:focus-visible {
+    outline: 2px solid #0f172a;
+    outline-offset: 2px;
+}
+
+.plan-change-confirm-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+    .plan-change-dialog-inner {
+        padding: 1.25rem 1.25rem 1.35rem;
+    }
+
+    .plan-change-row {
+        font-size: 0.86rem;
+    }
+}
