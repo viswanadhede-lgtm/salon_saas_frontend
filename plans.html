@@ -269,11 +269,53 @@
                 You'll continue enjoying all current plan features until your current billing period ends. New plan features and pricing will apply from your next billing cycle.
             </p>
 
-            <div class="plan-change-feedback" id="dgFeedbackMsg" role="status" aria-live="polite"></div>
-
             <button type="button" class="plan-change-confirm-btn" id="btnConfirmDowngrade">
                 Confirm downgrade
             </button>
+        </div>
+    </dialog>
+
+    <!-- Downgrade Scheduled Success Modal (Native Top-Layer Dialog) -->
+    <dialog id="downgradeSuccessDialog" class="plan-change-dialog plan-change-dialog--success" closedby="any" aria-labelledby="downgradeSuccessTitle">
+        <div class="plan-change-dialog-inner plan-change-dialog-inner--success">
+            <button type="button" class="plan-change-close plan-change-close--floating" id="btnCloseDowngradeSuccessDialog" aria-label="Close confirmation modal" autofocus>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+
+            <div class="downgrade-success-hero">
+                <div class="downgrade-success-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <h1 id="downgradeSuccessTitle" class="downgrade-success-title">Downgrade scheduled successfully</h1>
+                <p class="downgrade-success-subtitle">Your subscription change has been confirmed.</p>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <div class="plan-change-summary">
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Current plan</span>
+                    <strong class="plan-change-row-value" id="dgSuccessCurrentPlan">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Scheduled plan</span>
+                    <strong class="plan-change-row-value" id="dgSuccessScheduledPlan">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Effective date</span>
+                    <strong class="plan-change-row-value" id="dgSuccessEffectiveDate">—</strong>
+                </div>
+                <div class="plan-change-row">
+                    <span class="plan-change-row-label">Next renewal amount</span>
+                    <strong class="plan-change-row-value" id="dgSuccessNextRenewal">—</strong>
+                </div>
+            </div>
+
+            <div class="plan-change-divider"></div>
+
+            <p class="plan-change-note" id="dgSuccessNote">
+                You can continue using all current plan features until your current billing period ends. Your new plan will take effect from the next billing cycle.
+            </p>
         </div>
     </dialog>
 

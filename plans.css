@@ -557,29 +557,6 @@ dialog.plan-change-dialog::backdrop {
     color: #64748b;
 }
 
-.plan-change-feedback {
-    display: none;
-    padding: 0.65rem 0.9rem;
-    border-radius: 10px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    line-height: 1.4;
-}
-
-.plan-change-feedback.is-info {
-    display: block;
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-}
-
-.plan-change-feedback.is-success {
-    display: block;
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-}
-
 .plan-change-confirm-btn {
     width: 100%;
     padding: 0.8rem 1.25rem;
@@ -607,6 +584,59 @@ dialog.plan-change-dialog::backdrop {
 .plan-change-confirm-btn:disabled {
     opacity: 0.65;
     cursor: not-allowed;
+}
+
+/* Downgrade Scheduled Success Dialog */
+dialog.plan-change-dialog--success {
+    width: min(620px, calc(100vw - 2rem));
+}
+
+.plan-change-dialog-inner--success {
+    position: relative;
+    padding: 1.65rem 1.75rem 1.55rem;
+    gap: 1.15rem;
+}
+
+.plan-change-close--floating {
+    position: absolute;
+    top: 0.9rem;
+    right: 0.9rem;
+}
+
+.downgrade-success-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.45rem;
+    padding-top: 0.15rem;
+}
+
+.downgrade-success-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: #066d2e;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.2rem;
+}
+
+.downgrade-success-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+}
+
+.downgrade-success-subtitle {
+    margin: 0;
+    font-size: 0.88rem;
+    color: #64748b;
+    line-height: 1.4;
 }
 
 @media (max-width: 480px) {

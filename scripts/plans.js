@@ -192,16 +192,10 @@ async function fetchCurrentSubscription(supabase, companyId) {
     return null;
 }
 
-function setupDowngradeDialog() {
-    const dialog = document.getElementById('downgradeConfirmDialog');
-    if (!dialog) return null;
+function bindDialogDismissBehavior(dialog, closeBtn) {
+    if (!dialog) return;
 
-    const btnClose = document.getElementById('btnClosePlanChangeDialog');
-    const btnConfirm = document.getElementById('btnConfirmDowngrade');
-    const feedbackEl = document.getElementById('dgFeedbackMsg');
-
-    // Close handler & returnValue reset per dialog best practices
-    btnClose?.addEventListener('click', () => {
+    closeBtn?.addEventListener('click', () => {
         dialog.close('cancel');
     });
 
@@ -225,15 +219,55 @@ function setupDowngradeDialog() {
             }
         });
     }
+}
+
+function setupDowngradeDialog() {
+    const dialog = document.getElementById('downgradeConfirmDialog');
+    const successDialog = document.getElementById('downgradeSuccessDialog');
+    if (!dialog) return null;
+
+    const btnClose = document.getElementById('btnClosePlanChangeDialog');
+    const btnCloseSuccess = document.getElementById('btnCloseDowngradeSuccessDialog');
+    const btnConfirm = document.getElementById('btnConfirmDowngrade');
+
+    bindDialogDismissBehavior(dialog, btnClose);
+    bindDialogDismissBehavior(successDialog, btnCloseSuccess);
+
+    const setElText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
 
     let pendingDowngrade = null;
+    let isSubmitting = false;
 
     btnConfirm?.addEventListener('click', () => {
-        if (!pendingDowngrade) return;
-        const { newPlanUpper, effectiveDateText } = pendingDowngrade;
-        if (feedbackEl) {
-            feedbackEl.textContent = `Frontend confirmation ready for downgrade to ${newPlanUpper} (effective ${effectiveDateText}). Backend scheduling will be connected next.`;
-            feedbackEl.className = 'plan-change-feedback is-info';
+        if (!pendingDowngrade || isSubmitting || btnConfirm.disabled) return;
+
+        isSubmitting = true;
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = 'Scheduling downgrade...';
+
+        const {
+            currentPlanUpper,
+            newPlanUpper,
+            newPrice,
+            cycleUnit,
+            effectiveDateText
+        } = pendingDowngrade;
+
+        setElText('dgSuccessCurrentPlan', currentPlanUpper);
+        setElText('dgSuccessScheduledPlan', newPlanUpper);
+        setElText('dgSuccessEffectiveDate', effectiveDateText);
+        setElText('dgSuccessNextRenewal', `${fmtRupees(newPrice)}/${cycleUnit}`);
+        setElText(
+            'dgSuccessNote',
+            `You can continue using all ${currentPlanUpper} features until your current billing period ends. Your ${newPlanUpper} plan will take effect from the next billing cycle.`
+        );
+
+        dialog.close('confirmed');
+        if (successDialog && typeof successDialog.showModal === 'function') {
+            successDialog.showModal();
         }
     });
 
@@ -254,13 +288,16 @@ function setupDowngradeDialog() {
             pendingDowngrade = {
                 currentPlanUpper: currentUpper,
                 newPlanUpper: newUpper,
+                newPrice,
+                cycleUnit,
                 effectiveDateText: dateLabel
             };
 
-            const setElText = (id, text) => {
-                const el = document.getElementById(id);
-                if (el) el.textContent = text;
-            };
+            isSubmitting = false;
+            if (btnConfirm) {
+                btnConfirm.disabled = false;
+                btnConfirm.textContent = 'Confirm downgrade';
+            }
 
             setElText('dgCurrentPlanName', currentUpper);
             setElText('dgCurrentPlanPrice', `${fmtRupees(currentPrice)}/${cycleUnit}`);
@@ -274,11 +311,6 @@ function setupDowngradeDialog() {
                 'dgScheduleNote',
                 `You'll continue enjoying all ${currentUpper} features until your current billing period ends. ${newUpper} features and pricing will apply from your next billing cycle.`
             );
-
-            if (feedbackEl) {
-                feedbackEl.textContent = '';
-                feedbackEl.className = 'plan-change-feedback';
-            }
 
             if (typeof dialog.showModal === 'function') {
                 dialog.showModal();
