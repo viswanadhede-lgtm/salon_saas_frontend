@@ -274,7 +274,7 @@ Deno.serve(async (req) => {
         supabaseAdmin
           .schema("platform")
           .from("plans")
-          .select("plan_id, plan_name, price_monthly, price_yearly, razorpay_plan_id_monthly, razorpay_plan_id_yearly, currency, status")
+          .select("plan_id, plan_name, price_monthly, price_yearly, razorpay_plan_id_monthly, razorpay_plan_id_yearly, status")
           .eq("plan_id", newPlanId)
           .maybeSingle(),
         supabaseAdmin
@@ -319,7 +319,7 @@ Deno.serve(async (req) => {
         }, 400);
       }
 
-      const expectedCurrency = String(newPlan.currency || DEFAULT_CURRENCY).trim().toUpperCase();
+      const expectedCurrency = String(oldSub.currency || DEFAULT_CURRENCY).trim().toUpperCase();
       if (expectedCurrency !== "INR") {
         return jsonResponse({ error: "Only INR subscriptions are supported currently" }, 400);
       }
