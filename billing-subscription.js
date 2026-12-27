@@ -71,9 +71,9 @@
             planTrialBannerText: document.getElementById('planTrialBannerText'),
             planSubNotice: document.getElementById('planSubNotice'),
             planMetaGrid: document.getElementById('planMetaGrid'),
-            metaStatus: document.getElementById('metaStatus'),
-            metaStartDate: document.getElementById('metaStartDate'),
-            metaValidUntil: document.getElementById('metaValidUntil'),
+            metaBillingCycleLabel: document.getElementById('metaBillingCycleLabel'),
+            metaBillingCycle: document.getElementById('metaBillingCycle'),
+            metaNextRenewalLabel: document.getElementById('metaNextRenewalLabel'),
             metaNextBilling: document.getElementById('metaNextBilling'),
             planActionsContainer: document.getElementById('planActionsContainer'),
 

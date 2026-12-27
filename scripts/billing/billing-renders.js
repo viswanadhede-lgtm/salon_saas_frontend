@@ -29,32 +29,43 @@ export function openModal(modalEl) {
 // ── Plan Card ─────────────────────────────────────────────────
 
 export function renderCurrentPlan(handleRenewSubscription) {
+    const rawName = (state.plan.name || '').trim();
+    const shortTierName = rawName ? rawName.replace(/\s+plan$/i, '').toUpperCase() : '—';
+    const cycleDisplay = (state.plan.cycle === 'annual' || state.plan.cycle === 'annually' || state.plan.cycle === 'yearly')
+        ? 'Annual'
+        : 'Monthly';
+
     if (state.currentMode === 'noplan') {
         if (dom.currentPlanCard) dom.currentPlanCard.className = 'billing-plan-card billing-plan-card--noplan';
-        dom.planNameBadge.textContent = 'NO ACTIVE PLAN';
+        if (dom.planNameBadge) dom.planNameBadge.textContent = 'NO PLAN';
         if (dom.headerPlanBadge) dom.headerPlanBadge.textContent = 'No Plan';
 
-        dom.planStatusPill.className = 'status-pill is-unsubscribed';
-        dom.planStatusText.textContent = 'Not subscribed';
+        if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-unsubscribed';
+        if (dom.planStatusText) dom.planStatusText.textContent = 'NO ACTIVE PLAN';
 
-        dom.planPriceBlock.innerHTML = `
-            <span class="plan-price-amount">—</span>
-            <span class="plan-price-frequency" style="color: var(--text-muted);">No subscription</span>
-        `;
+        if (dom.planPriceBlock) {
+            dom.planPriceBlock.innerHTML = `
+                <span class="plan-price-amount">—</span>
+                <span class="plan-price-frequency">No subscription</span>
+            `;
+        }
 
         if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
 
-        dom.planSubNotice.style.display = 'block';
-        dom.planSubNotice.textContent = 'Choose a plan to start managing your salon digital operations.';
+        if (dom.planSubNotice) {
+            dom.planSubNotice.style.display = 'block';
+            dom.planSubNotice.textContent = 'Choose a plan to start managing your salon digital operations.';
+        }
 
-        dom.planMetaGrid.style.display = 'none';
+        if (dom.planMetaGrid) dom.planMetaGrid.style.display = 'none';
 
-        dom.planActionsContainer.innerHTML = `
-            <button type="button" class="btn-plain btn-plain-primary" onclick="window.location.href='plans.html'">
-                <i data-feather="check-circle"></i>
-                <span>Choose Plan</span>
-            </button>
-        `;
+        if (dom.planActionsContainer) {
+            dom.planActionsContainer.innerHTML = `
+                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html'">
+                    Choose Plan
+                </button>
+            `;
+        }
         if (window.feather) feather.replace();
         return;
     }
@@ -63,117 +74,129 @@ export function renderCurrentPlan(handleRenewSubscription) {
     if (state.currentMode === 'trialCancelled') {
         if (dom.currentPlanCard) dom.currentPlanCard.className = 'billing-plan-card billing-plan-card--cancelled';
 
-        const planDisplayName = state.plan.name || '—';
-        dom.planNameBadge.textContent = planDisplayName === '—' ? '—' : (planDisplayName.toLowerCase().includes('plan') ? planDisplayName : `${planDisplayName} Plan`);
+        const planDisplayName = rawName || '—';
+        if (dom.planNameBadge) dom.planNameBadge.textContent = shortTierName;
         if (dom.headerPlanBadge) dom.headerPlanBadge.textContent = planDisplayName;
 
-        if (!state.plan.name && !state.plan.price) {
-            dom.planPriceBlock.innerHTML = `<span class="plan-price-amount">—</span><span class="plan-price-frequency"></span>`;
-        } else {
-            const cycleLabel = (state.plan.cycle === 'annual' || state.plan.cycle === 'annually' || state.plan.cycle === 'yearly') ? '/ year' : '/ month';
-            dom.planPriceBlock.innerHTML = `
-                <span class="plan-price-amount">${fmtCurrency(state.plan.price)}</span>
-                <span class="plan-price-frequency">${cycleLabel}</span>
-            `;
+        if (dom.planPriceBlock) {
+            if (!state.plan.name && !state.plan.price) {
+                dom.planPriceBlock.innerHTML = `<span class="plan-price-amount">—</span><span class="plan-price-frequency"></span>`;
+            } else {
+                const cycleLabel = cycleDisplay === 'Annual' ? '/ year' : '/ month';
+                dom.planPriceBlock.innerHTML = `
+                    <span class="plan-price-amount">${fmtCurrency(state.plan.price)}</span>
+                    <span class="plan-price-frequency">${cycleLabel}</span>
+                `;
+            }
         }
 
-        dom.planStatusPill.className = 'status-pill is-unsubscribed';
-        dom.planStatusText.textContent = 'Trial Ended';
+        if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-unsubscribed';
+        if (dom.planStatusText) dom.planStatusText.textContent = 'TRIAL ENDED';
 
-        dom.planSubNotice.style.display = 'block';
-        dom.planSubNotice.textContent = 'Your free trial has been cancelled. Subscribe to a plan to restore full access.';
+        if (dom.planSubNotice) {
+            dom.planSubNotice.style.display = 'block';
+            dom.planSubNotice.textContent = 'Your free trial has been cancelled. Subscribe to restore full access.';
+        }
 
         if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
 
-        dom.planMetaGrid.style.display = 'grid';
-        dom.metaStatus.textContent = 'Trial Cancelled';
-        dom.metaStartDate.textContent = state.plan.startDate || '—';
-        dom.metaValidUntil.textContent = state.plan.cancelledAt ? formatDateDisplay(state.plan.cancelledAt) : (state.plan.validUntil || '—');
-        dom.metaNextBilling.textContent = 'None';
+        if (dom.planMetaGrid) dom.planMetaGrid.style.display = 'grid';
+        if (dom.metaBillingCycleLabel) dom.metaBillingCycleLabel.textContent = 'Billing cycle';
+        if (dom.metaBillingCycle) dom.metaBillingCycle.textContent = cycleDisplay;
+        if (dom.metaNextRenewalLabel) dom.metaNextRenewalLabel.textContent = 'Ended on';
+        if (dom.metaNextBilling) {
+            dom.metaNextBilling.textContent = state.plan.cancelledAt
+                ? formatDateDisplay(state.plan.cancelledAt)
+                : (state.plan.validUntil || '—');
+        }
 
-        dom.planActionsContainer.innerHTML = `
-            <button type="button" class="btn-plain btn-plain-primary" onclick="window.location.href='plans.html'">
-                <i data-feather="check-circle"></i>
-                <span>Choose Plan</span>
-            </button>
-        `;
-
-        const metaAutoRenew = document.getElementById('metaAutoRenew');
-        if (metaAutoRenew) metaAutoRenew.textContent = 'Auto-renew disabled';
+        if (dom.planActionsContainer) {
+            dom.planActionsContainer.innerHTML = `
+                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html'">
+                    Choose Plan
+                </button>
+            `;
+        }
 
         if (window.feather) feather.replace();
         return;
     }
 
     // Active or Cancelled (paid subscription)
-    dom.planMetaGrid.style.display = 'grid';
-    const planDisplayName = state.plan.name || '—';
-    dom.planNameBadge.textContent = planDisplayName === '—' ? '—' : (planDisplayName.toLowerCase().includes('plan') ? planDisplayName : `${planDisplayName} Plan`);
+    if (dom.planMetaGrid) dom.planMetaGrid.style.display = 'grid';
+    const planDisplayName = rawName || '—';
+    if (dom.planNameBadge) dom.planNameBadge.textContent = shortTierName;
     if (dom.headerPlanBadge) dom.headerPlanBadge.textContent = planDisplayName;
 
-    if (!state.plan.name && !state.plan.price) {
-        dom.planPriceBlock.innerHTML = `
-            <span class="plan-price-amount">—</span>
-            <span class="plan-price-frequency"></span>
-        `;
-    } else {
-        const cycleLabel = (state.plan.cycle === 'annual' || state.plan.cycle === 'annually' || state.plan.cycle === 'yearly') ? '/ year' : '/ month';
-        dom.planPriceBlock.innerHTML = `
-            <span class="plan-price-amount">${fmtCurrency(state.plan.price)}</span>
-            <span class="plan-price-frequency">${cycleLabel}</span>
-        `;
+    if (dom.planPriceBlock) {
+        if (!state.plan.name && !state.plan.price) {
+            dom.planPriceBlock.innerHTML = `
+                <span class="plan-price-amount">—</span>
+                <span class="plan-price-frequency"></span>
+            `;
+        } else {
+            const cycleLabel = cycleDisplay === 'Annual' ? '/ year' : '/ month';
+            dom.planPriceBlock.innerHTML = `
+                <span class="plan-price-amount">${fmtCurrency(state.plan.price)}</span>
+                <span class="plan-price-frequency">${cycleLabel}</span>
+            `;
+        }
     }
 
     const isTrial = state.plan.isTrial === true;
     const trialEndDate = state.plan.trialEndAt ? formatDateDisplay(state.plan.trialEndAt) : state.plan.validUntil;
 
+    if (dom.metaBillingCycleLabel) dom.metaBillingCycleLabel.textContent = 'Billing cycle';
+    if (dom.metaBillingCycle) dom.metaBillingCycle.textContent = cycleDisplay;
+
     if (state.currentMode === 'cancelled' || state.plan.status?.toLowerCase() === 'cancelled') {
         if (dom.currentPlanCard) dom.currentPlanCard.className = 'billing-plan-card billing-plan-card--cancelled';
-        dom.planStatusPill.className = 'status-pill is-cancelling';
-        dom.planStatusText.textContent = 'Scheduled for cancellation';
+        if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-cancelling';
+        if (dom.planStatusText) dom.planStatusText.textContent = 'CANCELLING';
 
         if (isTrial) {
-            dom.planSubNotice.style.display = 'block';
-            dom.planSubNotice.textContent = trialEndDate && trialEndDate !== '—'
-                ? `Your trial remains active until ${trialEndDate}. You will not be charged.`
-                : 'Your trial is scheduled for cancellation.';
-
-            dom.metaStatus.textContent = 'Scheduled for cancellation';
+            if (dom.planSubNotice) {
+                dom.planSubNotice.style.display = 'block';
+                dom.planSubNotice.textContent = trialEndDate && trialEndDate !== '—'
+                    ? `Your trial remains active until ${trialEndDate}. You will not be charged.`
+                    : 'Your trial is scheduled for cancellation.';
+            }
 
             if (dom.planTrialBanner) {
                 dom.planTrialBanner.style.display = 'flex';
                 if (dom.planTrialBannerText) {
-                    dom.planTrialBannerText.textContent = `Your free trial ends on ${trialEndDate || '—'}. Your subscription is scheduled for cancellation and will not be charged.`;
+                    dom.planTrialBannerText.textContent = `Your free trial ends on ${trialEndDate || '—'}. You will not be charged.`;
                 }
             }
         } else {
-            dom.planSubNotice.style.display = 'block';
-            dom.planSubNotice.textContent = state.plan.validUntil && state.plan.validUntil !== '—'
-                ? `Your subscription remains active until ${state.plan.validUntil}.`
-                : 'Your subscription is scheduled for cancellation.';
-
-            dom.metaStatus.textContent = 'Scheduled for cancellation';
+            if (dom.planSubNotice) {
+                dom.planSubNotice.style.display = 'block';
+                dom.planSubNotice.textContent = state.plan.validUntil && state.plan.validUntil !== '—'
+                    ? `Your subscription remains active until ${state.plan.validUntil}.`
+                    : 'Your subscription is scheduled for cancellation.';
+            }
 
             if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
         }
 
-        dom.metaStartDate.textContent = state.plan.startDate || '—';
-        dom.metaValidUntil.textContent = (isTrial && trialEndDate) ? trialEndDate : (state.plan.validUntil || '—');
-        dom.metaNextBilling.textContent = 'None';
+        if (dom.metaNextRenewalLabel) dom.metaNextRenewalLabel.textContent = 'Ends on';
+        if (dom.metaNextBilling) {
+            dom.metaNextBilling.textContent = (isTrial && trialEndDate) ? trialEndDate : (state.plan.validUntil || '—');
+        }
 
-        dom.planActionsContainer.innerHTML = '';
+        if (dom.planActionsContainer) dom.planActionsContainer.innerHTML = '';
     } else {
         // State: Active / Trial
         if (dom.currentPlanCard) dom.currentPlanCard.className = 'billing-plan-card billing-plan-card--active';
 
         if (isTrial) {
-            dom.planStatusPill.className = 'status-pill is-trial';
-            dom.planStatusText.textContent = 'Free Trial';
+            if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-trial';
+            if (dom.planStatusText) dom.planStatusText.textContent = 'FREE TRIAL';
 
-            dom.planSubNotice.style.display = 'block';
-            dom.planSubNotice.textContent = 'You are currently on a 7-day free trial.';
-
-            dom.metaStatus.textContent = 'Free Trial';
+            if (dom.planSubNotice) {
+                dom.planSubNotice.style.display = 'block';
+                dom.planSubNotice.textContent = 'You are currently on a 7-day free trial.';
+            }
 
             if (dom.planTrialBanner) {
                 dom.planTrialBanner.style.display = 'flex';
@@ -181,39 +204,46 @@ export function renderCurrentPlan(handleRenewSubscription) {
                     dom.planTrialBannerText.textContent = `Your free trial ends on ${trialEndDate || '—'}. First charge on ${trialEndDate || '—'}.`;
                 }
             }
+
+            if (dom.metaNextRenewalLabel) dom.metaNextRenewalLabel.textContent = 'Trial ends';
+            if (dom.metaNextBilling) dom.metaNextBilling.textContent = trialEndDate || '—';
         } else {
-            dom.planStatusPill.className = 'status-pill is-active';
-            dom.planStatusText.textContent = state.plan.status || 'Active';
+            if (dom.planStatusPill) dom.planStatusPill.className = 'status-pill is-active';
+            if (dom.planStatusText) {
+                const stUpper = (state.plan.status || 'Active').trim().toUpperCase();
+                dom.planStatusText.textContent = stUpper === 'ACTIVE' ? 'ACTIVE PLAN' : stUpper;
+            }
 
-            dom.planSubNotice.style.display = 'block';
-            dom.planSubNotice.textContent = state.plan.autoRenew === false
-                ? 'Your current plan and subscription details (Auto-renew disabled)'
-                : 'Your current plan and subscription details';
-
-            dom.metaStatus.textContent = state.plan.status || '—';
+            if (dom.planSubNotice) {
+                dom.planSubNotice.style.display = 'block';
+                dom.planSubNotice.textContent = state.plan.autoRenew === false
+                    ? 'Your current subscription (Auto-renew disabled)'
+                    : 'Your current subscription';
+            }
 
             if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
+
+            if (dom.metaNextRenewalLabel) {
+                dom.metaNextRenewalLabel.textContent = state.plan.autoRenew === false ? 'Ends on' : 'Next renewal';
+            }
+            if (dom.metaNextBilling) {
+                dom.metaNextBilling.textContent = state.plan.autoRenew === false
+                    ? (state.plan.validUntil && state.plan.validUntil !== '—' ? state.plan.validUntil : 'None')
+                    : (state.plan.nextBillingDate && state.plan.nextBillingDate !== 'None'
+                        ? state.plan.nextBillingDate
+                        : (state.plan.validUntil || '—'));
+            }
         }
 
-        dom.metaStartDate.textContent = state.plan.startDate || '—';
-        dom.metaValidUntil.textContent = (isTrial && trialEndDate) ? trialEndDate : (state.plan.validUntil || '—');
-        dom.metaNextBilling.textContent = state.plan.autoRenew === false
-            ? (state.plan.nextBillingDate && state.plan.nextBillingDate !== 'None' ? `${state.plan.nextBillingDate} (No renewal)` : 'None')
-            : (isTrial && trialEndDate ? trialEndDate : (state.plan.nextBillingDate || '—'));
-
-        const currentPlanParam = encodeURIComponent((state.plan.name || '').toLowerCase().replace(/\s+plan$/, ''));
+        const currentPlanParam = encodeURIComponent(rawName.toLowerCase().replace(/\s+plan$/, ''));
         const changePlanHref = currentPlanParam ? `plans.html?current=${currentPlanParam}` : 'plans.html';
-        dom.planActionsContainer.innerHTML = `
-            <button type="button" class="btn-plain btn-plain-primary" id="btnChangePlan" onclick="window.location.href='${changePlanHref}'">
-                <i data-feather="refresh-cw"></i>
-                <span>Change Plan</span>
-            </button>
-        `;
-    }
-
-    const metaAutoRenew = document.getElementById('metaAutoRenew');
-    if (metaAutoRenew) {
-        metaAutoRenew.textContent = state.plan.autoRenew ? 'Auto-renew enabled' : 'Auto-renew disabled';
+        if (dom.planActionsContainer) {
+            dom.planActionsContainer.innerHTML = `
+                <button type="button" class="btn-plan-change" id="btnChangePlan" onclick="window.location.href='${changePlanHref}'">
+                    Change Plan
+                </button>
+            `;
+        }
     }
 
     if (window.feather) feather.replace();

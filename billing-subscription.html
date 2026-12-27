@@ -44,17 +44,13 @@
                 <!-- ROW 1: Current Plan + Active Add-ons -->
                 <div class="billing-row-2col">
                     <!-- Current Plan Card -->
-                    <div class="billing-plan-card" id="currentPlanCard">
+                    <div class="billing-plan-card billing-plan-card--active" id="currentPlanCard">
                         <div>
                             <div class="plan-header-top">
-                                <div class="plan-badge" id="planBadge">
-                                    <i data-feather="zap"></i>
-                                    <span id="planNameBadge">—</span>
-                                </div>
                                 <span class="status-pill is-active" id="planStatusPill">
-                                    <span class="status-indicator-dot"></span>
                                     <span id="planStatusText">—</span>
                                 </span>
+                                <span class="plan-tier-label" id="planNameBadge">—</span>
                             </div>
 
                             <div class="plan-price-block" id="planPriceBlock">
@@ -62,38 +58,29 @@
                                 <span class="plan-price-frequency" id="planPricePeriod"></span>
                             </div>
 
+                            <p class="plan-sub-notice" id="planSubNotice">Your current subscription</p>
+
                             <!-- Trial Banner (hidden by default, shown when state.plan.isTrial === true) -->
                             <div class="plan-trial-banner" id="planTrialBanner" style="display: none;">
                                 <i data-feather="clock"></i>
                                 <span id="planTrialBannerText">Your free trial ends on —. First charge on —.</span>
                             </div>
 
-                            <p class="billing-card-subtitle" id="planSubNotice" style="margin-top: 0.5rem; margin-bottom: 0; font-size: 0.95rem; font-weight: 600;">Your current plan and subscription details</p>
-
                             <div class="plan-meta-grid" id="planMetaGrid">
                                 <div class="meta-field-item">
-                                    <span class="meta-field-label">Status</span>
-                                    <span class="meta-field-value" id="metaStatus">—</span>
+                                    <span class="meta-field-label" id="metaBillingCycleLabel">Billing cycle</span>
+                                    <span class="meta-field-value" id="metaBillingCycle">—</span>
                                 </div>
                                 <div class="meta-field-item">
-                                    <span class="meta-field-label">Start Date</span>
-                                    <span class="meta-field-value" id="metaStartDate">—</span>
-                                </div>
-                                <div class="meta-field-item">
-                                    <span class="meta-field-label">Ends On</span>
-                                    <span class="meta-field-value" id="metaValidUntil">—</span>
-                                </div>
-                                <div class="meta-field-item">
-                                    <span class="meta-field-label">Next Billing Date</span>
+                                    <span class="meta-field-label" id="metaNextRenewalLabel">Next renewal</span>
                                     <span class="meta-field-value" id="metaNextBilling">—</span>
                                 </div>
                             </div>
                         </div>
 
                         <div class="plan-card-actions" id="planActionsContainer">
-                            <button type="button" class="btn-plain btn-plain-primary" id="btnChangePlan" onclick="window.location.href='plans.html'">
-                                <i data-feather="refresh-cw"></i>
-                                <span>Change Plan</span>
+                            <button type="button" class="btn-plan-change" id="btnChangePlan" onclick="window.location.href='plans.html'">
+                                Change Plan
                             </button>
                         </div>
                     </div>
