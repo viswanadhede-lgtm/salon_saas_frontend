@@ -229,9 +229,14 @@ function setupDowngradeDialog() {
     const btnClose = document.getElementById('btnClosePlanChangeDialog');
     const btnCloseSuccess = document.getElementById('btnCloseDowngradeSuccessDialog');
     const btnConfirm = document.getElementById('btnConfirmDowngrade');
+    const btnGoToDashboard = document.getElementById('btnGoToDashboard');
 
     bindDialogDismissBehavior(dialog, btnClose);
     bindDialogDismissBehavior(successDialog, btnCloseSuccess);
+
+    btnGoToDashboard?.addEventListener('click', () => {
+        window.location.href = 'dashboard.html';
+    });
 
     const setElText = (id, text) => {
         const el = document.getElementById(id);
