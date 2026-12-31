@@ -1294,12 +1294,12 @@ async function handleRefundEvent(event) {
   if (!payment) {
     throw new WebhookError(`Payment not found for refund: ${razorpayPaymentId}`, 422);
   }
-  const { data: existingRefund, error: refundLookupError } = await supabaseAdmin.schema("platform").from("payment_refunds").select("id, status").eq("razorpay_refund_id", razorpayRefundId).maybeSingle();
+  const { data: existingRefund, error: refundLookupError } = await supabaseAdmin.schema("platform").from("payment_refunds").select("id, status, processed_at").eq("razorpay_refund_id", razorpayRefundId).maybeSingle();
   if (refundLookupError) {
     console.error("Refund lookup failed:", refundLookupError);
     throw new WebhookError("Failed to check existing refund.");
   }
-  // A processed refund cannot be downgraded by a late event.
+  // A processed refund cannot be downgraded by a late or concurrent event.
   if (existingRefund?.status === "processed" && eventName !== "refund.processed") {
     return;
   }
@@ -1308,7 +1308,9 @@ async function handleRefundEvent(event) {
   if (refundAmount === null || refundAmount <= 0) {
     throw new WebhookError("Refund amount is invalid.", 400);
   }
-  // Save the refund event. The refund ID has a full unique constraint.
+  const now = nowIso();
+  // Save the refund event using state precedence (created < failed / processed)
+  // so concurrent/out-of-order deliveries cannot downgrade a 'processed' row.
   const refundRecord = {
     payment_id: payment.id,
     razorpay_refund_id: razorpayRefundId,
@@ -1317,18 +1319,52 @@ async function handleRefundEvent(event) {
     status: refundStatus,
     reason: refund.notes?.reason || null,
     failure_reason: refund.error_reason || null,
-    processed_at: refundStatus === "processed" ? nowIso() : null,
+    processed_at: refundStatus === "processed" ? (existingRefund?.processed_at || now) : null,
     metadata: {
       razorpay_status: refund.status || null
     },
-    updated_at: nowIso()
+    updated_at: now
   };
-  const { error: refundError } = await supabaseAdmin.schema("platform").from("payment_refunds").upsert(refundRecord, {
-    onConflict: "razorpay_refund_id"
-  });
-  if (refundError) {
-    console.error("Refund upsert failed:", refundError);
-    throw new WebhookError("Failed to record refund.");
+  if (refundStatus === "created") {
+    // Atomic insert-only: if refund.processed or refund.failed already wrote this row, do nothing.
+    const { error: refundError } = await supabaseAdmin.schema("platform").from("payment_refunds").upsert(refundRecord, {
+      onConflict: "razorpay_refund_id",
+      ignoreDuplicates: true
+    });
+    if (refundError) {
+      console.error("Refund insert-if-absent failed:", refundError);
+      throw new WebhookError("Failed to record refund.");
+    }
+  } else if (refundStatus === "failed") {
+    // Never overwrite a row that has already reached 'processed'.
+    const { data: updatedFailedRows, error: failedUpdErr } = await supabaseAdmin.schema("platform").from("payment_refunds").update({
+      status: "failed",
+      failure_reason: refundRecord.failure_reason,
+      metadata: refundRecord.metadata,
+      updated_at: now
+    }).eq("razorpay_refund_id", razorpayRefundId).neq("status", "processed").select("id");
+    if (failedUpdErr) {
+      console.error("Refund failed status update error:", failedUpdErr);
+      throw new WebhookError("Failed to update failed refund.");
+    }
+    if (!updatedFailedRows || updatedFailedRows.length === 0) {
+      const { error: insFailedErr } = await supabaseAdmin.schema("platform").from("payment_refunds").upsert(refundRecord, {
+        onConflict: "razorpay_refund_id",
+        ignoreDuplicates: true
+      });
+      if (insFailedErr) {
+        console.error("Failed refund insert-if-absent failed:", insFailedErr);
+        throw new WebhookError("Failed to record failed refund.");
+      }
+    }
+  } else {
+    const { error: refundError } = await supabaseAdmin.schema("platform").from("payment_refunds").upsert(refundRecord, {
+      onConflict: "razorpay_refund_id"
+    });
+    if (refundError) {
+      console.error("Refund upsert failed:", refundError);
+      throw new WebhookError("Failed to record refund.");
+    }
   }
   // Recalculate processed refunds from the refund ledger.
   const { data: processedRefunds, error: refundsLookupError } = await supabaseAdmin.schema("platform").from("payment_refunds").select("amount_minor").eq("payment_id", payment.id).eq("status", "processed");
@@ -1354,12 +1390,24 @@ async function handleRefundEvent(event) {
   } else if (refundStatus === "created" && payment.refund_status === "failed") {
     refundSummary = "processing";
   }
-  const { error: paymentUpdateError } = await supabaseAdmin.schema("platform").from("payments").update({
+  // Enforce monotonic updates on platform.payments so an out-of-order
+  // refund.created/failed webhook cannot reset a higher already-committed refund total.
+  let paymentUpdateQuery = supabaseAdmin.schema("platform").from("payments").update({
     refunded_amount_minor: totalRefunded,
     refund_status: refundSummary,
     status: paymentStatus,
-    updated_at: nowIso()
+    updated_at: now
   }).eq("id", payment.id);
+  if (totalRefunded === 0) {
+    paymentUpdateQuery = paymentUpdateQuery.eq("refunded_amount_minor", 0).in("refund_status", [
+      "none",
+      "processing",
+      "failed"
+    ]);
+  } else {
+    paymentUpdateQuery = paymentUpdateQuery.lte("refunded_amount_minor", totalRefunded);
+  }
+  const { error: paymentUpdateError } = await paymentUpdateQuery;
   if (paymentUpdateError) {
     console.error("Payment refund summary update failed:", paymentUpdateError);
     throw new WebhookError("Failed to update payment refund summary.");
