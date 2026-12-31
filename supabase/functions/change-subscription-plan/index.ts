@@ -39,6 +39,14 @@ function toMinorUnits(rupees: number) {
   return Math.round(rupees * 100);
 }
 
+function normalizeBillingCycleInput(value: unknown, fallback = "monthly") {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === "monthly") return "monthly";
+  if (raw === "yearly" || raw === "annual" || raw === "annually") return "yearly";
+  return null;
+}
+
 function unixToIso(value: unknown) {
   const num = Number(value);
   if (!Number.isFinite(num) || num <= 0) {
@@ -393,6 +401,11 @@ Deno.serve(async (req) => {
       const meta = asRecord(newSub.metadata);
       const oldSubId = typeof meta.downgrade_from_subscription_id === "string" ? meta.downgrade_from_subscription_id : null;
       const oldRzpSubId = typeof meta.old_razorpay_subscription_id === "string" ? meta.old_razorpay_subscription_id.trim() : "";
+      const isSamePlanCycleSwitch =
+        meta.change_type === "billing_cycle_change" ||
+        (typeof meta.old_plan_id === "string" && meta.old_plan_id === newSub.plan_id);
+      const changeType = isSamePlanCycleSwitch ? "billing_cycle_change" : "downgrade";
+      const flowType = changeType === "billing_cycle_change" ? "cycle_change_checkout" : "downgrade_checkout";
       const scheduledStartIso =
         unixToIso(rzpSubFetch.data.charge_at) ||
         unixToIso(rzpSubFetch.data.start_at) ||
@@ -415,11 +428,12 @@ Deno.serve(async (req) => {
           auto_renew: true,
           cancel_at_cycle_end: false,
           razorpay_customer_id: rzpSubFetch.data.customer_id || newSub.razorpay_customer_id || null,
-          remarks: `Scheduled downgrade mandate verified (${nowIso}); activates on ${scheduledStartIso || "next billing cycle"}`,
+          remarks: `Scheduled ${changeType === "billing_cycle_change" ? "billing cycle switch" : "downgrade"} mandate verified (${nowIso}); activates on ${scheduledStartIso || "next billing cycle"}`,
           metadata: {
             ...meta,
             source: "downgrade-checkout",
-            flow_type: "downgrade_checkout",
+            flow_type: flowType,
+            change_type: changeType,
             razorpay_payment_id: razorpayPaymentId,
             auth_payment_method: effectiveMethod,
             scheduled_start_at: scheduledStartIso,
@@ -506,7 +520,7 @@ Deno.serve(async (req) => {
         if (oldSubRow) {
           const prevRemarks = typeof oldSubRow.remarks === "string" ? oldSubRow.remarks.trim() : "";
           const oldMeta = asRecord(oldSubRow.metadata);
-          const note = `Auto-renewal stopped for cycle end (${scheduledStartIso || oldSubRow.current_period_end_at}): scheduled downgrade to ${savedNewSub.plan_name} (${savedNewSub.id})`;
+          const note = `Auto-renewal stopped for cycle end (${scheduledStartIso || oldSubRow.current_period_end_at}): scheduled ${changeType === "billing_cycle_change" ? "billing cycle switch" : "downgrade"} to ${savedNewSub.plan_name} (${savedNewSub.billing_cycle}) (${savedNewSub.id})`;
           const oldUpdate: Record<string, unknown> = {
             auto_renew: false,
             cancel_at_cycle_end: oldCancelResult.already_terminal ? false : true,
@@ -563,6 +577,7 @@ Deno.serve(async (req) => {
       let scheduledHistoryId: string | null = existingPending?.[0]?.id || null;
       if (!scheduledHistoryId) {
         const cycleNorm = savedNewSub.billing_cycle === "yearly" ? "yearly" : "monthly";
+        const oldCycleNorm = meta.old_billing_cycle === "yearly" ? "yearly" : meta.old_billing_cycle === "monthly" ? "monthly" : cycleNorm;
         const { data: insertedChange, error: histErr } = await supabaseAdmin
           .schema("platform")
           .from("subscription_plan_changes")
@@ -575,12 +590,12 @@ Deno.serve(async (req) => {
               ? meta.old_razorpay_plan_id
               : String(savedNewSub.razorpay_plan_id || ""),
             new_razorpay_plan_id: String(savedNewSub.razorpay_plan_id || ""),
-            old_billing_cycle: meta.old_billing_cycle === "yearly" ? "yearly" : cycleNorm,
+            old_billing_cycle: oldCycleNorm,
             new_billing_cycle: cycleNorm,
             old_amount_minor: Number(meta.old_amount_minor || 0),
             new_amount_minor: Number(savedNewSub.billing_amount_minor || 0),
             currency: String(savedNewSub.currency || "INR").trim().toUpperCase(),
-            change_type: "downgrade",
+            change_type: changeType,
             change_timing: "cycle_end",
             status: "scheduled",
             requested_by: authenticatedUserId,
@@ -595,6 +610,7 @@ Deno.serve(async (req) => {
             },
             metadata: {
               downgrade_flow: "future_subscription_checkout",
+              flow_type: flowType,
               payment_method: effectiveMethod,
               new_subscription_id: savedNewSub.id,
               new_razorpay_subscription_id: dbRzpSubId,
@@ -606,37 +622,42 @@ Deno.serve(async (req) => {
           .single();
 
         if (histErr) {
-          console.warn("Could not insert scheduled downgrade audit record:", histErr);
+          console.warn("Could not insert scheduled plan/cycle change audit record:", histErr);
         } else {
           scheduledHistoryId = insertedChange?.id || null;
         }
       }
 
       // IMPORTANT: Do NOT touch shared.companies or platform.usage_counters today.
-      // The customer keeps current higher-tier access until scheduledStartIso (cycle end).
+      // The customer keeps current plan/cycle until scheduledStartIso (cycle end).
       return jsonResponse({
         success: true,
-        message: "Downgrade mandate authorized and scheduled for the end of the current billing cycle",
+        message: changeType === "billing_cycle_change"
+          ? "Billing cycle switch mandate authorized and scheduled for the end of the current billing cycle"
+          : "Downgrade mandate authorized and scheduled for the end of the current billing cycle",
         change_request_id: scheduledHistoryId,
         local_subscription_id: targetHistorySubId,
         local_new_subscription_id: savedNewSub.id,
         razorpay_subscription_id: dbRzpSubId,
         old_razorpay_subscription_id: oldRzpSubId,
-        change_type: "downgrade",
+        change_type: changeType,
         change_timing: "cycle_end",
+        new_billing_cycle: savedNewSub.billing_cycle,
         payment_method: effectiveMethod,
         status: "scheduled",
         current_plan: {
           plan_id: meta.old_plan_id || null,
-          plan_name: meta.old_plan_name || null
+          plan_name: meta.old_plan_name || null,
+          billing_cycle: meta.old_billing_cycle || null
         },
         requested_plan: {
           plan_id: savedNewSub.plan_id,
-          plan_name: savedNewSub.plan_name
+          plan_name: savedNewSub.plan_name,
+          billing_cycle: savedNewSub.billing_cycle
         },
         effective_at: scheduledStartIso,
         old_subscription_cancel_confirmed: true,
-        note: "Current plan features remain active until the scheduled cycle-end switchover."
+        note: "Current plan and billing cycle remain active until the scheduled switchover date."
       });
     }
 
@@ -645,6 +666,12 @@ Deno.serve(async (req) => {
     // ─────────────────────────────────────────────────────────────────
     const subscriptionId = typeof body.subscription_id === "string" ? body.subscription_id.trim() : "";
     const newPlanId = typeof body.new_plan_id === "string" ? body.new_plan_id.trim() : "";
+    const requestedNewCycle = typeof body.new_billing_cycle === "string" && body.new_billing_cycle.trim()
+      ? normalizeBillingCycleInput(body.new_billing_cycle, "")
+      : "";
+    if (typeof body.new_billing_cycle === "string" && body.new_billing_cycle.trim() && !requestedNewCycle) {
+      return jsonResponse({ error: "new_billing_cycle must be 'monthly' or 'yearly'" }, 400);
+    }
     const customerNotify = body.customer_notify === false ? false : true;
     const customerNameInput = typeof body.customer_name === "string" ? body.customer_name.trim() : "";
     const customerEmailInput = typeof body.customer_email === "string" ? body.customer_email.trim() : "";
@@ -693,9 +720,13 @@ Deno.serve(async (req) => {
     if (!subscription.plan_id || !currentRazorpayPlanId) {
       return jsonResponse({ error: "The current subscription is missing its plan information" }, 400);
     }
-    const billingCycle = subscription.billing_cycle;
-    if (billingCycle !== "monthly" && billingCycle !== "yearly") {
+    const oldBillingCycle = subscription.billing_cycle;
+    if (oldBillingCycle !== "monthly" && oldBillingCycle !== "yearly") {
       return jsonResponse({ error: "Unsupported subscription billing cycle" }, 400);
+    }
+    const newBillingCycle = requestedNewCycle || oldBillingCycle;
+    if (newBillingCycle !== "monthly" && newBillingCycle !== "yearly") {
+      return jsonResponse({ error: "Unsupported target billing cycle" }, 400);
     }
     if (!subscription.current_period_end_at || !Number.isFinite(new Date(subscription.current_period_end_at).getTime())) {
       return jsonResponse({
@@ -729,8 +760,8 @@ Deno.serve(async (req) => {
     if (String(newPlan.status || "").toLowerCase() !== "active") {
       return jsonResponse({ error: "The selected plan is not active" }, 400);
     }
-    if (newPlan.plan_id === subscription.plan_id) {
-      return jsonResponse({ error: "The company is already subscribed to this plan" }, 400);
+    if (newPlan.plan_id === subscription.plan_id && newBillingCycle === oldBillingCycle) {
+      return jsonResponse({ error: "The company is already subscribed to this plan and billing cycle" }, 400);
     }
     if (oldPlanError) {
       console.error("Current plan lookup error:", oldPlanError);
@@ -738,19 +769,19 @@ Deno.serve(async (req) => {
     }
 
     // 7. RESOLVE CATALOG PRICES AND TRIMMED RAZORPAY PLAN IDS
-    const targetPriceRupees = billingCycle === "monthly" ? Number(newPlan.price_monthly) : Number(newPlan.price_yearly);
-    const rawTargetRazorpayPlanId = billingCycle === "monthly" ? newPlan.razorpay_plan_id_monthly : newPlan.razorpay_plan_id_yearly;
+    const targetPriceRupees = newBillingCycle === "monthly" ? Number(newPlan.price_monthly) : Number(newPlan.price_yearly);
+    const rawTargetRazorpayPlanId = newBillingCycle === "monthly" ? newPlan.razorpay_plan_id_monthly : newPlan.razorpay_plan_id_yearly;
     const targetRazorpayPlanId = typeof rawTargetRazorpayPlanId === "string" ? rawTargetRazorpayPlanId.trim() : "";
 
     if (!Number.isFinite(targetPriceRupees) || targetPriceRupees <= 0) {
-      return jsonResponse({ error: `The target plan does not have a valid ${billingCycle} price` }, 400);
+      return jsonResponse({ error: `The target plan does not have a valid ${newBillingCycle} price` }, 400);
     }
     if (!targetRazorpayPlanId) {
-      return jsonResponse({ error: `The target plan does not have a Razorpay ${billingCycle} plan ID` }, 400);
+      return jsonResponse({ error: `The target plan does not have a Razorpay ${newBillingCycle} plan ID` }, 400);
     }
 
     const oldCatalogPriceRupees = oldPlan
-      ? (billingCycle === "monthly" ? Number(oldPlan.price_monthly) : Number(oldPlan.price_yearly))
+      ? (oldBillingCycle === "monthly" ? Number(oldPlan.price_monthly) : Number(oldPlan.price_yearly))
       : NaN;
     const oldAmountMinor = Number.isFinite(oldCatalogPriceRupees) && oldCatalogPriceRupees > 0
       ? toMinorUnits(oldCatalogPriceRupees)
@@ -765,11 +796,26 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "This implementation currently supports INR subscriptions only" }, 400);
     }
 
-    // 8. DETERMINE UPGRADE OR DOWNGRADE
-    const changeType = newAmountMinor > oldAmountMinor ? "upgrade" : newAmountMinor < oldAmountMinor ? "downgrade" : null;
+    // 8. CLASSIFY CHANGE BY TIER RANK (price_monthly) & BILLING CYCLE
+    const oldTierPrice = oldPlan ? Number(oldPlan.price_monthly) : NaN;
+    const newTierPrice = Number(newPlan.price_monthly);
+    let changeType: "upgrade" | "downgrade" | "billing_cycle_change" | null = null;
+    if (newPlan.plan_id === subscription.plan_id) {
+      changeType = "billing_cycle_change";
+    } else if (Number.isFinite(oldTierPrice) && Number.isFinite(newTierPrice) && oldTierPrice !== newTierPrice) {
+      changeType = newTierPrice < oldTierPrice ? "downgrade" : "upgrade";
+    } else {
+      changeType = newAmountMinor > oldAmountMinor ? "upgrade" : newAmountMinor < oldAmountMinor ? "downgrade" : null;
+    }
+
     if (!changeType) {
       return jsonResponse({
-        error: "The new plan has the same price as the current plan. Equal-price plan changes are not supported."
+        error: "The new plan has the same tier and price as the current plan."
+      }, 400);
+    }
+    if (changeType === "upgrade" && oldBillingCycle === "yearly" && newBillingCycle === "monthly") {
+      return jsonResponse({
+        error: "Cannot switch from a lower Annual plan directly to a higher Monthly plan mid-year. Upgrade within Annual billing or switch to Monthly at renewal first."
       }, 400);
     }
     const changeTiming = changeType === "upgrade" ? "now" : "cycle_end";
@@ -839,9 +885,9 @@ Deno.serve(async (req) => {
       }, 409);
     }
 
-    // 11. ROUTE DOWNGRADES BY PAYMENT METHOD (Card = PATCH, UPI/eMandate = Future-Dated Checkout)
+    // 11. ROUTE SCHEDULED CHANGES BY PAYMENT METHOD (Card = PATCH, UPI/eMandate = Future-Dated Checkout)
     const paymentMethod = await resolveSubscriptionPaymentMethod(subscription.id, providerBefore);
-    const forceFutureCheckout = action === "create_downgrade_checkout" || (changeType === "downgrade" && paymentMethod !== "card");
+    const forceFutureCheckout = action === "create_downgrade_checkout" || (changeTiming === "cycle_end" && paymentMethod !== "card");
 
     if (forceFutureCheckout) {
       // Check start_at future boundary strictly
@@ -907,8 +953,9 @@ Deno.serve(async (req) => {
       const customerEmail = authenticatedUserEmail || customerEmailInput || subscription.customer_email || "";
       const customerName = customerNameInput || subscription.customer_name || String(authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || "");
       const customerPhone = normalizePhone(customerPhoneInput || subscription.customer_phone || authData.user.phone);
-      const totalCount = billingCycle === "yearly" ? 10 : 120;
+      const totalCount = newBillingCycle === "yearly" ? 10 : 120;
       const effectiveAtIso = new Date(startAtUnix * 1000).toISOString();
+      const flowType = changeType === "billing_cycle_change" ? "cycle_change_checkout" : "downgrade_checkout";
 
       const subscriptionPayload: Record<string, unknown> = {
         plan_id: targetRazorpayPlanId,
@@ -919,8 +966,9 @@ Deno.serve(async (req) => {
         notes: {
           company_id: companyId,
           plan_uuid: newPlan.plan_id,
-          billing_cycle: billingCycle,
-          flow_type: "downgrade_checkout",
+          billing_cycle: newBillingCycle,
+          flow_type: flowType,
+          change_type: changeType,
           downgrade_from_subscription_id: subscription.id,
           old_razorpay_subscription_id: String(subscription.razorpay_subscription_id).trim()
         }
@@ -964,7 +1012,7 @@ Deno.serve(async (req) => {
           customer_email: customerEmail || null,
           customer_phone: customerPhone,
           plan_name: newPlan.plan_name || null,
-          billing_cycle: billingCycle,
+          billing_cycle: newBillingCycle,
           billing_amount_minor: newAmountMinor,
           currency,
           status: "created",
@@ -982,16 +1030,18 @@ Deno.serve(async (req) => {
           total_count: Number(rzpSub.total_count || totalCount),
           paid_count: 0,
           remaining_count: Number(rzpSub.remaining_count ?? totalCount),
-          remarks: `Pending future downgrade mandate (${subscription.plan_name || subscription.plan_id} -> ${newPlan.plan_name}, effective ${effectiveAtIso})`,
+          remarks: `Pending future ${changeType === "billing_cycle_change" ? "billing cycle switch" : "downgrade"} mandate (${subscription.plan_name || subscription.plan_id} ${oldBillingCycle} -> ${newPlan.plan_name} ${newBillingCycle}, effective ${effectiveAtIso})`,
           metadata: {
             source: "downgrade-checkout",
-            flow_type: "downgrade_checkout",
+            flow_type: flowType,
+            change_type: changeType,
             downgrade_from_subscription_id: subscription.id,
             old_razorpay_subscription_id: String(subscription.razorpay_subscription_id).trim(),
             old_plan_id: subscription.plan_id,
             old_plan_name: subscription.plan_name || oldPlan?.plan_name || null,
             old_razorpay_plan_id: currentRazorpayPlanId,
-            old_billing_cycle: billingCycle,
+            old_billing_cycle: oldBillingCycle,
+            new_billing_cycle: newBillingCycle,
             old_amount_minor: oldAmountMinor,
             scheduled_start_at: effectiveAtIso,
             requested_by: authenticatedUserId,
@@ -1005,14 +1055,15 @@ Deno.serve(async (req) => {
         .single();
 
       if (saveErr || !savedNewSub) {
-        console.error("Failed to save pending downgrade subscription:", saveErr);
+        console.error("Failed to save pending scheduled change subscription:", saveErr);
         await cancelRazorpaySubscriptionImmediately(newRzpSubId);
-        return jsonResponse({ error: "Could not initialize scheduled downgrade record in database" }, 500);
+        return jsonResponse({ error: "Could not initialize scheduled change record in database" }, 500);
       }
 
       return jsonResponse({
         success: true,
         requires_checkout: true,
+        change_type: changeType,
         payment_method: paymentMethod || "upi",
         key_id: RAZORPAY_KEY_ID,
         subscription_id: newRzpSubId,
@@ -1024,7 +1075,7 @@ Deno.serve(async (req) => {
           plan_name: newPlan.plan_name,
           amount_rupees: targetPriceRupees,
           amount_minor: newAmountMinor,
-          billing_cycle: billingCycle
+          billing_cycle: newBillingCycle
         },
         customer_name: customerName || company.company_name || "Salon Owner",
         customer_email: customerEmail,
@@ -1047,8 +1098,8 @@ Deno.serve(async (req) => {
         new_plan_id: newPlan.plan_id,
         old_razorpay_plan_id: currentRazorpayPlanId,
         new_razorpay_plan_id: targetRazorpayPlanId,
-        old_billing_cycle: billingCycle,
-        new_billing_cycle: billingCycle,
+        old_billing_cycle: oldBillingCycle,
+        new_billing_cycle: newBillingCycle,
         old_amount_minor: oldAmountMinor,
         new_amount_minor: newAmountMinor,
         currency,
@@ -1224,24 +1275,29 @@ Deno.serve(async (req) => {
 
       return jsonResponse({
         success: true,
-        message: "Downgrade successfully scheduled for the end of the current billing cycle",
+        message: changeType === "billing_cycle_change"
+          ? "Billing cycle switch successfully scheduled for the end of the current billing cycle"
+          : "Downgrade successfully scheduled for the end of the current billing cycle",
         change_request_id: scheduledRecord.id,
         local_subscription_id: subscription.id,
         razorpay_subscription_id: subscription.razorpay_subscription_id,
         change_type: changeType,
         change_timing: changeTiming,
+        new_billing_cycle: newBillingCycle,
         payment_method: paymentMethod || "card",
         status: "scheduled",
         current_plan: {
           plan_id: subscription.plan_id,
-          plan_name: subscription.plan_name
+          plan_name: subscription.plan_name,
+          billing_cycle: oldBillingCycle
         },
         requested_plan: {
           plan_id: newPlan.plan_id,
-          plan_name: newPlan.plan_name
+          plan_name: newPlan.plan_name,
+          billing_cycle: newBillingCycle
         },
         effective_at: scheduledRecord.effective_at,
-        note: "Current plan access remains unchanged until the scheduled change takes effect."
+        note: "Current plan and billing cycle remain unchanged until the scheduled change takes effect."
       });
     }
 
@@ -1282,6 +1338,7 @@ Deno.serve(async (req) => {
         plan_id: newPlan.plan_id,
         plan_name: newPlan.plan_name,
         razorpay_plan_id: targetRazorpayPlanId,
+        billing_cycle: newBillingCycle,
         billing_amount_minor: newAmountMinor
       })
       .eq("id", subscription.id)
@@ -1322,7 +1379,8 @@ Deno.serve(async (req) => {
       .from("companies")
       .update({
         plan_id: newPlan.plan_id,
-        plan_name: newPlan.plan_name
+        plan_name: newPlan.plan_name,
+        billing_cycle: newBillingCycle
       })
       .eq("company_id", companyId)
       .eq("plan_id", subscription.plan_id);
@@ -1400,7 +1458,7 @@ Deno.serve(async (req) => {
         plan_name: newPlan.plan_name,
         amount_minor: newAmountMinor
       },
-      billing_cycle: billingCycle,
+      billing_cycle: newBillingCycle,
       currency,
       effective_at: now
     });

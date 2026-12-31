@@ -34,6 +34,10 @@ function normalizeCycle(cycle) {
     return (raw === 'annual' || raw === 'annually' || raw === 'yearly') ? 'yearly' : 'monthly';
 }
 
+function formatCycleLabel(cycle) {
+    return normalizeCycle(cycle) === 'yearly' ? 'Annual' : 'Monthly';
+}
+
 function getCyclePrice(planRow, cycle) {
     if (!planRow) return null;
     const isYearly = normalizeCycle(cycle) === 'yearly';
@@ -209,6 +213,10 @@ function setBilling(mode) {
     document.querySelectorAll('.period[data-monthly]').forEach(el => {
         el.textContent = el.getAttribute('data-' + mode);
     });
+
+    if (typeof window.__refreshPlanCardsUI === 'function') {
+        window.__refreshPlanCardsUI();
+    }
 }
 
 // Expose to window for inline onclick handlers in plans.html
@@ -331,38 +339,67 @@ function markScheduledPlanChangeUI(pendingChange, plansCatalog, activeSubscripti
     const targetPlanKey = targetPlanNameRaw.toLowerCase().replace(/\s+plan$/, '').trim();
     const targetUpper = (targetPlanNameRaw || 'your new plan').toUpperCase();
     const isRequestedOnly = pendingChange.status === 'requested';
+    const targetCycle = normalizeCycle(pendingChange.new_billing_cycle || activeSubscription?.billing_cycle);
+    const targetCycleLabel = formatCycleLabel(targetCycle);
+    const activeCycle = normalizeCycle(activeSubscription?.billing_cycle);
+    const selectedCycle = currentBilling === 'annual' ? 'yearly' : 'monthly';
+    const isCycleChange = pendingChange.change_type === 'billing_cycle_change' ||
+        (activeSubscription?.plan_id && pendingChange.new_plan_id === activeSubscription.plan_id);
     const effectiveDate = formatDateDisplay(pendingChange.effective_at || activeSubscription?.current_period_end_at) || 'the end of your current billing cycle';
 
     const banner = document.getElementById('plansScheduledBanner');
     if (banner) {
         banner.hidden = false;
-        banner.textContent = isRequestedOnly
-            ? `Plan change to ${targetUpper} is pending provider verification. Additional plan changes are locked until verification completes.`
-            : `Downgrade scheduled: Your subscription will switch to ${targetUpper} on ${effectiveDate}. Current plan features remain active until then.`;
+        if (isRequestedOnly) {
+            banner.textContent = `Plan change to ${targetUpper} (${targetCycleLabel}) is pending provider verification. Additional changes are locked until verification completes.`;
+        } else if (isCycleChange) {
+            banner.textContent = `Billing cycle change scheduled: Your ${targetUpper} subscription will switch to ${targetCycleLabel} billing on ${effectiveDate}. Current billing remains active until then.`;
+        } else {
+            banner.textContent = `Downgrade scheduled: Your subscription will switch to ${targetUpper} (${targetCycleLabel}) on ${effectiveDate}. Current plan features remain active until then.`;
+        }
     }
 
     document.querySelectorAll('.plan-card').forEach(card => {
-        if (card.classList.contains('is-current-plan')) return;
         const btn = card.querySelector('.btn-plan');
         if (!btn) return;
 
         const cardPlanKey = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
-        if (targetPlanKey && cardPlanKey === targetPlanKey) {
-            card.classList.add('is-scheduled-plan');
-            if (!card.querySelector('.scheduled-plan-badge')) {
-                const badge = document.createElement('div');
-                badge.className = 'scheduled-plan-badge';
-                badge.textContent = isRequestedOnly ? 'Pending Verification' : 'Scheduled Downgrade';
-                card.insertBefore(badge, card.firstChild);
+        const isTargetCard = Boolean(targetPlanKey && cardPlanKey === targetPlanKey);
+
+        if (isTargetCard && (!card.classList.contains('is-current-plan') || isCycleChange)) {
+            const existingCurBadge = card.querySelector('.current-plan-badge');
+            if (isCycleChange && selectedCycle === activeCycle) {
+                card.classList.remove('is-scheduled-plan');
+                card.querySelector('.scheduled-plan-badge')?.remove();
+                btn.classList.add('btn-scheduled-plan');
+                btn.textContent = isRequestedOnly ? 'Pending Verification' : `Switch to ${targetCycleLabel} Scheduled`;
+                btn.disabled = true;
+            } else {
+                existingCurBadge?.remove();
+                card.classList.add('is-scheduled-plan');
+                if (!card.querySelector('.scheduled-plan-badge')) {
+                    const badge = document.createElement('div');
+                    badge.className = 'scheduled-plan-badge';
+                    badge.textContent = isRequestedOnly
+                        ? 'Pending Verification'
+                        : (isCycleChange ? `Scheduled (${targetCycleLabel})` : 'Scheduled Downgrade');
+                    card.insertBefore(badge, card.firstChild);
+                }
+                btn.textContent = isRequestedOnly ? 'Pending Verification' : `Scheduled (${effectiveDate})`;
+                btn.classList.add('btn-scheduled-plan');
+                btn.disabled = true;
             }
-            btn.textContent = isRequestedOnly ? 'Pending Verification' : `Scheduled (${effectiveDate})`;
-            btn.classList.add('btn-scheduled-plan');
-            btn.disabled = true;
-        } else {
-            btn.classList.add('btn-plan-locked');
-            btn.disabled = true;
-            btn.title = 'A plan change is already scheduled for this subscription';
+            return;
         }
+
+        if (card.classList.contains('is-current-plan')) {
+            btn.disabled = true;
+            return;
+        }
+
+        btn.classList.add('btn-plan-locked');
+        btn.disabled = true;
+        btn.title = 'A plan change is already scheduled for this subscription';
     });
 }
 
@@ -436,10 +473,14 @@ function setupDowngradeDialog() {
     const getDefaultConfirmLabel = () => {
         if (!pendingDowngrade) return 'Confirm downgrade';
         const pm = String(pendingDowngrade.paymentMethod || '').toLowerCase();
-        return pm && pm !== 'card' ? 'Authorize Mandate & Schedule' : 'Confirm downgrade';
+        const isCycle = pendingDowngrade.changeType === 'billing_cycle_change';
+        if (pm && pm !== 'card') {
+            return isCycle ? 'Authorize Mandate & Switch' : 'Authorize Mandate & Schedule';
+        }
+        return isCycle ? `Confirm Switch to ${pendingDowngrade.newCycleLabel}` : 'Confirm downgrade';
     };
 
-    const setMandateNotice = (paymentMethod, currentUpper, newUpper, newPrice, cycleUnit, dateLabel) => {
+    const setMandateNotice = (paymentMethod, currentUpper, oldCycleLabel, newUpper, newCycleLabel, newPrice, newCycleUnit, dateLabel) => {
         const box = document.getElementById('dgMandateNotice');
         const body = document.getElementById('dgMandateNoticeBody');
         if (!box || !body) return;
@@ -452,7 +493,7 @@ function setupDowngradeDialog() {
         }
 
         const modeLabel = pm === 'upi' ? 'UPI AutoPay' : (pm === 'emandate' ? 'eMandate' : pm.toUpperCase());
-        body.textContent = `Because ${modeLabel} mandates cannot be edited directly under bank/NPCI rules, you will authorize a new ${newUpper} mandate in Razorpay Checkout starting ${dateLabel}. Your ${fmtRupees(newPrice)}/${cycleUnit} fee is NOT charged today (your app may run a small refundable ₹1–₹5 verification auth), and your current ${currentUpper} subscription will stop renewing automatically at cycle end.`;
+        body.textContent = `Because ${modeLabel} mandates cannot be edited directly under bank/NPCI rules, you will authorize a new ${newUpper} (${newCycleLabel}) mandate in Razorpay Checkout starting ${dateLabel}. Your ${fmtRupees(newPrice)}/${newCycleUnit} fee is NOT charged today (your app may run a small refundable ₹1–₹5 verification auth), and your current ${currentUpper} (${oldCycleLabel}) subscription will stop renewing automatically at cycle end.`;
         box.hidden = false;
     };
 
@@ -469,10 +510,15 @@ function setupDowngradeDialog() {
             companyId,
             subscriptionId,
             targetPlanId,
+            changeType,
+            oldCycle,
+            oldCycleLabel,
+            newCycle,
+            newCycleLabel,
             currentPlanUpper,
             newPlanUpper,
             newPrice,
-            cycleUnit,
+            newCycleUnit,
             effectiveDateText,
             customerInfo,
             onScheduledSuccess
@@ -496,23 +542,30 @@ function setupDowngradeDialog() {
         btnConfirm.textContent = 'Preparing schedule...';
         if (btnClose) btnClose.disabled = true;
 
+        const isCycleChange = changeType === 'billing_cycle_change';
+
         const finishSuccess = (result) => {
             const confirmedEffectiveText = formatDateDisplay(result.effective_at) || effectiveDateText;
 
-            setElText('dgSuccessCurrentPlan', currentPlanUpper);
-            setElText('dgSuccessScheduledPlan', newPlanUpper);
+            setElText('downgradeSuccessTitle', isCycleChange ? 'Billing cycle change scheduled' : 'Downgrade scheduled successfully');
+            setElText('dgSuccessCurrentPlan', `${currentPlanUpper} (${oldCycleLabel})`);
+            setElText('dgSuccessScheduledPlan', `${newPlanUpper} (${newCycleLabel})`);
             setElText('dgSuccessEffectiveDate', confirmedEffectiveText);
-            setElText('dgSuccessNextRenewal', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText('dgSuccessNextRenewal', `${fmtRupees(newPrice)}/${newCycleUnit}`);
             setElText(
                 'dgSuccessNote',
-                `You can continue using all ${currentPlanUpper} features until your current billing period ends. Your ${newPlanUpper} plan will take effect from the next billing cycle.`
+                isCycleChange
+                    ? `Your ${currentPlanUpper} plan remains on ${oldCycleLabel} billing until your current period ends. ${newCycleLabel} billing (${fmtRupees(newPrice)}/${newCycleUnit}) will start from the next renewal.`
+                    : `You can continue using all ${currentPlanUpper} features until your current billing period ends. Your ${newPlanUpper} (${newCycleLabel}) plan will take effect from the next billing cycle.`
             );
 
             if (typeof onScheduledSuccess === 'function') {
                 onScheduledSuccess({
                     status: result.status || 'scheduled',
+                    change_type: result.change_type || changeType,
                     new_plan_id: targetPlanId,
                     new_plan_name: newPlanUpper,
+                    new_billing_cycle: result.new_billing_cycle || newCycle,
                     effective_at: result.effective_at || null
                 });
             }
@@ -530,6 +583,7 @@ function setupDowngradeDialog() {
                 company_id: companyId,
                 subscription_id: subscriptionId,
                 new_plan_id: targetPlanId,
+                new_billing_cycle: newCycle,
                 customer_notify: true,
                 customer_name: customerInfo?.name || '',
                 customer_email: customerInfo?.email || '',
@@ -537,15 +591,17 @@ function setupDowngradeDialog() {
             });
 
             if (res.status === 202 || result.status === 'requested' || result.reconciliation_required) {
-                const reconMsg = result.message || result.error || 'Downgrade request was submitted and is awaiting verification.';
+                const reconMsg = result.message || result.error || 'Plan change request was submitted and is awaiting verification.';
                 setError(reconMsg);
                 btnConfirm.textContent = 'Awaiting verification';
                 btnConfirm.disabled = true;
                 if (typeof onScheduledSuccess === 'function') {
                     onScheduledSuccess({
                         status: 'requested',
+                        change_type: result.change_type || changeType,
                         new_plan_id: targetPlanId,
                         new_plan_name: newPlanUpper,
+                        new_billing_cycle: result.new_billing_cycle || newCycle,
                         effective_at: result.effective_at || null
                     });
                 }
@@ -575,9 +631,8 @@ function setupDowngradeDialog() {
                 let checkoutHandled = false;
                 let failureDetail = '';
 
-                // Keep dialog notice accurate if payment method was newly resolved by backend
                 pendingDowngrade.paymentMethod = result.payment_method || pendingDowngrade.paymentMethod || 'upi';
-                setMandateNotice(pendingDowngrade.paymentMethod, currentPlanUpper, newPlanUpper, newPrice, cycleUnit, formattedScheduledDate);
+                setMandateNotice(pendingDowngrade.paymentMethod, currentPlanUpper, oldCycleLabel, newPlanUpper, newCycleLabel, newPrice, newCycleUnit, formattedScheduledDate);
 
                 dialog.close('checkout');
 
@@ -585,7 +640,7 @@ function setupDowngradeDialog() {
                     key: result.key_id,
                     subscription_id: rzpNewSubId,
                     name: 'BharathBots',
-                    description: `Authorize ${newPlanUpper} mandate (starts ${formattedScheduledDate})`,
+                    description: `Authorize ${newPlanUpper} ${newCycleLabel} mandate (starts ${formattedScheduledDate})`,
                     image: 'https://www.bharathbots.com/favicon.ico',
                     prefill: {
                         name: result.customer_name || customerInfo?.name || '',
@@ -622,8 +677,10 @@ function setupDowngradeDialog() {
                                 if (typeof onScheduledSuccess === 'function') {
                                     onScheduledSuccess({
                                         status: 'requested',
+                                        change_type: verifyData.change_type || changeType,
                                         new_plan_id: targetPlanId,
                                         new_plan_name: newPlanUpper,
+                                        new_billing_cycle: verifyData.new_billing_cycle || newCycle,
                                         effective_at: scheduledEffectiveIso
                                     });
                                 }
@@ -638,7 +695,7 @@ function setupDowngradeDialog() {
 
                             finishSuccess(verifyData);
                         } catch (verifyErr) {
-                            console.error('[plans] Downgrade mandate verification error:', verifyErr);
+                            console.error('[plans] Scheduled change mandate verification error:', verifyErr);
                             setError(verifyErr instanceof Error ? verifyErr.message : 'Mandate authorization succeeded, but scheduling verification failed. Please refresh Billing & Subscriptions.');
                             isSubmitting = false;
                             btnConfirm.disabled = false;
@@ -681,11 +738,11 @@ function setupDowngradeDialog() {
 
             finishSuccess(result);
         } catch (err) {
-            console.error('[plans] Downgrade scheduling error:', err);
+            console.error('[plans] Plan/cycle scheduling error:', err);
             if (typeof dialog.showModal === 'function' && !dialog.open) {
                 dialog.showModal();
             }
-            setError(err instanceof Error ? err.message : 'Could not schedule downgrade. Please try again.');
+            setError(err instanceof Error ? err.message : 'Could not schedule change. Please try again.');
             isSubmitting = false;
             btnConfirm.disabled = false;
             btnConfirm.textContent = getDefaultConfirmLabel();
@@ -701,11 +758,13 @@ function setupDowngradeDialog() {
             companyId,
             subscriptionId,
             targetPlanId,
+            changeType = 'downgrade',
             currentPlanName,
             currentPrice,
             newPlanName,
             newPrice,
-            cycle,
+            oldCycle,
+            newCycle,
             effectiveDateText,
             paymentMethod,
             customerInfo,
@@ -713,18 +772,30 @@ function setupDowngradeDialog() {
         }) {
             const currentUpper = (currentPlanName || '—').toUpperCase();
             const newUpper = (newPlanName || '—').toUpperCase();
-            const cycleUnit = normalizeCycle(cycle) === 'yearly' ? 'year' : 'month';
+            const oldCycleNorm = normalizeCycle(oldCycle);
+            const newCycleNorm = normalizeCycle(newCycle || oldCycleNorm);
+            const oldCycleUnit = oldCycleNorm === 'yearly' ? 'year' : 'month';
+            const newCycleUnit = newCycleNorm === 'yearly' ? 'year' : 'month';
+            const oldCycleLabel = formatCycleLabel(oldCycleNorm);
+            const newCycleLabel = formatCycleLabel(newCycleNorm);
             const dateLabel = effectiveDateText || 'End of current billing period';
             const pm = String(paymentMethod || '').trim().toLowerCase();
+            const resolvedType = changeType === 'billing_cycle_change' ? 'billing_cycle_change' : 'downgrade';
+            const isCycle = resolvedType === 'billing_cycle_change';
 
             pendingDowngrade = {
                 companyId: companyId || null,
                 subscriptionId: subscriptionId || null,
                 targetPlanId: targetPlanId || null,
+                changeType: resolvedType,
+                oldCycle: oldCycleNorm,
+                oldCycleLabel,
+                newCycle: newCycleNorm,
+                newCycleLabel,
                 currentPlanUpper: currentUpper,
                 newPlanUpper: newUpper,
                 newPrice,
-                cycleUnit,
+                newCycleUnit,
                 effectiveDateText: dateLabel,
                 paymentMethod: pm,
                 customerInfo: customerInfo || null,
@@ -739,19 +810,30 @@ function setupDowngradeDialog() {
                 btnConfirm.textContent = getDefaultConfirmLabel();
             }
 
-            setElText('dgCurrentPlanName', currentUpper);
-            setElText('dgCurrentPlanPrice', `${fmtRupees(currentPrice)}/${cycleUnit}`);
-            setElText('dgNewPlanName', newUpper);
-            setElText('dgNewPlanPrice', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText('planChangeTitle', isCycle ? 'Confirm billing cycle change' : 'Confirm plan change');
+            const badgeEl = document.getElementById('dgDialogBadge');
+            if (badgeEl) {
+                badgeEl.textContent = isCycle ? 'Billing Cycle' : 'Downgrade';
+                badgeEl.className = isCycle
+                    ? 'plan-change-badge plan-change-badge--cycle'
+                    : 'plan-change-badge plan-change-badge--downgrade';
+            }
+
+            setElText('dgCurrentPlanName', `${currentUpper} (${oldCycleLabel})`);
+            setElText('dgCurrentPlanPrice', `${fmtRupees(currentPrice)}/${oldCycleUnit}`);
+            setElText('dgNewPlanName', `${newUpper} (${newCycleLabel})`);
+            setElText('dgNewPlanPrice', `${fmtRupees(newPrice)}/${newCycleUnit}`);
             setElText('dgPayToday', '₹0');
             setElText('dgActiveUntil', dateLabel);
             setElText('dgEffectiveFrom', dateLabel);
-            setElText('dgNextRenewalAmount', `${fmtRupees(newPrice)}/${cycleUnit}`);
+            setElText('dgNextRenewalAmount', `${fmtRupees(newPrice)}/${newCycleUnit}`);
             setElText(
                 'dgScheduleNote',
-                `You'll continue enjoying all ${currentUpper} features until your current billing period ends. ${newUpper} features and pricing will apply from your next billing cycle.`
+                isCycle
+                    ? `You'll continue on ${currentUpper} (${oldCycleLabel}) until your current billing period ends. ${newCycleLabel} billing (${fmtRupees(newPrice)}/${newCycleUnit}) will apply from your next renewal date.`
+                    : `You'll continue enjoying all ${currentUpper} features until your current billing period ends. ${newUpper} (${newCycleLabel}) features and pricing will apply from your next billing cycle.`
             );
-            setMandateNotice(pm, currentUpper, newUpper, newPrice, cycleUnit, dateLabel);
+            setMandateNotice(pm, currentUpper, oldCycleLabel, newUpper, newCycleLabel, newPrice, newCycleUnit, dateLabel);
 
             if (typeof dialog.showModal === 'function') {
                 dialog.showModal();
@@ -825,9 +907,13 @@ function setupUpgradeDialog() {
     const resetButtonLabel = () => {
         if (!btnConfirm) return;
         btnConfirm.disabled = false;
-        btnConfirm.textContent = pendingUpgrade
-            ? `Pay ${fmtRupees(pendingUpgrade.newPrice)} & Activate`
-            : 'Pay Now & Activate';
+        if (pendingUpgrade?.isGuardOnly) {
+            btnConfirm.textContent = `Switch to Annual & View ${pendingUpgrade.newPlanUpper}`;
+        } else {
+            btnConfirm.textContent = pendingUpgrade
+                ? `Pay ${fmtRupees(pendingUpgrade.newPrice)} & Activate`
+                : 'Pay Now & Activate';
+        }
         if (btnClose) btnClose.disabled = false;
     };
 
@@ -838,14 +924,23 @@ function setupUpgradeDialog() {
     btnConfirm?.addEventListener('click', async () => {
         if (!pendingUpgrade || isSubmitting || btnConfirm.disabled) return;
 
+        if (pendingUpgrade.isGuardOnly) {
+            const onSwitch = pendingUpgrade.onSwitchToAnnualView;
+            dialog.close('switch-annual');
+            if (typeof onSwitch === 'function') onSwitch();
+            return;
+        }
+
         const {
             companyId,
             subscriptionId,
             targetPlanId,
+            oldCycleLabel,
+            newCycle,
+            newCycleLabel,
             currentPlanUpper,
             newPlanUpper,
             newPrice,
-            cycle,
             cycleUnit,
             nextRenewalFallback,
             customerInfo,
@@ -875,6 +970,7 @@ function setupUpgradeDialog() {
                 company_id: companyId,
                 subscription_id: subscriptionId,
                 new_plan_id: targetPlanId,
+                new_billing_cycle: newCycle,
                 customer_name: customerInfo?.name || '',
                 customer_email: customerInfo?.email || '',
                 customer_phone: customerInfo?.phone || ''
@@ -935,18 +1031,18 @@ function setupUpgradeDialog() {
                             throw new Error(verifyData.error || verifyData.message || `Activation verification failed (${verifyRes.status})`);
                         }
 
-                        syncCompanyPlanLocalState(targetPlanId, verifyData.plan_name || newPlanUpper, verifyData.billing_cycle || cycle);
+                        syncCompanyPlanLocalState(targetPlanId, verifyData.plan_name || newPlanUpper, verifyData.billing_cycle || newCycle);
 
                         const effectiveLabel = formatDateDisplay(verifyData.effective_at) || formatDateDisplay(new Date()) || 'Today';
                         const nextRenewalLabel = formatDateDisplay(verifyData.next_billing_at) || nextRenewalFallback;
 
-                        setElText('ugSuccessOldPlan', currentPlanUpper);
-                        setElText('ugSuccessNewPlan', (verifyData.plan_name || newPlanUpper).toUpperCase());
+                        setElText('ugSuccessOldPlan', `${currentPlanUpper} (${oldCycleLabel})`);
+                        setElText('ugSuccessNewPlan', `${(verifyData.plan_name || newPlanUpper).toUpperCase()} (${newCycleLabel})`);
                         setElText('ugSuccessEffectiveDate', effectiveLabel);
                         setElText('ugSuccessNextRenewal', `${nextRenewalLabel} (${fmtRupees(newPrice)}/${cycleUnit})`);
                         setElText(
                             'ugSuccessNote',
-                            `All ${(verifyData.plan_name || newPlanUpper).toUpperCase()} features are now unlocked on your workspace, and your previous ${currentPlanUpper} subscription has been cancelled.`
+                            `All ${(verifyData.plan_name || newPlanUpper).toUpperCase()} features (${newCycleLabel} billing) are now unlocked on your workspace, and your previous ${currentPlanUpper} (${oldCycleLabel}) subscription has been cancelled.`
                         );
 
                         if (typeof onUpgradedSuccess === 'function') {
@@ -1017,14 +1113,24 @@ function setupUpgradeDialog() {
             currentPrice,
             newPlanName,
             newPrice,
+            oldCycle,
+            newCycle,
             cycle,
+            isGuardOnly = false,
+            annualAltPrice = null,
+            onSwitchToAnnualView = null,
             customerInfo,
             onUpgradedSuccess
         }) {
             const currentUpper = (currentPlanName || '—').toUpperCase();
             const newUpper = (newPlanName || '—').toUpperCase();
-            const cycleUnit = normalizeCycle(cycle) === 'yearly' ? 'year' : 'month';
-            const nextRenewalFallback = formatDateDisplay(addCycleToDate(new Date(), cycle)) || 'Next billing cycle';
+            const oldCycleNorm = normalizeCycle(oldCycle || cycle);
+            const newCycleNorm = normalizeCycle(newCycle || cycle || oldCycleNorm);
+            const oldCycleUnit = oldCycleNorm === 'yearly' ? 'year' : 'month';
+            const cycleUnit = newCycleNorm === 'yearly' ? 'year' : 'month';
+            const oldCycleLabel = formatCycleLabel(oldCycleNorm);
+            const newCycleLabel = formatCycleLabel(newCycleNorm);
+            const nextRenewalFallback = formatDateDisplay(addCycleToDate(new Date(), newCycleNorm)) || 'Next billing cycle';
 
             pendingUpgrade = {
                 companyId: companyId || null,
@@ -1033,9 +1139,15 @@ function setupUpgradeDialog() {
                 currentPlanUpper: currentUpper,
                 newPlanUpper: newUpper,
                 newPrice,
-                cycle,
+                oldCycle: oldCycleNorm,
+                oldCycleLabel,
+                newCycle: newCycleNorm,
+                newCycleLabel,
+                cycle: newCycleNorm,
                 cycleUnit,
                 nextRenewalFallback,
+                isGuardOnly: Boolean(isGuardOnly),
+                onSwitchToAnnualView,
                 customerInfo,
                 onUpgradedSuccess
             };
@@ -1044,18 +1156,32 @@ function setupUpgradeDialog() {
             setError('');
             resetButtonLabel();
 
-            setElText('ugCurrentPlanName', currentUpper);
-            setElText('ugCurrentPlanPrice', `${fmtRupees(currentPrice)}/${cycleUnit}`);
-            setElText('ugNewPlanName', newUpper);
+            setElText('ugCurrentPlanName', `${currentUpper} (${oldCycleLabel})`);
+            setElText('ugCurrentPlanPrice', `${fmtRupees(currentPrice)}/${oldCycleUnit}`);
+            setElText('ugNewPlanName', `${newUpper} (${newCycleLabel})`);
             setElText('ugNewPlanPrice', `${fmtRupees(newPrice)}/${cycleUnit}`);
-            setElText('ugPayNow', fmtRupees(newPrice));
-            setElText('ugActivationTiming', 'Immediate (today)');
-            setElText('ugNextRenewalDate', nextRenewalFallback);
-            setElText('ugNextRenewalAmount', `${fmtRupees(newPrice)}/${cycleUnit}`);
-            setElText(
-                'ugUpgradeNote',
-                `Pay ${fmtRupees(newPrice)} now to activate ${newUpper} immediately. Your previous ${currentUpper} subscription will be cancelled automatically once payment succeeds.`
-            );
+
+            if (isGuardOnly) {
+                const altLabel = annualAltPrice != null ? `${fmtRupees(annualAltPrice)}/year` : `${newUpper} Annual`;
+                setElText('ugPayNow', 'Blocked mid-year');
+                setElText('ugActivationTiming', 'Annual cycle active');
+                setElText('ugNextRenewalDate', 'Upgrade within Annual');
+                setElText('ugNextRenewalAmount', altLabel);
+                setElText(
+                    'ugUpgradeNote',
+                    `You are currently on an Annual plan (${currentUpper} Annual). Upgrading directly to a Monthly plan mid-year would forfeit remaining prepaid months.`
+                );
+                setError(`Upgrade to ${newUpper} (${altLabel}) within your Annual cycle, or switch ${currentUpper} to Monthly at renewal first.`);
+            } else {
+                setElText('ugPayNow', fmtRupees(newPrice));
+                setElText('ugActivationTiming', 'Immediate (today)');
+                setElText('ugNextRenewalDate', nextRenewalFallback);
+                setElText('ugNextRenewalAmount', `${fmtRupees(newPrice)}/${cycleUnit}`);
+                setElText(
+                    'ugUpgradeNote',
+                    `Pay ${fmtRupees(newPrice)} now to activate ${newUpper} (${newCycleLabel}) immediately. Your previous ${currentUpper} (${oldCycleLabel}) subscription will be cancelled automatically once payment succeeds.`
+                );
+            }
 
             if (typeof dialog.showModal === 'function') {
                 dialog.showModal();
@@ -1139,15 +1265,6 @@ export async function initPlans() {
     let currentPlanKey = (currentSubPlanName || '').toLowerCase().replace(/\s+plan$/, '').trim();
     let currentPlanRow = currentPlanKey ? plansCatalog.byName[currentPlanKey] : null;
 
-    // If active subscription exists and we aren't in ?flow=upgrade, ensure the active card is highlighted
-    if (currentPlanKey && flow !== 'upgrade') {
-        highlightCurrentPlanCard(currentPlanKey);
-        if (pendingPlanChange) {
-            markScheduledPlanChangeUI(pendingPlanChange, plansCatalog, activeSubscription);
-        }
-    }
-
-    // Check if user is in UPGRADE flow (paywall prompts)
     if (flow === 'upgrade') {
         const headerTitle = document.querySelector('.plans-header h1');
         const headerSubtitle = document.querySelector('.plans-header p');
@@ -1162,65 +1279,124 @@ export async function initPlans() {
             grid.parentNode.insertBefore(banner, grid);
         }
 
-        const appContextStr = localStorage.getItem('appContext');
-        let userPlan = currentPlanKey || 'growth';
-        if (!currentPlanKey && appContextStr) {
+        if (!currentPlanKey) {
             try {
-                const context = JSON.parse(appContextStr);
-                if (context.company && context.company.plan) {
-                    userPlan = context.company.plan.toLowerCase();
+                const context = JSON.parse(localStorage.getItem('appContext') || '{}');
+                if (context.company?.plan) {
+                    currentPlanKey = context.company.plan.toLowerCase();
+                    currentPlanRow = plansCatalog.byName[currentPlanKey] || null;
                 }
             } catch (e) {
                 console.error('Failed to parse appContext for plan', e);
             }
         }
 
-        const planHierarchy = { 'growth': 1, 'advance': 2, 'pro': 3 };
-        const userPlanLevel = planHierarchy[userPlan] || 1;
-
         const bannerEl = document.getElementById('upgradeCurrentPlanBanner');
-        if (bannerEl) {
-            const niceName = userPlan.charAt(0).toUpperCase() + userPlan.slice(1);
-            bannerEl.innerHTML = `🎯 Your current plan is <strong>${niceName}</strong>`;
+        if (bannerEl && currentPlanKey) {
+            const niceName = currentPlanKey.charAt(0).toUpperCase() + currentPlanKey.slice(1);
+            const activeCycleWord = activeSubscription?.billing_cycle ? ` (${formatCycleLabel(activeSubscription.billing_cycle)})` : '';
+            bannerEl.innerHTML = `🎯 Your current plan is <strong>${niceName}${activeCycleWord}</strong>`;
             bannerEl.style.display = 'block';
         }
+    }
 
+    const planHierarchy = { growth: 1, advance: 2, pro: 3 };
+
+    function renderPlanCardsState() {
+        const selectedCycle = currentBilling === 'annual' ? 'yearly' : 'monthly';
+        const activeCycle = normalizeCycle(activeSubscription?.billing_cycle || selectedCycle);
+        const targetCycleLabel = formatCycleLabel(selectedCycle);
+        const activeCycleLabel = formatCycleLabel(activeCycle);
+
+        // Clean slate across cards so switching Monthly <-> Annual updates cleanly
         document.querySelectorAll('.plan-card').forEach(card => {
+            card.classList.remove('is-current-plan', 'is-scheduled-plan');
+            card.style.opacity = '';
+            card.querySelector('.current-plan-badge')?.remove();
+            card.querySelector('.scheduled-plan-badge')?.remove();
             const btn = card.querySelector('.btn-plan');
-            if (!btn) return;
-
-            const cardPlanStr = btn.getAttribute('data-plan') || '';
-            const cardPlanLevel = planHierarchy[cardPlanStr] || 99;
-
-            if (cardPlanLevel === userPlanLevel) {
-                card.classList.add('is-current-plan');
-                if (!card.querySelector('.current-plan-badge')) {
-                    const badge = document.createElement('div');
-                    badge.className = 'current-plan-badge';
-                    badge.textContent = '✓ Current Plan';
-                    card.insertBefore(badge, card.firstChild);
-                }
-                btn.textContent = 'Current Plan';
-                btn.classList.add('btn-current-plan');
-                btn.disabled = true;
-            } else if (cardPlanLevel < userPlanLevel) {
-                card.style.opacity = '0.7';
-                btn.textContent = 'Included in your plan';
-                btn.style.background = '#f1f5f9';
-                btn.style.color = '#94a3b8';
-                btn.style.border = '1px solid #cbd5e1';
-                btn.style.cursor = 'not-allowed';
-                btn.disabled = true;
-            } else {
-                const prettyName = cardPlanStr.charAt(0).toUpperCase() + cardPlanStr.slice(1);
-                btn.innerHTML = `UPGRADE <span style="display:block; font-size:0.75rem; font-weight:normal; opacity:0.9;">to ${prettyName}</span>`;
+            if (btn) {
+                btn.classList.remove('btn-current-plan', 'btn-scheduled-plan', 'btn-plan-locked');
+                btn.disabled = false;
+                btn.style.background = '';
+                btn.style.color = '';
+                btn.style.border = '';
+                btn.style.cursor = '';
+                btn.title = '';
+                btn.textContent = 'Select Plan';
             }
         });
+
+        if (flow === 'upgrade') {
+            const userPlan = currentPlanKey || 'growth';
+            const userPlanLevel = planHierarchy[userPlan] || 1;
+            document.querySelectorAll('.plan-card').forEach(card => {
+                const btn = card.querySelector('.btn-plan');
+                if (!btn) return;
+                const cardPlanStr = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
+                const cardPlanLevel = planHierarchy[cardPlanStr] || 99;
+
+                if (cardPlanLevel === userPlanLevel) {
+                    card.classList.add('is-current-plan');
+                    const badge = document.createElement('div');
+                    badge.className = 'current-plan-badge';
+                    if (activeSubscription?.billing_cycle && selectedCycle !== activeCycle && activeCycle === 'monthly') {
+                        badge.textContent = `✓ Current Plan (${activeCycleLabel})`;
+                        btn.textContent = `Switch to ${targetCycleLabel}`;
+                        btn.disabled = false;
+                    } else {
+                        badge.textContent = activeSubscription?.billing_cycle ? `✓ Current Plan (${activeCycleLabel})` : '✓ Current Plan';
+                        btn.textContent = 'Current Plan';
+                        btn.classList.add('btn-current-plan');
+                        btn.disabled = true;
+                    }
+                    card.insertBefore(badge, card.firstChild);
+                } else if (cardPlanLevel < userPlanLevel) {
+                    card.style.opacity = '0.7';
+                    btn.textContent = 'Included in your plan';
+                    btn.style.background = '#f1f5f9';
+                    btn.style.color = '#94a3b8';
+                    btn.style.border = '1px solid #cbd5e1';
+                    btn.style.cursor = 'not-allowed';
+                    btn.disabled = true;
+                } else {
+                    const prettyName = cardPlanStr.charAt(0).toUpperCase() + cardPlanStr.slice(1);
+                    btn.innerHTML = `UPGRADE <span style="display:block; font-size:0.75rem; font-weight:normal; opacity:0.9;">to ${prettyName} (${targetCycleLabel})</span>`;
+                }
+            });
+        } else if (currentPlanKey) {
+            document.querySelectorAll('.plan-card').forEach(card => {
+                const btn = card.querySelector('.btn-plan');
+                if (!btn) return;
+                const cardKey = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
+                if (cardKey !== currentPlanKey) return;
+
+                card.classList.add('is-current-plan');
+                const badge = document.createElement('div');
+                badge.className = 'current-plan-badge';
+
+                if (activeSubscription?.billing_cycle && selectedCycle !== activeCycle) {
+                    badge.textContent = `✓ Current Plan (${activeCycleLabel})`;
+                    card.insertBefore(badge, card.firstChild);
+                    btn.textContent = `Switch to ${targetCycleLabel}`;
+                    btn.disabled = false;
+                } else {
+                    badge.textContent = '✓ Current Plan';
+                    card.insertBefore(badge, card.firstChild);
+                    btn.textContent = 'Current Plan';
+                    btn.classList.add('btn-current-plan');
+                    btn.disabled = true;
+                }
+            });
+        }
 
         if (pendingPlanChange) {
             markScheduledPlanChangeUI(pendingPlanChange, plansCatalog, activeSubscription);
         }
     }
+
+    window.__refreshPlanCardsUI = renderPlanCardsState;
+    renderPlanCardsState();
 
     // Plan Selection Logic
     const planButtons = document.querySelectorAll('.btn-plan');
@@ -1232,44 +1408,82 @@ export async function initPlans() {
             const selectedPlan = (btn.getAttribute('data-plan') || '').toLowerCase().trim();
             const targetPlanRow = plansCatalog.byName[selectedPlan] || null;
 
-            // Detect Downgrade or Upgrade when changing an existing plan:
-            // Compare target plan price vs current subscription plan price from `platform.plans`
-            if (isChangingExistingPlan && currentPlanRow && targetPlanRow && currentPlanKey !== selectedPlan) {
-                const cycleForPricing = activeSubscription?.billing_cycle
-                    ? normalizeCycle(activeSubscription.billing_cycle)
-                    : (currentBilling === 'annual' ? 'yearly' : 'monthly');
+            // Detect Downgrade, Billing Cycle Switch, or Upgrade using Tier Rank (`price_monthly`) + Toggle Cycle
+            if (isChangingExistingPlan && currentPlanRow && targetPlanRow) {
+                const activeCycle = normalizeCycle(activeSubscription?.billing_cycle || (currentBilling === 'annual' ? 'yearly' : 'monthly'));
+                const selectedCycle = currentBilling === 'annual' ? 'yearly' : 'monthly';
 
-                const currentPrice = getCyclePrice(currentPlanRow, cycleForPricing);
-                const targetPrice = getCyclePrice(targetPlanRow, cycleForPricing);
+                if (currentPlanKey === selectedPlan && activeCycle === selectedCycle) {
+                    return;
+                }
 
-                if (currentPrice !== null && targetPrice !== null && targetPrice < currentPrice) {
-                    const effectiveRaw = activeSubscription?.is_trial
-                        ? (activeSubscription.trial_end_at || activeSubscription.current_period_end_at)
-                        : (activeSubscription?.current_period_end_at || activeSubscription?.next_billing_at);
+                const currentPrice = getCyclePrice(currentPlanRow, activeCycle);
+                const targetPrice = getCyclePrice(targetPlanRow, selectedCycle);
+                const oldTierPrice = getCyclePrice(currentPlanRow, 'monthly');
+                const newTierPrice = getCyclePrice(targetPlanRow, 'monthly');
 
-                    const effectiveDateText = formatDateDisplay(effectiveRaw) || 'End of current billing period';
+                const effectiveRaw = activeSubscription?.is_trial
+                    ? (activeSubscription.trial_end_at || activeSubscription.current_period_end_at)
+                    : (activeSubscription?.current_period_end_at || activeSubscription?.next_billing_at);
+                const effectiveDateText = formatDateDisplay(effectiveRaw) || 'End of current billing period';
 
+                // 1. Same-plan billing cycle switch (Monthly <-> Annual) OR Lower Tier Downgrade -> Scheduled at Cycle End
+                const isSamePlanCycleSwitch = currentPlanKey === selectedPlan && selectedCycle !== activeCycle;
+                const isTierDowngrade = oldTierPrice !== null && newTierPrice !== null
+                    ? newTierPrice < oldTierPrice
+                    : (currentPrice !== null && targetPrice !== null && targetPrice < currentPrice);
+
+                if ((isSamePlanCycleSwitch || isTierDowngrade) && currentPrice !== null && targetPrice !== null) {
+                    const scheduledType = isSamePlanCycleSwitch ? 'billing_cycle_change' : 'downgrade';
                     downgradeModal?.open({
                         companyId,
                         subscriptionId: activeSubscription?.id || null,
                         targetPlanId: targetPlanRow?.plan_id || null,
+                        changeType: scheduledType,
                         currentPlanName: currentPlanRow.plan_name || currentPlanKey,
                         currentPrice,
                         newPlanName: targetPlanRow.plan_name || selectedPlan,
                         newPrice: targetPrice,
-                        cycle: cycleForPricing,
+                        oldCycle: activeCycle,
+                        newCycle: selectedCycle,
                         effectiveDateText,
                         paymentMethod: activeSubscriptionPaymentMethod,
                         customerInfo: resolveUpgradeCustomerInfo(activeSubscription),
                         onScheduledSuccess(scheduledInfo) {
-                            markScheduledPlanChangeUI(scheduledInfo, plansCatalog, activeSubscription);
+                            pendingPlanChange = scheduledInfo;
+                            renderPlanCardsState();
                         }
                     });
                     return;
                 }
 
-                // Upgrade via Option 2 ("Pay Now & Activate" -> Razorpay Checkout)
-                if (activeSubscription?.id && currentPrice !== null && targetPrice !== null && targetPrice > currentPrice) {
+                // 2. Higher Tier Upgrade
+                const isTierUpgrade = oldTierPrice !== null && newTierPrice !== null
+                    ? newTierPrice > oldTierPrice
+                    : (currentPrice !== null && targetPrice !== null && targetPrice > currentPrice);
+
+                if (activeSubscription?.id && isTierUpgrade && currentPrice !== null && targetPrice !== null) {
+                    // Protect prepaid Annual subscribers from switching mid-year to a Monthly tier plan
+                    if (activeCycle === 'yearly' && selectedCycle === 'monthly') {
+                        upgradeModal?.open({
+                            companyId,
+                            subscriptionId: activeSubscription.id,
+                            targetPlanId: targetPlanRow?.plan_id || null,
+                            currentPlanName: currentPlanRow.plan_name || currentPlanKey,
+                            currentPrice,
+                            newPlanName: targetPlanRow.plan_name || selectedPlan,
+                            newPrice: targetPrice,
+                            oldCycle: activeCycle,
+                            newCycle: selectedCycle,
+                            isGuardOnly: true,
+                            annualAltPrice: getCyclePrice(targetPlanRow, 'yearly'),
+                            onSwitchToAnnualView() {
+                                setBilling('annual');
+                            }
+                        });
+                        return;
+                    }
+
                     upgradeModal?.open({
                         companyId,
                         subscriptionId: activeSubscription.id,
@@ -1278,7 +1492,8 @@ export async function initPlans() {
                         currentPrice,
                         newPlanName: targetPlanRow.plan_name || selectedPlan,
                         newPrice: targetPrice,
-                        cycle: cycleForPricing,
+                        oldCycle: activeCycle,
+                        newCycle: selectedCycle,
                         customerInfo: resolveUpgradeCustomerInfo(activeSubscription),
                         onUpgradedSuccess(verifyData) {
                             const upgradedName = verifyData.plan_name || targetPlanRow.plan_name || selectedPlan;
@@ -1291,10 +1506,11 @@ export async function initPlans() {
                                 razorpay_subscription_id: verifyData.razorpay_subscription_id || activeSubscription.razorpay_subscription_id,
                                 plan_id: verifyData.plan_id || targetPlanRow.plan_id,
                                 plan_name: upgradedName,
-                                billing_cycle: verifyData.billing_cycle || cycleForPricing,
+                                billing_cycle: verifyData.billing_cycle || selectedCycle,
                                 status: 'active'
                             };
-                            highlightCurrentPlanCard(upgradedKey);
+                            pendingPlanChange = null;
+                            renderPlanCardsState();
                         }
                     });
                     return;

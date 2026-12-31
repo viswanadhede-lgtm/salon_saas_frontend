@@ -33,6 +33,14 @@ function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function normalizeBillingCycleInput(value: unknown, fallback = "monthly") {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === "monthly") return "monthly";
+  if (raw === "yearly" || raw === "annual" || raw === "annually") return "yearly";
+  return null;
+}
+
 function unixToIso(value: unknown) {
   const ts = Number(value);
   if (!Number.isFinite(ts) || ts <= 0) return null;
@@ -207,6 +215,12 @@ Deno.serve(async (req) => {
     if (action === "create_checkout") {
       const subscriptionId = typeof body.subscription_id === "string" ? body.subscription_id.trim() : "";
       const newPlanId = typeof body.new_plan_id === "string" ? body.new_plan_id.trim() : "";
+      const reqNewCycle = typeof body.new_billing_cycle === "string" && body.new_billing_cycle.trim()
+        ? normalizeBillingCycleInput(body.new_billing_cycle, "")
+        : "";
+      if (typeof body.new_billing_cycle === "string" && body.new_billing_cycle.trim() && !reqNewCycle) {
+        return jsonResponse({ error: "new_billing_cycle must be 'monthly' or 'yearly'" }, 400);
+      }
       const customerNameInput = typeof body.customer_name === "string" ? body.customer_name.trim() : "";
       const customerEmailInput = typeof body.customer_email === "string" ? body.customer_email.trim() : "";
       const customerPhoneInput = body.customer_phone || "";
@@ -240,13 +254,22 @@ Deno.serve(async (req) => {
       if (!oldSub.plan_id) {
         return jsonResponse({ error: "Current subscription is missing plan_id" }, 400);
       }
-      if (oldSub.plan_id === newPlanId) {
-        return jsonResponse({ error: "The company is already subscribed to this plan" }, 400);
-      }
 
-      const billingCycle = oldSub.billing_cycle;
-      if (billingCycle !== "monthly" && billingCycle !== "yearly") {
+      const oldBillingCycle = oldSub.billing_cycle;
+      if (oldBillingCycle !== "monthly" && oldBillingCycle !== "yearly") {
         return jsonResponse({ error: "Unsupported subscription billing cycle" }, 400);
+      }
+      const newBillingCycle = reqNewCycle || oldBillingCycle;
+      if (oldSub.plan_id === newPlanId && newBillingCycle === oldBillingCycle) {
+        return jsonResponse({ error: "The company is already subscribed to this plan and billing cycle" }, 400);
+      }
+      if (oldSub.plan_id === newPlanId) {
+        return jsonResponse({ error: "Same-plan billing cycle switches are scheduled via change-subscription-plan." }, 400);
+      }
+      if (oldBillingCycle === "yearly" && newBillingCycle === "monthly") {
+        return jsonResponse({
+          error: "Cannot switch from a lower Annual plan directly to a higher Monthly plan mid-year. Upgrade within Annual billing or switch to Monthly at renewal first."
+        }, 400);
       }
 
       // Check for existing pending downgrade/change before launching upgrade checkout
@@ -296,26 +319,32 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "The selected plan is not active" }, 400);
       }
 
-      const targetPriceRupees = billingCycle === "monthly" ? Number(newPlan.price_monthly) : Number(newPlan.price_yearly);
+      const targetPriceRupees = newBillingCycle === "monthly" ? Number(newPlan.price_monthly) : Number(newPlan.price_yearly);
       const targetRazorpayPlanId = String(
-        (billingCycle === "monthly" ? newPlan.razorpay_plan_id_monthly : newPlan.razorpay_plan_id_yearly) || ""
+        (newBillingCycle === "monthly" ? newPlan.razorpay_plan_id_monthly : newPlan.razorpay_plan_id_yearly) || ""
       ).trim();
 
       if (!Number.isFinite(targetPriceRupees) || targetPriceRupees <= 0 || !targetRazorpayPlanId) {
-        return jsonResponse({ error: `Target plan does not have a valid ${billingCycle} price or Razorpay plan ID` }, 400);
+        return jsonResponse({ error: `Target plan does not have a valid ${newBillingCycle} price or Razorpay plan ID` }, 400);
       }
 
       const oldCatalogPriceRupees = oldPlan
-        ? Number(billingCycle === "monthly" ? oldPlan.price_monthly : oldPlan.price_yearly)
+        ? Number(oldBillingCycle === "monthly" ? oldPlan.price_monthly : oldPlan.price_yearly)
         : NaN;
       const oldAmountMinor = Number.isFinite(oldCatalogPriceRupees) && oldCatalogPriceRupees > 0
         ? toMinorUnits(oldCatalogPriceRupees)
         : Number(oldSub.billing_amount_minor);
       const newAmountMinor = toMinorUnits(targetPriceRupees);
 
-      if (!Number.isSafeInteger(oldAmountMinor) || newAmountMinor <= oldAmountMinor) {
+      const oldTierMonthly = oldPlan ? Number(oldPlan.price_monthly) : NaN;
+      const newTierMonthly = Number(newPlan.price_monthly);
+      const isHigherTier = Number.isFinite(oldTierMonthly) && Number.isFinite(newTierMonthly)
+        ? newTierMonthly > oldTierMonthly
+        : newAmountMinor > oldAmountMinor;
+
+      if (!Number.isSafeInteger(oldAmountMinor) || !Number.isSafeInteger(newAmountMinor) || !isHigherTier) {
         return jsonResponse({
-          error: "Selected plan must have a higher price than the current plan to use Upgrade checkout."
+          error: "Selected plan must be a higher tier than the current plan to use Upgrade checkout."
         }, 400);
       }
 
@@ -375,7 +404,7 @@ Deno.serve(async (req) => {
       const customerEmail = authenticatedUserEmail || customerEmailInput || oldSub.customer_email || "";
       const customerName = customerNameInput || oldSub.customer_name || String(authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || "");
       const customerPhone = normalizePhone(customerPhoneInput || oldSub.customer_phone || authData.user.phone);
-      const totalCount = billingCycle === "yearly" ? 10 : 120;
+      const totalCount = newBillingCycle === "yearly" ? 10 : 120;
 
       const subscriptionPayload: Record<string, unknown> = {
         plan_id: targetRazorpayPlanId,
@@ -385,7 +414,7 @@ Deno.serve(async (req) => {
         notes: {
           company_id: companyId,
           plan_uuid: newPlan.plan_id,
-          billing_cycle: billingCycle,
+          billing_cycle: newBillingCycle,
           flow_type: "upgrade",
           upgrade_from_subscription_id: oldSub.id,
           old_razorpay_subscription_id: String(oldSub.razorpay_subscription_id || "").trim()
@@ -417,7 +446,7 @@ Deno.serve(async (req) => {
       const newRzpSubId = String(rzpSub.id);
       const nowIso = new Date().toISOString();
       const oldRazorpayPlanId = String(oldSub.razorpay_plan_id || "").trim() ||
-        String((billingCycle === "monthly" ? oldPlan?.razorpay_plan_id_monthly : oldPlan?.razorpay_plan_id_yearly) || "").trim();
+        String((oldBillingCycle === "monthly" ? oldPlan?.razorpay_plan_id_monthly : oldPlan?.razorpay_plan_id_yearly) || "").trim();
 
       const newSubRecord = {
         company_id: companyId,
@@ -430,7 +459,7 @@ Deno.serve(async (req) => {
         customer_email: customerEmail || null,
         customer_phone: customerPhone,
         plan_name: newPlan.plan_name || null,
-        billing_cycle: billingCycle,
+        billing_cycle: newBillingCycle,
         billing_amount_minor: newAmountMinor,
         currency: expectedCurrency,
         status: "created",
@@ -448,7 +477,7 @@ Deno.serve(async (req) => {
         total_count: Number(rzpSub.total_count || totalCount),
         paid_count: Number(rzpSub.paid_count || 0),
         remaining_count: Number(rzpSub.remaining_count ?? totalCount),
-        remarks: `Upgrade checkout created (${oldSub.plan_name || oldSub.plan_id} -> ${newPlan.plan_name})`,
+        remarks: `Upgrade checkout created (${oldSub.plan_name || oldSub.plan_id} ${oldBillingCycle} -> ${newPlan.plan_name} ${newBillingCycle})`,
         metadata: {
           source: "upgrade-subscription",
           upgrade_from_subscription_id: oldSub.id,
@@ -456,7 +485,8 @@ Deno.serve(async (req) => {
           old_plan_id: oldSub.plan_id,
           old_plan_name: oldSub.plan_name || oldPlan?.plan_name || null,
           old_razorpay_plan_id: oldRazorpayPlanId,
-          old_billing_cycle: billingCycle,
+          old_billing_cycle: oldBillingCycle,
+          new_billing_cycle: newBillingCycle,
           old_amount_minor: oldAmountMinor,
           requested_by: authenticatedUserId,
           upgrade_completed: false
@@ -489,7 +519,7 @@ Deno.serve(async (req) => {
           plan_name: newPlan.plan_name,
           amount_rupees: targetPriceRupees,
           amount_minor: newAmountMinor,
-          billing_cycle: billingCycle
+          billing_cycle: newBillingCycle
         },
         customer_name: customerName || company.company_name || "Salon Owner",
         customer_email: customerEmail,

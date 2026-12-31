@@ -834,7 +834,7 @@ export async function loadActiveSubscriptionViaRpc(supabase, companyId) {
         const rpcScheduledDowngrade = Boolean(
             state.scheduledPlanChange &&
             ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
-            state.scheduledPlanChange.changeType === 'downgrade'
+            ['downgrade', 'billing_cycle_change'].includes(state.scheduledPlanChange.changeType)
         );
         if (state.plan && rpcScheduledDowngrade && String(state.plan.status || '').toLowerCase() !== 'cancelled') {
             state.currentMode = 'active';
@@ -1029,7 +1029,7 @@ export async function loadActiveSubscription() {
         const hasScheduledDowngrade = Boolean(
             scheduledChange &&
             ['scheduled', 'requested'].includes(scheduledChange.status) &&
-            scheduledChange.changeType === 'downgrade'
+            ['downgrade', 'billing_cycle_change'].includes(scheduledChange.changeType)
         );
 
         const rawStatus = (sub.status || 'Active').trim().toLowerCase();

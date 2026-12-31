@@ -54,7 +54,7 @@ async function revokeQueuedFutureDowngrades(companyId: string, currentSubId: str
     .neq("id", currentSubId);
 
   const downgradeRows = (futureCandidates || []).filter(
-    (row) => row?.metadata?.flow_type === "downgrade_checkout" || row?.metadata?.source === "downgrade-checkout"
+    (row) => ["downgrade_checkout", "cycle_change_checkout"].includes(String(row?.metadata?.flow_type || "")) || row?.metadata?.source === "downgrade-checkout"
   );
 
   for (const futureSub of downgradeRows) {

@@ -66,7 +66,7 @@ export function openCancelSubscriptionModal() {
         state.currentMode === 'active' &&
         state.scheduledPlanChange &&
         ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
-        state.scheduledPlanChange.changeType === 'downgrade'
+        ['downgrade', 'billing_cycle_change'].includes(state.scheduledPlanChange.changeType)
     );
     const isScheduledCancellation = !hasActiveScheduledDowngrade && (
         state.plan.cancelAtCycleEnd === true ||
@@ -123,8 +123,14 @@ export function openCancelSubscriptionModal() {
             const scheduledTier = hasActiveScheduledDowngrade
                 ? (state.scheduledPlanChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase()
                 : '';
+            const scheduledCycle = hasActiveScheduledDowngrade && (state.scheduledPlanChange.newBillingCycle === 'yearly' || state.scheduledPlanChange.newBillingCycle === 'annual')
+                ? 'Annual'
+                : 'Monthly';
+            const isCycleSwitchOnly = hasActiveScheduledDowngrade && state.scheduledPlanChange.changeType === 'billing_cycle_change';
             const downgradeCancelItem = hasActiveScheduledDowngrade
-                ? `<li>Your scheduled downgrade to <strong>${scheduledTier}</strong> will also be cancelled so you will not be charged on ${validUntil || 'the next cycle'}.</li>`
+                ? (isCycleSwitchOnly
+                    ? `<li>Your scheduled switch to <strong>${scheduledCycle}</strong> billing will also be cancelled so you will not be charged on ${validUntil || 'the next cycle'}.</li>`
+                    : `<li>Your scheduled downgrade to <strong>${scheduledTier}</strong> will also be cancelled so you will not be charged on ${validUntil || 'the next cycle'}.</li>`)
                 : '';
             cancelInfoList.innerHTML = `
                 <li>Your subscription remains active until ${activeDateHtml}.</li>

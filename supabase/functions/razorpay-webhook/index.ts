@@ -158,11 +158,11 @@ async function syncCompanySubscriptionSnapshot(localSubscriptionId) {
     return;
   }
   if (
-    subscription.metadata?.flow_type === "downgrade_checkout" &&
+    ["downgrade_checkout", "cycle_change_checkout"].includes(String(subscription.metadata?.flow_type || "")) &&
     ["created", "authenticated"].includes(subStatusLower) &&
     Number(subscription.paid_count || 0) === 0
   ) {
-    console.log("Skipping company snapshot sync for dormant future downgrade subscription:", subscription.id, subStatusLower);
+    console.log("Skipping company snapshot sync for dormant future scheduled subscription:", subscription.id, subStatusLower);
     return;
   }
   if (["cancelled", "completed", "expired"].includes(subStatusLower)) {
@@ -179,7 +179,7 @@ async function syncCompanySubscriptionSnapshot(localSubscriptionId) {
       if (rowStatus === "active" || rowStatus === "trial") return true;
       return rowStatus === "authenticated" && (
         row.id === subscription.metadata?.downgraded_to_subscription_id ||
-        row.metadata?.flow_type === "downgrade_checkout"
+        ["downgrade_checkout", "cycle_change_checkout"].includes(String(row.metadata?.flow_type || ""))
       );
     });
     if (hasSuccessorSub) {
@@ -304,9 +304,14 @@ async function completeUpgradeCheckoutFromWebhook(newSubscription) {
 
 async function completeDowngradeCheckoutFromWebhook(newSubscription) {
   const meta = asRecord(newSubscription?.metadata);
-  if (meta.flow_type !== "downgrade_checkout" || meta.downgrade_verified === true) {
+  const flowType = String(meta.flow_type || "");
+  if (!["downgrade_checkout", "cycle_change_checkout"].includes(flowType) || meta.downgrade_verified === true) {
     return;
   }
+  const changeType = meta.change_type === "billing_cycle_change" ||
+    (meta.old_plan_id && meta.old_plan_id === newSubscription.plan_id)
+    ? "billing_cycle_change"
+    : "downgrade";
   const oldSubId = meta.downgrade_from_subscription_id ? String(meta.downgrade_from_subscription_id) : null;
   const oldRzpSubId = meta.old_razorpay_subscription_id ? String(meta.old_razorpay_subscription_id).trim() : "";
   const scheduledStartIso = meta.scheduled_start_at ? String(meta.scheduled_start_at) : (newSubscription.next_billing_at || null);
@@ -350,7 +355,7 @@ async function completeDowngradeCheckoutFromWebhook(newSubscription) {
     if (oldSubRow) {
       const oldMeta = asRecord(oldSubRow.metadata);
       const prevRemarks = typeof oldSubRow.remarks === "string" ? oldSubRow.remarks.trim() : "";
-      const note = `Auto-renewal stopped via webhook (${now}): scheduled downgrade (${newSubscription.id})`;
+      const note = `Auto-renewal stopped via webhook (${now}): scheduled ${changeType === "billing_cycle_change" ? "billing cycle switch" : "downgrade"} (${newSubscription.id})`;
       const oldPatch = {
         auto_renew: false,
         cancel_at_cycle_end: oldCancelAlreadyTerminal ? false : true,
@@ -384,12 +389,12 @@ async function completeDowngradeCheckoutFromWebhook(newSubscription) {
       new_plan_id: newSubscription.plan_id,
       old_razorpay_plan_id: meta.old_razorpay_plan_id || newSubscription.razorpay_plan_id || "",
       new_razorpay_plan_id: newSubscription.razorpay_plan_id || "",
-      old_billing_cycle: meta.old_billing_cycle === "yearly" ? "yearly" : cycleNorm,
+      old_billing_cycle: meta.old_billing_cycle === "yearly" ? "yearly" : meta.old_billing_cycle === "monthly" ? "monthly" : cycleNorm,
       new_billing_cycle: cycleNorm,
       old_amount_minor: Number(meta.old_amount_minor || 0),
       new_amount_minor: Number(newSubscription.billing_amount_minor || 0),
       currency: String(newSubscription.currency || "INR").trim().toUpperCase(),
-      change_type: "downgrade",
+      change_type: changeType,
       change_timing: "cycle_end",
       status: "scheduled",
       requested_by: meta.requested_by || newSubscription.user_id || newSubscription.company_id,
@@ -420,7 +425,7 @@ async function completeDowngradeCheckoutFromWebhook(newSubscription) {
 
 async function promoteScheduledDowngradeFromWebhook(newSubscription) {
   const meta = asRecord(newSubscription?.metadata);
-  if (meta.flow_type !== "downgrade_checkout" || meta.downgrade_promoted === true) {
+  if (!["downgrade_checkout", "cycle_change_checkout"].includes(String(meta.flow_type || "")) || meta.downgrade_promoted === true) {
     return;
   }
 
@@ -695,6 +700,7 @@ async function reconcileSubscriptionPlanChange(razorpaySubscriptionId) {
   const { error: companyUpdateError } = await supabaseAdmin.schema("shared").from("companies").update({
     plan_id: pendingChange.new_plan_id,
     plan_name: targetPlan.plan_name,
+    billing_cycle: targetCycle,
     updated_at: now
   }).eq("company_id", subscription.company_id);
   if (companyUpdateError) {
@@ -884,7 +890,7 @@ async function handleInvoicePaid(event) {
   const subMeta = asRecord(subscription.metadata);
   const scheduledBoundaryMs = subMeta.scheduled_start_at ? new Date(String(subMeta.scheduled_start_at)).getTime() : NaN;
   const isPreStartAuthDowngradeInvoice =
-    subMeta.flow_type === "downgrade_checkout" &&
+    ["downgrade_checkout", "cycle_change_checkout"].includes(String(subMeta.flow_type || "")) &&
     currentStatus !== "active" &&
     Number.isFinite(scheduledBoundaryMs) &&
     Date.now() < scheduledBoundaryMs - 3600_000 &&

@@ -239,7 +239,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
             const hasScheduledDowngrade = Boolean(
                 pendingChange &&
                 (pendingChange.status === 'scheduled' || pendingChange.status === 'requested') &&
-                pendingChange.changeType === 'downgrade'
+                ['downgrade', 'billing_cycle_change'].includes(pendingChange.changeType)
             );
 
             if (dom.planSubNotice) {
@@ -254,13 +254,18 @@ export function renderCurrentPlan(handleRenewSubscription) {
             if (dom.planScheduledChangeBanner) {
                 if (pendingChange && (pendingChange.status === 'scheduled' || pendingChange.status === 'requested')) {
                     const targetTier = (pendingChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase();
+                    const cycleWord = (pendingChange.newBillingCycle === 'yearly' || pendingChange.newBillingCycle === 'annual') ? 'Annual' : 'Monthly';
                     const effectiveLabel = formatDateDisplay(pendingChange.effectiveAt)
                         || (state.plan.validUntil && state.plan.validUntil !== '—' ? state.plan.validUntil : 'next billing cycle');
                     dom.planScheduledChangeBanner.style.display = 'flex';
                     if (dom.planScheduledChangeText) {
-                        dom.planScheduledChangeText.textContent = pendingChange.status === 'requested'
-                            ? `Plan change to ${targetTier} is pending provider verification.`
-                            : `Downgrade to ${targetTier} scheduled for ${effectiveLabel}.`;
+                        if (pendingChange.status === 'requested') {
+                            dom.planScheduledChangeText.textContent = `Plan change to ${targetTier} (${cycleWord}) is pending provider verification.`;
+                        } else if (pendingChange.changeType === 'billing_cycle_change') {
+                            dom.planScheduledChangeText.textContent = `Billing cycle change to ${cycleWord} scheduled for ${effectiveLabel}.`;
+                        } else {
+                            dom.planScheduledChangeText.textContent = `Downgrade to ${targetTier} (${cycleWord}) scheduled for ${effectiveLabel}.`;
+                        }
                     }
                 } else {
                     dom.planScheduledChangeBanner.style.display = 'none';
@@ -873,7 +878,7 @@ export function renderSubscriptionManagement(openCancelSubscriptionModal, handle
         state.currentMode === 'active' &&
         state.scheduledPlanChange &&
         ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
-        state.scheduledPlanChange.changeType === 'downgrade'
+        ['downgrade', 'billing_cycle_change'].includes(state.scheduledPlanChange.changeType)
     );
 
     const isScheduledCancellation = !hasActiveScheduledDowngrade && (
