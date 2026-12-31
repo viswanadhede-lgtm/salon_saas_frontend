@@ -4,15 +4,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── URL Params & State ──────────────────────────────────────────
     const params      = new URLSearchParams(window.location.search);
-    const companyId   = params.get('company_id') || localStorage.getItem('company_id');
+    let appCtx = {};
+    try {
+        appCtx = JSON.parse(localStorage.getItem('appContext') || '{}') || {};
+    } catch (_) {}
+    const companyId   = params.get('company_id') || localStorage.getItem('company_id') || appCtx.company?.company_id || appCtx.company?.id || '';
     const flow        = params.get('flow'); // 'upgrade' | 'renew' | undefined
     const msgDiv      = document.getElementById('paymentMessage');
 
     // Read localStorage & params
     const signupData      = JSON.parse(localStorage.getItem('signup_data') || '{}');
-    let effectivePlanId   = params.get('plan_id')   || signupData.plan_id;
-    let effectivePlanName = params.get('plan_name') || signupData.plan_name || localStorage.getItem('selected_plan') || '';
-    const savedCycle      = params.get('billing_cycle') || signupData.billing_cycle || 'monthly';
+    let effectivePlanId   = params.get('plan_id')   || signupData.plan_id || appCtx.company?.plan_id || '';
+    let effectivePlanName = params.get('plan_name') || signupData.plan_name || localStorage.getItem('selected_plan') || appCtx.company?.plan_name || '';
+    const savedCycle      = params.get('billing_cycle') || signupData.billing_cycle || appCtx.company?.billing_cycle || 'monthly';
     
     let currentCycle      = (savedCycle === 'annual' || savedCycle === 'yearly') ? 'annual' : 'monthly';
 
@@ -418,6 +422,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 setLoading(btn, 'Verifying payment…');
                 showMessage('Payment authorized! Redirecting…', 'success');
                 const returnParams = new URLSearchParams({
+                    company_id:               companyId || '',
                     razorpay_payment_id:      response.razorpay_payment_id      || '',
                     razorpay_subscription_id: response.razorpay_subscription_id || subscriptionId,
                     razorpay_signature:       response.razorpay_signature       || '',
@@ -442,10 +447,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function getCustomerInfo() {
-        const sd    = JSON.parse(localStorage.getItem('signup_data') || '{}');
-        const email = sd.email || '';
-        const full_name = sd.full_name || '';
-        let phone = (sd.phone || '').replace(/\D/g, '');
+        const sd = JSON.parse(localStorage.getItem('signup_data') || '{}');
+        let ctx = {};
+        try {
+            ctx = JSON.parse(localStorage.getItem('appContext') || '{}') || {};
+        } catch (_) {}
+        const email = sd.email || ctx.user?.email || ctx.company?.owner_email || '';
+        const full_name = sd.full_name || ctx.user?.name || ctx.user?.full_name || ctx.company?.display_name || ctx.company?.company_name || '';
+        let phone = String(sd.phone || ctx.user?.phone || ctx.company?.owner_phone || '').replace(/\D/g, '');
         if (phone.length === 12 && phone.startsWith('91')) phone = phone.substring(2);
         if (!phone || phone.length !== 10) phone = '9876543210';
         return { email, full_name, phone };

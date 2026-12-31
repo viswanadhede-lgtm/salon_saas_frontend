@@ -62,7 +62,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
 
         if (dom.planActionsContainer) {
             dom.planActionsContainer.innerHTML = `
-                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html'">
+                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html?flow=renew'">
                     Choose Plan
                 </button>
             `;
@@ -114,7 +114,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
 
         if (dom.planActionsContainer) {
             dom.planActionsContainer.innerHTML = `
-                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html'">
+                <button type="button" class="btn-plan-change" onclick="window.location.href='plans.html?flow=renew'">
                     Choose Plan
                 </button>
             `;

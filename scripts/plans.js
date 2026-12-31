@@ -1136,9 +1136,16 @@ export async function initPlans() {
                 setTimeout(() => {
                     const latestParams = new URLSearchParams(window.location.search);
                     if (latestParams.get('flow') === 'renew' || latestParams.get('flow') === 'upgrade') {
-                        const cid = localStorage.getItem('company_id') || '';
+                        const cid = companyId || localStorage.getItem('company_id') || '';
                         const flowVal = latestParams.get('flow');
-                        window.location.href = `payments.html?company_id=${cid}&flow=${flowVal}`;
+                        const nextParams = new URLSearchParams({
+                            company_id: cid,
+                            flow: flowVal,
+                            plan_name: planName,
+                            billing_cycle: currentBilling
+                        });
+                        if (planId) nextParams.set('plan_id', planId);
+                        window.location.href = `payments.html?${nextParams.toString()}`;
                     } else {
                         window.location.href = 'onboarding.html';
                     }

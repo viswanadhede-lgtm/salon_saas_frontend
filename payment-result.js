@@ -44,8 +44,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Read stored session data ---
-    const companyId  = localStorage.getItem('company_id');
+    let appCtx = {};
+    try {
+        appCtx = JSON.parse(localStorage.getItem('appContext') || '{}') || {};
+    } catch (_) {}
+    const companyId  = params.get('company_id') || localStorage.getItem('company_id') || appCtx.company?.company_id || appCtx.company?.id || '';
     const signupData = JSON.parse(localStorage.getItem('signup_data') || '{}');
+
+    if (companyId) {
+        localStorage.setItem('company_id', companyId);
+    }
 
     if (!companyId) {
         showError(
