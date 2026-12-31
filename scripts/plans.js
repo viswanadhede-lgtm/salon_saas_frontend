@@ -250,13 +250,15 @@ async function fetchCurrentSubscription(supabase, companyId) {
     try {
         const { data: subRows, error: subErr } = await supabase.schema('platform')
             .from('subscriptions')
-            .select('id, razorpay_subscription_id, company_id, plan_id, plan_name, billing_cycle, billing_amount_minor, status, is_trial, trial_end_at, current_period_end_at, next_billing_at, auto_renew, cancel_at_cycle_end, created_at')
+            .select('id, razorpay_subscription_id, company_id, plan_id, plan_name, billing_cycle, billing_amount_minor, status, is_trial, trial_end_at, current_period_end_at, next_billing_at, auto_renew, cancel_at_cycle_end, customer_name, customer_email, customer_phone, created_at')
             .eq('company_id', companyId)
             .in('status', ['active', 'trial', 'past_due'])
             .order('created_at', { ascending: false })
-            .limit(1);
+            .limit(10);
 
         if (!subErr && Array.isArray(subRows) && subRows.length > 0) {
+            const rank = { active: 0, trial: 1, past_due: 2 };
+            subRows.sort((a, b) => (rank[String(a.status || '').toLowerCase()] ?? 9) - (rank[String(b.status || '').toLowerCase()] ?? 9));
             return subRows[0];
         }
     } catch (err) {
@@ -300,6 +302,24 @@ async function fetchPendingPlanChange(supabase, subscriptionId) {
     } catch (err) {
         console.warn('[plans] Pending plan change lookup exception:', err);
         return null;
+    }
+}
+
+async function fetchSubscriptionPaymentMethod(supabase, subscriptionId) {
+    if (!supabase || !subscriptionId) return '';
+    try {
+        const { data: rows, error } = await supabase.schema('platform')
+            .from('payments')
+            .select('payment_method')
+            .eq('subscription_id', subscriptionId)
+            .in('status', ['captured', 'authorized', 'partially_refunded', 'refunded'])
+            .order('created_at', { ascending: false })
+            .limit(1);
+
+        if (error || !Array.isArray(rows) || rows.length === 0) return '';
+        return String(rows[0].payment_method || '').trim().toLowerCase();
+    } catch (_) {
+        return '';
     }
 }
 
@@ -413,6 +433,29 @@ function setupDowngradeDialog() {
     let isSubmitting = false;
     let supabaseClient = null;
 
+    const getDefaultConfirmLabel = () => {
+        if (!pendingDowngrade) return 'Confirm downgrade';
+        const pm = String(pendingDowngrade.paymentMethod || '').toLowerCase();
+        return pm && pm !== 'card' ? 'Authorize Mandate & Schedule' : 'Confirm downgrade';
+    };
+
+    const setMandateNotice = (paymentMethod, currentUpper, newUpper, newPrice, cycleUnit, dateLabel) => {
+        const box = document.getElementById('dgMandateNotice');
+        const body = document.getElementById('dgMandateNoticeBody');
+        if (!box || !body) return;
+
+        const pm = String(paymentMethod || '').trim().toLowerCase();
+        if (!pm || pm === 'card') {
+            box.hidden = true;
+            body.textContent = '';
+            return;
+        }
+
+        const modeLabel = pm === 'upi' ? 'UPI AutoPay' : (pm === 'emandate' ? 'eMandate' : pm.toUpperCase());
+        body.textContent = `Because ${modeLabel} mandates cannot be edited directly under bank/NPCI rules, you will authorize a new ${newUpper} mandate in Razorpay Checkout starting ${dateLabel}. Your ${fmtRupees(newPrice)}/${cycleUnit} fee is NOT charged today (your app may run a small refundable ₹1–₹5 verification auth), and your current ${currentUpper} subscription will stop renewing automatically at cycle end.`;
+        box.hidden = false;
+    };
+
     dialog.addEventListener('cancel', (e) => {
         if (isSubmitting) {
             e.preventDefault();
@@ -431,6 +474,7 @@ function setupDowngradeDialog() {
             newPrice,
             cycleUnit,
             effectiveDateText,
+            customerInfo,
             onScheduledSuccess
         } = pendingDowngrade;
 
@@ -449,40 +493,10 @@ function setupDowngradeDialog() {
 
         isSubmitting = true;
         btnConfirm.disabled = true;
-        btnConfirm.textContent = 'Scheduling downgrade...';
+        btnConfirm.textContent = 'Preparing schedule...';
         if (btnClose) btnClose.disabled = true;
 
-        try {
-            const { res, data: result } = await postEdgeJson(supabaseClient, 'change-subscription-plan', {
-                company_id: companyId,
-                subscription_id: subscriptionId,
-                new_plan_id: targetPlanId,
-                customer_notify: true
-            });
-
-            if (res.status === 202 || result.status === 'requested' || result.reconciliation_required) {
-                const reconMsg = result.message || result.error || 'Downgrade request was submitted and is awaiting verification.';
-                setError(reconMsg);
-                btnConfirm.textContent = 'Awaiting verification';
-                btnConfirm.disabled = true;
-                if (typeof onScheduledSuccess === 'function') {
-                    onScheduledSuccess({
-                        status: 'requested',
-                        new_plan_id: targetPlanId,
-                        new_plan_name: newPlanUpper,
-                        effective_at: result.effective_at || null
-                    });
-                }
-                isSubmitting = false;
-                if (btnClose) btnClose.disabled = false;
-                return;
-            }
-
-            if (!res.ok || result.success === false || result.error) {
-                const rzpStatusNote = result.razorpay_status ? ` (Razorpay status: ${result.razorpay_status})` : '';
-                throw new Error((result.error || result.message || `Request failed (${res.status})`) + rzpStatusNote);
-            }
-
+        const finishSuccess = (result) => {
             const confirmedEffectiveText = formatDateDisplay(result.effective_at) || effectiveDateText;
 
             setElText('dgSuccessCurrentPlan', currentPlanUpper);
@@ -509,12 +523,172 @@ function setupDowngradeDialog() {
             if (successDialog && typeof successDialog.showModal === 'function') {
                 successDialog.showModal();
             }
+        };
+
+        try {
+            const { res, data: result } = await postEdgeJson(supabaseClient, 'change-subscription-plan', {
+                company_id: companyId,
+                subscription_id: subscriptionId,
+                new_plan_id: targetPlanId,
+                customer_notify: true,
+                customer_name: customerInfo?.name || '',
+                customer_email: customerInfo?.email || '',
+                customer_phone: customerInfo?.phone || ''
+            });
+
+            if (res.status === 202 || result.status === 'requested' || result.reconciliation_required) {
+                const reconMsg = result.message || result.error || 'Downgrade request was submitted and is awaiting verification.';
+                setError(reconMsg);
+                btnConfirm.textContent = 'Awaiting verification';
+                btnConfirm.disabled = true;
+                if (typeof onScheduledSuccess === 'function') {
+                    onScheduledSuccess({
+                        status: 'requested',
+                        new_plan_id: targetPlanId,
+                        new_plan_name: newPlanUpper,
+                        effective_at: result.effective_at || null
+                    });
+                }
+                isSubmitting = false;
+                if (btnClose) btnClose.disabled = false;
+                return;
+            }
+
+            if (!res.ok || result.success === false || result.error) {
+                const rzpStatusNote = result.razorpay_status ? ` (Razorpay status: ${result.razorpay_status})` : '';
+                throw new Error((result.error || result.message || `Request failed (${res.status})`) + rzpStatusNote);
+            }
+
+            // UPI / eMandate path: Razorpay returns a future-dated subscription requiring mandate Checkout
+            if (result.requires_checkout) {
+                if (!result.subscription_id || !result.key_id || !result.local_new_subscription_id) {
+                    throw new Error('Invalid mandate checkout response from payment service.');
+                }
+                if (typeof window.Razorpay !== 'function') {
+                    throw new Error('Payment checkout script is still loading. Please wait a moment and try again.');
+                }
+
+                const localNewSubId = result.local_new_subscription_id;
+                const rzpNewSubId = result.subscription_id;
+                const scheduledEffectiveIso = result.effective_at || null;
+                const formattedScheduledDate = formatDateDisplay(scheduledEffectiveIso) || effectiveDateText;
+                let checkoutHandled = false;
+                let failureDetail = '';
+
+                // Keep dialog notice accurate if payment method was newly resolved by backend
+                pendingDowngrade.paymentMethod = result.payment_method || pendingDowngrade.paymentMethod || 'upi';
+                setMandateNotice(pendingDowngrade.paymentMethod, currentPlanUpper, newPlanUpper, newPrice, cycleUnit, formattedScheduledDate);
+
+                dialog.close('checkout');
+
+                const options = {
+                    key: result.key_id,
+                    subscription_id: rzpNewSubId,
+                    name: 'BharathBots',
+                    description: `Authorize ${newPlanUpper} mandate (starts ${formattedScheduledDate})`,
+                    image: 'https://www.bharathbots.com/favicon.ico',
+                    prefill: {
+                        name: result.customer_name || customerInfo?.name || '',
+                        email: result.customer_email || customerInfo?.email || '',
+                        contact: result.customer_phone || customerInfo?.phone || ''
+                    },
+                    theme: { color: '#0f172a' },
+                    handler: async (rzpResponse) => {
+                        checkoutHandled = true;
+                        isSubmitting = true;
+                        if (typeof dialog.showModal === 'function' && !dialog.open) {
+                            dialog.showModal();
+                        }
+                        setError('');
+                        btnConfirm.disabled = true;
+                        btnConfirm.textContent = 'Confirming mandate & scheduling...';
+                        if (btnClose) btnClose.disabled = true;
+
+                        try {
+                            const { res: verifyRes, data: verifyData } = await postEdgeJson(supabaseClient, 'change-subscription-plan', {
+                                action: 'verify_and_schedule',
+                                company_id: companyId,
+                                local_new_subscription_id: localNewSubId,
+                                razorpay_payment_id: rzpResponse?.razorpay_payment_id || '',
+                                razorpay_subscription_id: rzpResponse?.razorpay_subscription_id || rzpNewSubId,
+                                razorpay_signature: rzpResponse?.razorpay_signature || ''
+                            });
+
+                            if (verifyRes.status === 202 || verifyData.status === 'requested' || verifyData.reconciliation_required) {
+                                const reconMsg = verifyData.message || verifyData.error || 'Mandate authorized; cycle-end stop is awaiting verification.';
+                                setError(reconMsg);
+                                btnConfirm.textContent = 'Awaiting verification';
+                                btnConfirm.disabled = true;
+                                if (typeof onScheduledSuccess === 'function') {
+                                    onScheduledSuccess({
+                                        status: 'requested',
+                                        new_plan_id: targetPlanId,
+                                        new_plan_name: newPlanUpper,
+                                        effective_at: scheduledEffectiveIso
+                                    });
+                                }
+                                isSubmitting = false;
+                                if (btnClose) btnClose.disabled = false;
+                                return;
+                            }
+
+                            if (!verifyRes.ok || verifyData.success === false || verifyData.error) {
+                                throw new Error(verifyData.error || verifyData.message || `Mandate verification failed (${verifyRes.status})`);
+                            }
+
+                            finishSuccess(verifyData);
+                        } catch (verifyErr) {
+                            console.error('[plans] Downgrade mandate verification error:', verifyErr);
+                            setError(verifyErr instanceof Error ? verifyErr.message : 'Mandate authorization succeeded, but scheduling verification failed. Please refresh Billing & Subscriptions.');
+                            isSubmitting = false;
+                            btnConfirm.disabled = false;
+                            btnConfirm.textContent = getDefaultConfirmLabel();
+                            if (btnClose) btnClose.disabled = false;
+                        }
+                    },
+                    modal: {
+                        ondismiss: async () => {
+                            if (checkoutHandled) return;
+                            try {
+                                await postEdgeJson(supabaseClient, 'change-subscription-plan', {
+                                    action: 'abort_checkout',
+                                    company_id: companyId,
+                                    local_new_subscription_id: localNewSubId
+                                });
+                            } catch (_) {}
+
+                            isSubmitting = false;
+                            if (typeof dialog.showModal === 'function' && !dialog.open) {
+                                dialog.showModal();
+                            }
+                            setError(failureDetail || 'Mandate authorization was cancelled. Your current plan and billing were not changed.');
+                            btnConfirm.disabled = false;
+                            btnConfirm.textContent = getDefaultConfirmLabel();
+                            if (btnClose) btnClose.disabled = false;
+                        }
+                    }
+                };
+
+                const rzp = new window.Razorpay(options);
+                rzp.on('payment.failed', (failResp) => {
+                    failureDetail = failResp?.error?.description
+                        ? `Mandate authorization failed: ${failResp.error.description}`
+                        : 'Mandate authorization failed. Your current plan was not changed.';
+                });
+                rzp.open();
+                return;
+            }
+
+            finishSuccess(result);
         } catch (err) {
             console.error('[plans] Downgrade scheduling error:', err);
+            if (typeof dialog.showModal === 'function' && !dialog.open) {
+                dialog.showModal();
+            }
             setError(err instanceof Error ? err.message : 'Could not schedule downgrade. Please try again.');
             isSubmitting = false;
             btnConfirm.disabled = false;
-            btnConfirm.textContent = 'Confirm downgrade';
+            btnConfirm.textContent = getDefaultConfirmLabel();
             if (btnClose) btnClose.disabled = false;
         }
     });
@@ -533,12 +707,15 @@ function setupDowngradeDialog() {
             newPrice,
             cycle,
             effectiveDateText,
+            paymentMethod,
+            customerInfo,
             onScheduledSuccess
         }) {
             const currentUpper = (currentPlanName || '—').toUpperCase();
             const newUpper = (newPlanName || '—').toUpperCase();
             const cycleUnit = normalizeCycle(cycle) === 'yearly' ? 'year' : 'month';
             const dateLabel = effectiveDateText || 'End of current billing period';
+            const pm = String(paymentMethod || '').trim().toLowerCase();
 
             pendingDowngrade = {
                 companyId: companyId || null,
@@ -549,6 +726,8 @@ function setupDowngradeDialog() {
                 newPrice,
                 cycleUnit,
                 effectiveDateText: dateLabel,
+                paymentMethod: pm,
+                customerInfo: customerInfo || null,
                 onScheduledSuccess
             };
 
@@ -557,7 +736,7 @@ function setupDowngradeDialog() {
             if (btnClose) btnClose.disabled = false;
             if (btnConfirm) {
                 btnConfirm.disabled = false;
-                btnConfirm.textContent = 'Confirm downgrade';
+                btnConfirm.textContent = getDefaultConfirmLabel();
             }
 
             setElText('dgCurrentPlanName', currentUpper);
@@ -572,6 +751,7 @@ function setupDowngradeDialog() {
                 'dgScheduleNote',
                 `You'll continue enjoying all ${currentUpper} features until your current billing period ends. ${newUpper} features and pricing will apply from your next billing cycle.`
             );
+            setMandateNotice(pm, currentUpper, newUpper, newPrice, cycleUnit, dateLabel);
 
             if (typeof dialog.showModal === 'function') {
                 dialog.showModal();
@@ -913,6 +1093,7 @@ export async function initPlans() {
         byId: {}
     };
     let activeSubscription = null;
+    let activeSubscriptionPaymentMethod = '';
     let pendingPlanChange = null;
 
     try {
@@ -923,7 +1104,12 @@ export async function initPlans() {
         if (companyId) {
             activeSubscription = await fetchCurrentSubscription(supabase, companyId);
             if (activeSubscription?.id) {
-                pendingPlanChange = await fetchPendingPlanChange(supabase, activeSubscription.id);
+                const [pendingRes, methodRes] = await Promise.all([
+                    fetchPendingPlanChange(supabase, activeSubscription.id),
+                    fetchSubscriptionPaymentMethod(supabase, activeSubscription.id)
+                ]);
+                pendingPlanChange = pendingRes;
+                activeSubscriptionPaymentMethod = methodRes;
             }
         }
     } catch (err) {
@@ -1073,6 +1259,8 @@ export async function initPlans() {
                         newPrice: targetPrice,
                         cycle: cycleForPricing,
                         effectiveDateText,
+                        paymentMethod: activeSubscriptionPaymentMethod,
+                        customerInfo: resolveUpgradeCustomerInfo(activeSubscription),
                         onScheduledSuccess(scheduledInfo) {
                             markScheduledPlanChangeUI(scheduledInfo, plansCatalog, activeSubscription);
                         }

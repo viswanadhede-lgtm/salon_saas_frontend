@@ -62,11 +62,19 @@ export function resetCancelModalForm() {
 // ── Modal Open/Close ───────────────────────────────────────────
 
 export function openCancelSubscriptionModal() {
-    const isScheduledCancellation = state.plan.cancelAtCycleEnd === true ||
-                                    state.plan.autoRenew === false ||
-                                    state.currentMode === 'cancelled' ||
-                                    state.currentMode === 'trialCancelled' ||
-                                    (state.plan.status && state.plan.status.toLowerCase() === 'cancelled');
+    const hasActiveScheduledDowngrade = Boolean(
+        state.currentMode === 'active' &&
+        state.scheduledPlanChange &&
+        ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
+        state.scheduledPlanChange.changeType === 'downgrade'
+    );
+    const isScheduledCancellation = !hasActiveScheduledDowngrade && (
+        state.plan.cancelAtCycleEnd === true ||
+        state.plan.autoRenew === false ||
+        state.currentMode === 'cancelled' ||
+        state.currentMode === 'trialCancelled' ||
+        (state.plan.status && state.plan.status.toLowerCase() === 'cancelled')
+    );
     if (isScheduledCancellation) {
         showToast('Subscription is already scheduled for cancellation.');
         return;
@@ -112,9 +120,16 @@ export function openCancelSubscriptionModal() {
             const activeDateHtml = validUntil
                 ? `<strong id="cancelInfoActiveDate">${validUntil}</strong>`
                 : `<strong id="cancelInfoActiveDate">the end of your billing cycle</strong>`;
+            const scheduledTier = hasActiveScheduledDowngrade
+                ? (state.scheduledPlanChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase()
+                : '';
+            const downgradeCancelItem = hasActiveScheduledDowngrade
+                ? `<li>Your scheduled downgrade to <strong>${scheduledTier}</strong> will also be cancelled so you will not be charged on ${validUntil || 'the next cycle'}.</li>`
+                : '';
             cancelInfoList.innerHTML = `
                 <li>Your subscription remains active until ${activeDateHtml}.</li>
                 <li>It will not renew after that date.</li>
+                ${downgradeCancelItem}
                 <li>No further subscription payment will be charged after cancellation.</li>
                 <li>Your active add-ons will also end when your subscription ends.</li>
             `;

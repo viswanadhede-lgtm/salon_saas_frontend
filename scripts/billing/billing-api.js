@@ -831,6 +831,19 @@ export async function loadActiveSubscriptionViaRpc(supabase, companyId) {
 
         // 8b. Load pending scheduled downgrade/change if subscription is active
         await loadScheduledPlanChange(supabase, state.localSubscriptionId);
+        const rpcScheduledDowngrade = Boolean(
+            state.scheduledPlanChange &&
+            ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
+            state.scheduledPlanChange.changeType === 'downgrade'
+        );
+        if (state.plan && rpcScheduledDowngrade && String(state.plan.status || '').toLowerCase() !== 'cancelled') {
+            state.currentMode = 'active';
+            state.plan.status = 'Active';
+            const schedDate = formatDateDisplay(state.scheduledPlanChange.effectiveAt) || state.plan.validUntil;
+            if (schedDate && schedDate !== '—') {
+                state.plan.nextBillingDate = schedDate;
+            }
+        }
 
         // 9. Re-render all cards
         renderCurrentPlan(_renderCallbacks.handleRenewSubscription);
@@ -908,17 +921,23 @@ export async function loadActiveSubscription() {
 
         console.log('[Billing] RPC unavailable or returned error, falling back to direct table queries...');
 
-        // 1. Fetch subscription for current company (prefer active/trial/past_due/cancelled status)
+        // 1. Fetch subscription for current company (prioritize active > trial > past_due > cancelled;
+        //    do not select future dormant 'authenticated' or abandoned 'created' checkout rows)
         let { data: subRows, error: subErr } = await supabase.schema('platform')
             .from('subscriptions')
             .select('id, razorpay_subscription_id, company_id, plan_id, billing_cycle, billing_amount_minor, status, is_trial, trial_start_at, trial_end_at, current_period_start_at, current_period_end_at, next_billing_at, auto_renew, cancel_at_cycle_end, cancellation_requested_at, plan_name, created_at')
             .eq('company_id', companyId)
             .in('status', ['active', 'trial', 'past_due', 'cancelled'])
             .order('created_at', { ascending: false })
-            .limit(1);
+            .limit(10);
 
         if (subErr) {
             console.error('[Billing] Subscription fetch error:', subErr);
+        }
+
+        if (Array.isArray(subRows) && subRows.length > 1) {
+            const rank = { active: 0, trial: 1, past_due: 2, cancelled: 3 };
+            subRows.sort((a, b) => (rank[String(a.status || '').toLowerCase()] ?? 9) - (rank[String(b.status || '').toLowerCase()] ?? 9));
         }
 
         // Fallback to most recent subscription row for company
@@ -1004,13 +1023,22 @@ export async function loadActiveSubscription() {
             }
         }
 
+        // Check if this subscription has an active scheduled downgrade first so UPI cycle-end
+        // auto_renew=false isn't misclassified as an account cancellation.
+        const scheduledChange = await loadScheduledPlanChange(supabase, state.localSubscriptionId);
+        const hasScheduledDowngrade = Boolean(
+            scheduledChange &&
+            ['scheduled', 'requested'].includes(scheduledChange.status) &&
+            scheduledChange.changeType === 'downgrade'
+        );
+
         const rawStatus = (sub.status || 'Active').trim().toLowerCase();
         const isAutoRenew = sub.auto_renew !== false;
         const isCancelAtCycleEnd = sub.cancel_at_cycle_end === true;
         const isExpired = rawStatus === 'expired';
         const isTrialSub = sub.is_trial === true || rawStatus === 'trial';
         const isTrialCancelled = isTrialSub && rawStatus === 'cancelled';
-        const isScheduledCancellation = !isTrialCancelled && (isCancelAtCycleEnd ||
+        const isScheduledCancellation = !isTrialCancelled && !hasScheduledDowngrade && (isCancelAtCycleEnd ||
             ((rawStatus === 'active' || rawStatus === 'trial' || rawStatus === 'past_due' || rawStatus === 'cancelled') && !isAutoRenew));
 
         if (isExpired) {
@@ -1052,9 +1080,11 @@ export async function loadActiveSubscription() {
             price: billingAmountRupees,
             startDate: formatDateDisplay(periodStart),
             validUntil: formatDateDisplay(effectivePeriodEnd),
-            nextBillingDate: (!isAutoRenew || isScheduledCancellation || rawStatus === 'cancelled')
-                ? 'None'
-                : (sub.next_billing_at ? formatDateDisplay(sub.next_billing_at) : 'None'),
+            nextBillingDate: hasScheduledDowngrade
+                ? (formatDateDisplay(scheduledChange?.effectiveAt || effectivePeriodEnd) || 'None')
+                : ((!isAutoRenew || isScheduledCancellation || rawStatus === 'cancelled')
+                    ? 'None'
+                    : (sub.next_billing_at ? formatDateDisplay(sub.next_billing_at) : 'None')),
             status: isScheduledCancellation ? 'Active' : (rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)),
             autoRenew: isAutoRenew,
             // New trial / cancellation fields
@@ -1071,7 +1101,6 @@ export async function loadActiveSubscription() {
         // Load features, active add-ons, available add-ons catalog, billing settings,
         // billing information, and payment history in parallel
         await Promise.all([
-            loadScheduledPlanChange(supabase, state.localSubscriptionId),
             loadPlanFeatures(supabase, sub.plan_id),
             loadActiveAddons(supabase, state.localSubscriptionId, companyId),
             loadAvailableAddonsCatalog(supabase),

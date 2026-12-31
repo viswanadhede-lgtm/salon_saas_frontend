@@ -714,6 +714,35 @@ dialog.plan-change-dialog--success {
     cursor: not-allowed;
 }
 
+.plan-change-mandate-notice {
+    padding: 0.78rem 0.95rem;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.plan-change-mandate-notice[hidden] {
+    display: none;
+}
+
+.plan-change-mandate-title {
+    margin: 0;
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #1e40af;
+}
+
+.plan-change-mandate-body {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.48;
+    color: #1e3a8a;
+}
+
 @media (max-width: 480px) {
     .plan-change-dialog-inner {
         padding: 1.25rem 1.25rem 1.35rem;

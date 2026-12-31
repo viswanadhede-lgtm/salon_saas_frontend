@@ -235,9 +235,16 @@ export function renderCurrentPlan(handleRenewSubscription) {
                 dom.planStatusText.textContent = stUpper === 'ACTIVE' ? 'ACTIVE PLAN' : stUpper;
             }
 
+            const pendingChange = state.scheduledPlanChange;
+            const hasScheduledDowngrade = Boolean(
+                pendingChange &&
+                (pendingChange.status === 'scheduled' || pendingChange.status === 'requested') &&
+                pendingChange.changeType === 'downgrade'
+            );
+
             if (dom.planSubNotice) {
                 dom.planSubNotice.style.display = 'block';
-                dom.planSubNotice.textContent = state.plan.autoRenew === false
+                dom.planSubNotice.textContent = (!hasScheduledDowngrade && state.plan.autoRenew === false)
                     ? 'Your current subscription (Auto-renew disabled)'
                     : 'Your current subscription';
             }
@@ -245,7 +252,6 @@ export function renderCurrentPlan(handleRenewSubscription) {
             if (dom.planTrialBanner) dom.planTrialBanner.style.display = 'none';
 
             if (dom.planScheduledChangeBanner) {
-                const pendingChange = state.scheduledPlanChange;
                 if (pendingChange && (pendingChange.status === 'scheduled' || pendingChange.status === 'requested')) {
                     const targetTier = (pendingChange.newPlanName || 'new plan').replace(/\s+plan$/i, '').trim().toUpperCase();
                     const effectiveLabel = formatDateDisplay(pendingChange.effectiveAt)
@@ -262,10 +268,12 @@ export function renderCurrentPlan(handleRenewSubscription) {
             }
 
             if (dom.metaNextRenewalLabel) {
-                dom.metaNextRenewalLabel.textContent = state.plan.autoRenew === false ? 'Ends on' : 'Next renewal';
+                dom.metaNextRenewalLabel.textContent = (!hasScheduledDowngrade && state.plan.autoRenew === false)
+                    ? 'Ends on'
+                    : 'Next renewal';
             }
             if (dom.metaNextBilling) {
-                dom.metaNextBilling.textContent = state.plan.autoRenew === false
+                dom.metaNextBilling.textContent = (!hasScheduledDowngrade && state.plan.autoRenew === false)
                     ? (state.plan.validUntil && state.plan.validUntil !== '—' ? state.plan.validUntil : 'None')
                     : (state.plan.nextBillingDate && state.plan.nextBillingDate !== 'None'
                         ? state.plan.nextBillingDate
@@ -861,10 +869,19 @@ export function renderSubscriptionManagement(openCancelSubscriptionModal, handle
         return;
     }
 
-    const isScheduledCancellation = state.plan.cancelAtCycleEnd === true ||
-                                    state.plan.autoRenew === false ||
-                                    state.currentMode === 'cancelled' ||
-                                    (state.plan.status && state.plan.status.toLowerCase() === 'cancelled');
+    const hasActiveScheduledDowngrade = Boolean(
+        state.currentMode === 'active' &&
+        state.scheduledPlanChange &&
+        ['scheduled', 'requested'].includes(state.scheduledPlanChange.status) &&
+        state.scheduledPlanChange.changeType === 'downgrade'
+    );
+
+    const isScheduledCancellation = !hasActiveScheduledDowngrade && (
+        state.plan.cancelAtCycleEnd === true ||
+        state.plan.autoRenew === false ||
+        state.currentMode === 'cancelled' ||
+        (state.plan.status && state.plan.status.toLowerCase() === 'cancelled')
+    );
 
     const isTrial = state.plan.isTrial === true;
     const planDisplayName = state.plan.name || 'Plan';

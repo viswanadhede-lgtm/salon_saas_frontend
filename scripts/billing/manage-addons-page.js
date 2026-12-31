@@ -66,13 +66,29 @@ async function loadPageData() {
     }
 
     try {
-        // 1. Fetch Subscription Info
-        const { data: subData } = await supabase.schema('platform')
+        // 1. Fetch Subscription Info (prefer active/trial/past_due over future dormant mandates)
+        const { data: subCandidates } = await supabase.schema('platform')
             .from('subscriptions')
-            .select('id, plan_id, status, billing_cycle, current_period_end_at')
+            .select('id, plan_id, status, billing_cycle, current_period_end_at, created_at')
             .eq('company_id', pageState.companyId)
+            .in('status', ['active', 'trial', 'past_due'])
             .order('created_at', { ascending: false })
-            .limit(1);
+            .limit(10);
+
+        let subData = subCandidates;
+        if (Array.isArray(subData) && subData.length > 1) {
+            const rank = { active: 0, trial: 1, past_due: 2 };
+            subData.sort((a, b) => (rank[String(a.status || '').toLowerCase()] ?? 9) - (rank[String(b.status || '').toLowerCase()] ?? 9));
+        }
+        if (!subData || subData.length === 0) {
+            const { data: fallbackSub } = await supabase.schema('platform')
+                .from('subscriptions')
+                .select('id, plan_id, status, billing_cycle, current_period_end_at, created_at')
+                .eq('company_id', pageState.companyId)
+                .order('created_at', { ascending: false })
+                .limit(1);
+            subData = fallbackSub;
+        }
 
         if (subData && subData.length > 0) {
             const sub = subData[0];
