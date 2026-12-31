@@ -752,8 +752,24 @@ async function handleInvoicePaid(event) {
   }
   const currency = normalizeCurrency(invoice.currency || payment.currency, subscription.currency || "INR");
   const paidAt = toIso(invoice.paid_at) || toIso(payment.created_at) || nowIso();
-  const billingStart = toIso(invoice.billing_start);
-  const billingEnd = toIso(invoice.billing_end);
+
+  let fetchedInvoice = null;
+  if ((invoice.billing_start == null || invoice.billing_end == null || (!invoice.short_url && !invoice.invoice_url)) && RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) {
+    try {
+      const auth = "Basic " + btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
+      const invRes = await fetch(`https://api.razorpay.com/v1/invoices/${encodeURIComponent(razorpayInvoiceId)}`, {
+        headers: { Authorization: auth }
+      });
+      if (invRes.ok) {
+        fetchedInvoice = await invRes.json().catch(() => null);
+      }
+    } catch (invFetchErr) {
+      console.warn("Razorpay invoice details fetch warning:", invFetchErr);
+    }
+  }
+
+  const billingStart = toIso(invoice.billing_start) || toIso(fetchedInvoice?.billing_start) || subscription.current_period_start_at || null;
+  const billingEnd = toIso(invoice.billing_end) || toIso(fetchedInvoice?.billing_end) || subscription.current_period_end_at || null;
   // Record the invoice using its Razorpay invoice ID.
   const invoiceRecord = {
     subscription_id: subscription.id,
@@ -761,8 +777,8 @@ async function handleInvoicePaid(event) {
     plan_id: subscription.plan_id,
     razorpay_subscription_id: razorpaySubscriptionId,
     razorpay_invoice_id: razorpayInvoiceId,
-    invoice_number: invoice.invoice_number || null,
-    invoice_url: invoice.short_url || invoice.invoice_url || null,
+    invoice_number: invoice.invoice_number || fetchedInvoice?.invoice_number || null,
+    invoice_url: invoice.short_url || invoice.invoice_url || fetchedInvoice?.short_url || fetchedInvoice?.invoice_url || null,
     amount_due_minor: toMinor(invoice.amount) ?? amountPaid,
     amount_paid_minor: amountPaid,
     currency,

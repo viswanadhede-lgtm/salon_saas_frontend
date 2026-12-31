@@ -313,12 +313,20 @@
             <div class="billing-modal-body" id="invoiceModalBody">
                 <!-- Populated dynamically by JS -->
             </div>
-            <div class="billing-modal-footer">
-                <button type="button" class="btn-plain btn-plain-secondary" data-close-modal>Close</button>
-                <button type="button" class="btn-plain btn-plain-primary" id="btnDownloadInvoicePdf">
-                    <i data-feather="download"></i>
-                    <span>Download Invoice</span>
-                </button>
+            <div class="billing-modal-footer" style="justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <div>
+                    <a href="#" target="_blank" rel="noopener noreferrer" class="btn-plain btn-plain-secondary" id="btnViewRazorpayInvoice" style="display: none; text-decoration: none;">
+                        <i data-feather="external-link"></i>
+                        <span>View Razorpay Receipt</span>
+                    </a>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button type="button" class="btn-plain btn-plain-secondary" data-close-modal>Close</button>
+                    <button type="button" class="btn-plain btn-plain-primary" id="btnDownloadInvoicePdf">
+                        <i data-feather="download"></i>
+                        <span>Download Invoice</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -341,8 +349,8 @@
     
 
 
-<script src="logout.js"></script><script src="change-password.js"></script>    <script type="module" src="scripts/global-auth-guard.js"></script>
-    <script type="module" src="scripts/sub-features/sub-feature-gate.js"></script>
+<script src="logout.js"></script><script src="change-password.js"></script>
+    <script type="module" src="scripts/global-auth-guard.js"></script>
 </body>
 
 </html>

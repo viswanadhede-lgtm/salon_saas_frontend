@@ -301,45 +301,77 @@ export async function loadBillingSettings(supabase, companyId) {
 export async function loadBillingInformation(supabase, companyId) {
     if (!supabase || !companyId) return;
     try {
-        const { data, error } = await supabase.schema('shared')
-            .from('company_billing_information')
-            .select('*')
-            .eq('company_id', companyId)
-            .order('created_at', { ascending: false })
-            .limit(1);
+        const [billInfoRes, settingsRes, companyRes] = await Promise.all([
+            supabase.schema('shared')
+                .from('company_billing_information')
+                .select('*')
+                .eq('company_id', companyId)
+                .order('created_at', { ascending: false })
+                .limit(1),
+            supabase.schema('shared')
+                .from('company_settings')
+                .select('legal_business_name, display_name, primary_contact_email, primary_contact_phone, billing_same_as_primary, billing_contact_email, billing_contact_phone, registered_address_line1, registered_address_line2, registered_city, registered_state, registered_pin_code, registered_country, pan_number, gst_registrations')
+                .eq('company_id', companyId)
+                .limit(1),
+            supabase.schema('shared')
+                .from('companies')
+                .select('company_name, display_name, owner_email, owner_phone')
+                .eq('company_id', companyId)
+                .limit(1)
+        ]);
 
-        if (error) {
-            console.warn('[Billing] Notice fetching company_billing_information:', error.message || error);
-            return;
+        if (billInfoRes.error) {
+            console.warn('[Billing] Notice fetching company_billing_information:', billInfoRes.error.message || billInfoRes.error);
         }
 
-        if (data && data.length > 0) {
-            const row = data[0];
-            // legalName is sourced from companies / company_settings (single source of truth via appContext),
-            // NOT from company_billing_information.legal_business_name.
-            let resolvedLegalName = '';
-            try {
-                const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
-                resolvedLegalName = ctx.company?.display_name || ctx.company?.company_name || '';
-            } catch (_) {}
-            state.billingInfo = {
-                id: row.id,
-                legalName: resolvedLegalName,
-                gstin: row.gstin || '',
-                pan: row.pan || '',
-                email: row.billing_email || '',
-                phone: row.billing_phone || '',
-                addressLine1: row.address_line_1 || '',
-                addressLine2: row.address_line_2 || '',
-                city: row.city || '',
-                district: row.district || '',
-                state: row.state || '',
-                pincode: row.pin_code || '',
-                country: row.country || 'India',
-                loaded: true
-            };
-            renderBillingInfo();
+        const billRow = billInfoRes.data?.[0] || {};
+        const settingsRow = settingsRes.data?.[0] || {};
+        const companyRow = companyRes.data?.[0] || {};
+
+        let ctxLegalName = '';
+        try {
+            const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+            ctxLegalName = ctx.company?.display_name || ctx.company?.company_name || '';
+        } catch (_) {}
+
+        let settingsGst = '';
+        if (Array.isArray(settingsRow.gst_registrations) && settingsRow.gst_registrations.length > 0) {
+            const firstGst = settingsRow.gst_registrations[0];
+            settingsGst = typeof firstGst === 'string' ? firstGst : (firstGst?.gstin || firstGst?.gst_number || '');
         }
+
+        const usePrimary = settingsRow.billing_same_as_primary !== false;
+        const resolvedEmail = billRow.billing_email ||
+            (usePrimary ? settingsRow.primary_contact_email : (settingsRow.billing_contact_email || settingsRow.primary_contact_email)) ||
+            companyRow.owner_email || '';
+        const resolvedPhone = billRow.billing_phone ||
+            (usePrimary ? settingsRow.primary_contact_phone : (settingsRow.billing_contact_phone || settingsRow.primary_contact_phone)) ||
+            companyRow.owner_phone || '';
+
+        const resolvedLegalName =
+            settingsRow.legal_business_name ||
+            settingsRow.display_name ||
+            companyRow.display_name ||
+            companyRow.company_name ||
+            ctxLegalName || '';
+
+        state.billingInfo = {
+            id: billRow.id || null,
+            legalName: resolvedLegalName,
+            gstin: billRow.gstin || settingsGst || '',
+            pan: billRow.pan || settingsRow.pan_number || '',
+            email: resolvedEmail,
+            phone: resolvedPhone,
+            addressLine1: billRow.address_line_1 || settingsRow.registered_address_line1 || '',
+            addressLine2: billRow.address_line_2 || settingsRow.registered_address_line2 || '',
+            city: billRow.city || settingsRow.registered_city || '',
+            district: billRow.district || '',
+            state: billRow.state || settingsRow.registered_state || '',
+            pincode: billRow.pin_code || settingsRow.registered_pin_code || '',
+            country: billRow.country || settingsRow.registered_country || 'India',
+            loaded: true
+        };
+        renderBillingInfo();
     } catch (err) {
         console.warn('[Billing] Non-blocking warning in loadBillingInformation:', err);
     }
@@ -355,10 +387,10 @@ export async function loadPaymentHistory(supabase, companyId) {
     }
 
     try {
-        const [paymentsRes, plansRes, subsRes] = await Promise.all([
+        const [paymentsRes, plansRes, subsRes, invoicesRes] = await Promise.all([
             supabase.schema('platform')
                 .from('payments')
-                .select('id, subscription_id, razorpay_payment_id, razorpay_order_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, refund_status, refunded_amount_minor, payment_method, payment_type, metadata, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
+                .select('id, subscription_id, invoice_id, razorpay_payment_id, razorpay_order_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, refund_status, refunded_amount_minor, payment_method, payment_type, metadata, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
                 .eq('company_id', companyId)
                 .order('created_at', { ascending: false }),
             supabase.schema('platform')
@@ -367,6 +399,10 @@ export async function loadPaymentHistory(supabase, companyId) {
             supabase.schema('platform')
                 .from('subscriptions')
                 .select('id, plan_id, plan_name, billing_cycle, metadata')
+                .eq('company_id', companyId),
+            supabase.schema('platform')
+                .from('subscription_invoices')
+                .select('id, razorpay_invoice_id, invoice_number, invoice_url, amount_due_minor, amount_paid_minor, billing_period_start_at, billing_period_end_at, issued_at, paid_at')
                 .eq('company_id', companyId)
         ]);
 
@@ -385,6 +421,12 @@ export async function loadPaymentHistory(supabase, companyId) {
         const subMap = new Map();
         (subsRes.data || []).forEach(s => {
             if (s?.id) subMap.set(s.id, s);
+        });
+        const invById = new Map();
+        const invByRzpId = new Map();
+        (invoicesRes.data || []).forEach(inv => {
+            if (inv?.id) invById.set(inv.id, inv);
+            if (inv?.razorpay_invoice_id) invByRzpId.set(inv.razorpay_invoice_id, inv);
         });
 
         const toPlanTitle = (rawName) => {
@@ -431,7 +473,11 @@ export async function loadPaymentHistory(supabase, companyId) {
             const amt = (Number(row.amount_minor) || 0) / 100;
             const displayMethod = formatMethod(row.payment_method);
             const displayStatus = formatStatus(row.status);
-            const displayId = row.razorpay_invoice_id || row.razorpay_order_id || row.razorpay_payment_id || `PAY-${row.id}`;
+            const invInfo = (row.invoice_id && invById.get(row.invoice_id)) ||
+                (row.razorpay_invoice_id && invByRzpId.get(row.razorpay_invoice_id)) ||
+                null;
+            const displayId = invInfo?.invoice_number || row.razorpay_invoice_id || row.razorpay_order_id || row.razorpay_payment_id || `PAY-${row.id}`;
+            const paidDateDisplay = formatDateDisplay(invInfo?.paid_at || row.captured_at || row.created_at);
 
             if (isAddonPurchase && Array.isArray(meta.items) && meta.items.length > 0) {
                 const addonNames = meta.items.map(it => it.addon_name || 'Add-on');
@@ -444,6 +490,9 @@ export async function loadPaymentHistory(supabase, companyId) {
                 const subtitle = meta.items.length === 1
                     ? [`${firstDays}-day prepaid pass`, firstUntil].filter(Boolean).join(' • ')
                     : addonNames.join(', ');
+                const validityPeriod = (meta.items.length === 1 && firstItem.started_at && firstItem.new_ended_at)
+                    ? `${formatDateDisplay(firstItem.started_at)} – ${formatDateDisplay(firstItem.new_ended_at)}`
+                    : '';
 
                 const invoiceItems = meta.items.map(it => {
                     const days = it.duration_days || (it.billing_interval === 'year' ? 365 : 30);
@@ -459,10 +508,13 @@ export async function loadPaymentHistory(supabase, companyId) {
 
                 return {
                     id: displayId,
-                    date: formattedDate,
+                    documentType: 'Receipt',
+                    date: paidDateDisplay,
                     rawDate: row.created_at,
                     description: desc,
                     subtitle,
+                    billingPeriod: validityPeriod,
+                    invoiceUrl: '',
                     isAddonPurchase: true,
                     amount: amt,
                     method: displayMethod,
@@ -483,10 +535,13 @@ export async function loadPaymentHistory(supabase, companyId) {
 
                 return {
                     id: displayId,
+                    documentType: 'Receipt',
                     date: formattedDate,
                     rawDate: row.created_at,
                     description: `${planTitle} — Mandate Verification`,
                     subtitle: flowLabel,
+                    billingPeriod: '',
+                    invoiceUrl: '',
                     amount: amt,
                     method: displayMethod,
                     paymentRef: row.razorpay_payment_id || '—',
@@ -511,13 +566,19 @@ export async function loadPaymentHistory(supabase, companyId) {
             const paymentKind = row.payment_type === 'recurring'
                 ? `${cycleLabel} renewal`
                 : (isUpgrade ? `${cycleLabel} plan upgrade` : `${cycleLabel} subscription`);
+            const subPeriod = (invInfo?.billing_period_start_at && invInfo?.billing_period_end_at)
+                ? `${formatDateDisplay(invInfo.billing_period_start_at)} – ${formatDateDisplay(invInfo.billing_period_end_at)}`
+                : '';
 
             return {
                 id: displayId,
-                date: formattedDate,
+                documentType: 'Invoice',
+                date: paidDateDisplay,
                 rawDate: row.created_at,
                 description: `${planTitle} (${cycleLabel})`,
                 subtitle: paymentKind.charAt(0).toUpperCase() + paymentKind.slice(1),
+                billingPeriod: subPeriod,
+                invoiceUrl: invInfo?.invoice_url || '',
                 amount: amt,
                 method: displayMethod,
                 paymentRef: row.razorpay_payment_id || '—',

@@ -2993,6 +2993,29 @@
     border-radius: 3px;
 }
 
+@media print {
+    body > *:not(#modalViewInvoice) {
+        display: none !important;
+    }
+    #modalViewInvoice,
+    #modalViewInvoice.is-open {
+        display: block !important;
+        position: static !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+    }
+    #modalViewInvoice .billing-modal-box--invoice {
+        box-shadow: none !important;
+        border: none !important;
+        max-width: 100% !important;
+        width: 100% !important;
+    }
+    #modalViewInvoice .billing-modal-close,
+    #modalViewInvoice .billing-modal-footer {
+        display: none !important;
+    }
+}
+
 /* Toast Notification */
 
 .billing-toast {
