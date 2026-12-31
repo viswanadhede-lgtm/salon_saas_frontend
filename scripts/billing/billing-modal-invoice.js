@@ -45,15 +45,25 @@ export function openInvoiceModal(invoiceId) {
             amount: subtotal
         }];
     }
-    // Use company tax settings; fallback to 18% if not configured
-    const taxRateFraction = (state.taxSettings?.isActive && Number(state.taxSettings?.taxRate) > 0)
-        ? Number(state.taxSettings.taxRate) / 100
-        : 0.18;
-    const taxLabel = (state.taxSettings?.isActive && Number(state.taxSettings?.taxRate) > 0)
-        ? `${state.taxSettings.taxName || 'GST'} (${state.taxSettings.taxRate}%)`
-        : 'GST (18%)';
-    const gst = Math.round(subtotal * taxRateFraction);
-    const total = subtotal + gst;
+
+    let taxLabel = 'Tax';
+    let gst = 0;
+    let total = Number(item.amount ?? subtotal);
+
+    if (!item.taxIncluded) {
+        // Use company tax settings; fallback to 18% if not configured
+        const taxRateFraction = (state.taxSettings?.isActive && Number(state.taxSettings?.taxRate) > 0)
+            ? Number(state.taxSettings.taxRate) / 100
+            : 0.18;
+        taxLabel = (state.taxSettings?.isActive && Number(state.taxSettings?.taxRate) > 0)
+            ? `${state.taxSettings.taxName || 'GST'} (${state.taxSettings.taxRate}%)`
+            : 'GST (18%)';
+        gst = Math.round(subtotal * taxRateFraction);
+        total = subtotal + gst;
+    } else {
+        taxLabel = 'Taxes';
+        gst = Math.max(0, total - subtotal);
+    }
 
     const itemsRowsHtml = items.map(line => `
         <tr>

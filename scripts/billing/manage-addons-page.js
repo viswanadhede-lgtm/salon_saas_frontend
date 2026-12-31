@@ -1,804 +1,802 @@
-// manage-addons-page.js — Controller for Dedicated 3-Column Manage Add-ons Page
-// Features: Catalog browsing, live change tracking, dynamic payment vs. DB update handling
+// manage-addons-page.js — Controller for Dedicated Prepaid Manage Add-ons Page (Choice 1)
+// Supports multi-addon single-order Razorpay checkout, 30d/365d duration selection per item,
+// and extending already-active prepaid add-on passes ("Active until <date>").
 
 'use strict';
 
 import { supabase } from '../../lib/supabase.js';
-import { fmtCurrency, showToast, getCompanyId, getAddonVisualMeta } from './billing-helpers.js';
+import { fmtCurrency, formatDateDisplay, showToast, getCompanyId, getAddonVisualMeta } from './billing-helpers.js';
+
+const SUPABASE_URL = 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
 
 // ── State ──────────────────────────────────────────────────────
 const pageState = {
     companyId: null,
-    plan: {
-        id: null,
-        name: 'Pro Plan',
-        price: 0,
-        cycle: 'monthly'
+    eligibility: {
+        eligible: false,
+        reason: 'LOADING',
+        message: 'Checking subscription status...',
+        subscription_id: null,
+        plan_name: '',
+        status: '',
+        is_trial: false,
+        billing_cycle: 'monthly',
+        effective_end_at: null,
+        remaining_days: 0
     },
     catalogAddons: [],
-    activeAddons: [],              // [{ id, subAddonId, name, price, status, startedAt, endedAt }]
-    initialActiveAddonIds: [],     // non-cancelling active IDs at load time
-    initialCancellingAddonIds: [], // cancelling IDs at load time
-    localSelectedAddonIds: [],     // currently checked addon IDs
-    pendingAddonForCheckout: null,
-    currentSelectedCycle: 'monthly',
-    isSaving: false
+    activePassesMap: new Map(),   // addon_id -> active row { subAddonId, name, price, endedAt, billingInterval }
+    expiredPassesMap: new Map(),  // addon_id -> latest expired row
+    cart: new Map(),              // addon_id -> { cycle: 'monthly' | 'yearly' }
+    isProcessingCheckout: false
 };
 
 // ── DOM References ─────────────────────────────────────────────
 const dom = {};
 
 function cacheDom() {
+    dom.eligibilityBanner = document.getElementById('addonEligibilityBanner');
+    dom.eligibilityTitle = document.getElementById('addonEligibilityTitle');
+    dom.eligibilityMessage = document.getElementById('addonEligibilityMessage');
+    dom.eligibilityCta = document.getElementById('addonEligibilityCta');
+
     dom.availableAddonsList = document.getElementById('pageManageAddonsList');
     dom.availableCountBadge = document.getElementById('pageAvailableCountBadge');
+    dom.selectedCountBadge = document.getElementById('pageSelectedCountBadge');
     dom.changesContainer = document.getElementById('pageManageAddonsChanges');
     dom.summaryContainer = document.getElementById('pageManageAddonsSummary');
-    dom.btnPageAction = document.getElementById('btnPageAction');
-    dom.pageActionBtnText = document.getElementById('pageActionBtnText');
 
-    // Add Add-on Modal (for duration selection & Razorpay checkout)
-    dom.modalAddAddon = document.getElementById('modalAddAddon');
-    dom.addAddonModalTitle = document.getElementById('addAddonModalTitle');
-    dom.addAddonModalPrice = document.getElementById('addAddonModalPrice');
-    dom.addAddonModalDesc = document.getElementById('addAddonModalDesc');
-    dom.btnConfirmAddAddon = document.getElementById('btnConfirmAddAddon');
-    dom.pillMonthly = document.getElementById('pillDurationMonthly');
-    dom.pillYearly = document.getElementById('pillDurationYearly');
-    dom.monthlyPriceText = document.getElementById('addonMonthlyPriceText');
-    dom.yearlyPriceText = document.getElementById('addonYearlyPriceText');
+    dom.confirmDialog = document.getElementById('confirmAddonOrderDialog');
+    dom.confirmDialogBody = document.getElementById('confirmOrderDialogBody');
+    dom.btnCloseConfirmDialog = document.getElementById('btnCloseConfirmDialog');
+    dom.btnCancelConfirmDialog = document.getElementById('btnCancelConfirmDialog');
+    dom.btnConfirmPayAddons = document.getElementById('btnConfirmPayAddons');
 }
 
-// ── Helper ─────────────────────────────────────────────────────
-function calcTotal(ids) {
-    return (ids || []).reduce((acc, id) => {
-        const item = pageState.catalogAddons.find(a => a.id === id) ||
-                     pageState.activeAddons.find(a => a.id === id);
-        return acc + (item ? (Number(item.price) || 0) : 0);
-    }, 0);
+// ── Pure Helpers ───────────────────────────────────────────────
+function escapeHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
-// ── Data Loaders ───────────────────────────────────────────────
+function addDays(baseDate, days) {
+    const d = new Date(baseDate.getTime());
+    d.setUTCDate(d.getUTCDate() + Number(days || 0));
+    return d;
+}
+
+function getCartItemMetrics(addonId) {
+    const addon = pageState.catalogAddons.find(a => a.id === addonId);
+    const entry = pageState.cart.get(addonId);
+    if (!addon || !entry) return null;
+
+    const cycle = entry.cycle === 'yearly' ? 'yearly' : 'monthly';
+    const isYearly = cycle === 'yearly';
+    const price = isYearly ? Number(addon.priceYearly) : Number(addon.priceMonthly);
+    const durationDays = isYearly ? Number(addon.durationYearly || 365) : Number(addon.durationMonthly || 30);
+
+    const activePass = pageState.activePassesMap.get(addonId) || null;
+    const isExtension = Boolean(activePass && activePass.endedAt && new Date(activePass.endedAt).getTime() > Date.now());
+
+    const baseStart = isExtension ? new Date(activePass.endedAt) : new Date();
+    const projectedEnd = addDays(baseStart, durationDays);
+
+    return {
+        addon,
+        cycle,
+        isYearly,
+        price: Number.isFinite(price) ? price : 0,
+        durationDays,
+        isExtension,
+        currentEndedAt: isExtension ? activePass.endedAt : null,
+        projectedEndIso: projectedEnd.toISOString(),
+        projectedEndLabel: formatDateDisplay(projectedEnd)
+    };
+}
+
+async function resolveCompanyIdSafe() {
+    let cid = getCompanyId();
+    if (cid) return cid;
+
+    for (let i = 0; i < 6; i++) {
+        await new Promise(r => setTimeout(r, 150));
+        cid = getCompanyId();
+        if (cid) return cid;
+    }
+
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+            const { data: uRows } = await supabase.schema('shared')
+                .from('users')
+                .select('company_id')
+                .eq('user_id', session.user.id)
+                .limit(1);
+            if (uRows && uRows[0]?.company_id) {
+                cid = uRows[0].company_id;
+                try { localStorage.setItem('company_id', cid); } catch (_) {}
+                return cid;
+            }
+        }
+    } catch (_) {}
+
+    return null;
+}
+
+// ── Data Loader ────────────────────────────────────────────────
 async function loadPageData() {
-    pageState.companyId = getCompanyId();
+    pageState.companyId = await resolveCompanyIdSafe();
     if (!pageState.companyId) {
         showToast('Company ID not found. Please log in again.', 'error');
         return;
     }
 
     try {
-        // 1. Fetch Subscription Info (prefer active/trial/past_due over future dormant mandates)
-        const { data: subCandidates } = await supabase.schema('platform')
-            .from('subscriptions')
-            .select('id, plan_id, status, billing_cycle, current_period_end_at, created_at')
-            .eq('company_id', pageState.companyId)
-            .in('status', ['active', 'trial', 'past_due'])
-            .order('created_at', { ascending: false })
-            .limit(10);
-
-        let subData = subCandidates;
-        if (Array.isArray(subData) && subData.length > 1) {
-            const rank = { active: 0, trial: 1, past_due: 2 };
-            subData.sort((a, b) => (rank[String(a.status || '').toLowerCase()] ?? 9) - (rank[String(b.status || '').toLowerCase()] ?? 9));
-        }
-        if (!subData || subData.length === 0) {
-            const { data: fallbackSub } = await supabase.schema('platform')
-                .from('subscriptions')
-                .select('id, plan_id, status, billing_cycle, current_period_end_at, created_at')
-                .eq('company_id', pageState.companyId)
-                .order('created_at', { ascending: false })
-                .limit(1);
-            subData = fallbackSub;
-        }
-
-        if (subData && subData.length > 0) {
-            const sub = subData[0];
-            pageState.plan.id = sub.plan_id;
-            pageState.plan.cycle = sub.billing_cycle || 'monthly';
-
-            if (sub.plan_id) {
-                const { data: pData } = await supabase.schema('platform')
-                    .from('plans')
-                    .select('plan_name, price_monthly, price_yearly')
-                    .eq('plan_id', sub.plan_id)
-                    .limit(1);
-
-                if (pData && pData[0]) {
-                    pageState.plan.name = pData[0].plan_name || 'Current Plan';
-                    pageState.plan.price = sub.billing_cycle === 'yearly'
-                        ? (pData[0].price_yearly || 0)
-                        : (pData[0].price_monthly || 0);
-                }
-            }
-        }
-
-        // 2. Fetch Active Add-ons
-        const { data: addOnsData, error: addOnsErr } = await supabase.schema('platform')
-            .from('subscription_add_ons')
-            .select('id, addon_id, addon_name, price, status, started_at, ended_at')
-            .eq('company_id', pageState.companyId)
-            .in('status', ['active', 'cancelling']);
-
-        const now = Date.now();
-        const validRows = (addOnsData || []).filter(row => {
-            const st = (row.status || '').toLowerCase();
-            if (st === 'cancelled' || st === 'superseded') return false;
-            if (row.ended_at && new Date(row.ended_at).getTime() < now) return false;
-            return true;
+        // 1. Check authoritative base subscription eligibility (>= 1 remaining active day)
+        const { data: eligRes, error: eligErr } = await supabase.rpc('get_company_addon_eligibility', {
+            p_company_id: pageState.companyId
         });
 
-        pageState.activeAddons = validRows.map(row => {
-            const displayName = row.addon_name ? (row.addon_name.charAt(0).toUpperCase() + row.addon_name.slice(1)) : 'Add-on';
-            const visual = getAddonVisualMeta(displayName);
-            const isCancelling = (row.status || '').toLowerCase() === 'cancelling';
-            return {
+        if (eligErr) {
+            console.error('[ManageAddons] Eligibility check failed:', eligErr);
+            pageState.eligibility = {
+                eligible: false,
+                reason: 'CHECK_FAILED',
+                message: 'Could not verify active subscription status.',
+                remaining_days: 0
+            };
+        } else {
+            pageState.eligibility = eligRes || {
+                eligible: false,
+                reason: 'NO_SUBSCRIPTION',
+                message: 'An active subscription with at least 1 remaining day is required to purchase add-ons.',
+                remaining_days: 0
+            };
+        }
+
+        // 2. Fetch company add-on pass records
+        const { data: addOnsData, error: passErr } = await supabase.schema('platform')
+            .from('subscription_add_ons')
+            .select('id, addon_id, addon_name, price, status, started_at, ended_at, billing_interval, total_duration_days, created_at')
+            .eq('company_id', pageState.companyId)
+            .order('ended_at', { ascending: false });
+
+        if (passErr) {
+            console.error('[ManageAddons] Error fetching subscription_add_ons:', passErr);
+        }
+
+        const nowMs = Date.now();
+        pageState.activePassesMap = new Map();
+        pageState.expiredPassesMap = new Map();
+
+        (addOnsData || []).forEach(row => {
+            const st = String(row.status || '').toLowerCase();
+            if (st === 'cancelled' || st === 'superseded') return;
+
+            const endMs = row.ended_at ? new Date(row.ended_at).getTime() : 0;
+            const rawName = row.addon_name || 'Add-on';
+            const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+            const item = {
                 id: row.addon_id,
                 subAddonId: row.id,
                 name: displayName,
                 price: Number(row.price) || 0,
-                status: isCancelling ? 'cancelling' : 'active',
+                status: st,
                 startedAt: row.started_at,
                 endedAt: row.ended_at,
-                icon: visual.icon,
-                theme: visual.theme
+                billingInterval: row.billing_interval || 'month',
+                totalDurationDays: row.total_duration_days || null
             };
-        });
 
-        // 3. Fetch Catalog Add-ons
-        let { data: catData } = await supabase.schema('platform')
-            .from('add_ons')
-            .select('*')
-            .eq('status', 'active');
-
-        if (!catData || catData.length === 0) {
-            const fallbackRes = await supabase.schema('platform').from('add_ons').select('*');
-            if (fallbackRes.data && fallbackRes.data.length > 0) catData = fallbackRes.data;
-        }
-
-        let dynamicList = (catData || []).map(item => {
-            const rawName = item.name || 'Add-on';
-            const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-            const visual = getAddonVisualMeta(rawName + ' ' + (item.description || ''));
-            return {
-                id: item.addon_id || item.id,
-                name: displayName,
-                desc: item.description || 'Premium software add-on feature.',
-                price: Number(item.price_monthly) || Number(item.price) || 0,
-                priceMonthly: Number(item.price_monthly) || Number(item.price) || 0,
-                priceYearly: Number(item.price_yearly) || (Number(item.price_monthly || item.price || 0) * 10),
-                icon: visual.icon,
-                theme: visual.theme
-            };
-        });
-
-        // Merge active add-ons into catalog so none are missing
-        pageState.activeAddons.forEach(activeItem => {
-            const exists = dynamicList.find(a => a.id === activeItem.id);
-            if (exists) {
-                if (activeItem.price != null) exists.price = activeItem.price;
-            } else {
-                dynamicList.unshift({
-                    id: activeItem.id,
-                    name: activeItem.name,
-                    desc: 'Active feature add-on in your subscription.',
-                    price: activeItem.price,
-                    priceMonthly: activeItem.price,
-                    priceYearly: activeItem.price * 10,
-                    icon: activeItem.icon,
-                    theme: activeItem.theme
-                });
+            if ((st === 'active' || st === 'cancelling') && endMs > nowMs) {
+                if (!pageState.activePassesMap.has(row.addon_id)) {
+                    pageState.activePassesMap.set(row.addon_id, item);
+                }
+            } else if (!pageState.activePassesMap.has(row.addon_id) && !pageState.expiredPassesMap.has(row.addon_id)) {
+                pageState.expiredPassesMap.set(row.addon_id, item);
             }
         });
 
-        pageState.catalogAddons = dynamicList;
+        // 3. Fetch active add-ons catalog
+        const { data: catData, error: catErr } = await supabase.schema('platform')
+            .from('add_ons')
+            .select('addon_id, name, description, price_monthly, price_yearly, duration_monthly, duration_yearly, status')
+            .eq('status', 'active')
+            .order('price_monthly', { ascending: true });
 
-        // Snapshot states
-        pageState.initialActiveAddonIds = pageState.activeAddons
-            .filter(a => a.status === 'active')
-            .map(a => a.id);
+        if (catErr) {
+            console.error('[ManageAddons] Error fetching catalog add_ons:', catErr);
+        }
 
-        pageState.initialCancellingAddonIds = pageState.activeAddons
-            .filter(a => a.status === 'cancelling')
-            .map(a => a.id);
+        pageState.catalogAddons = (catData || []).map(item => {
+            const rawName = String(item.name || 'Add-on').trim();
+            const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+            const visual = getAddonVisualMeta(rawName + ' ' + (item.description || ''));
+            const priceMonthly = Number(item.price_monthly) || 0;
+            const priceYearly = Number(item.price_yearly) || 0;
+            return {
+                id: item.addon_id,
+                name: displayName,
+                desc: item.description || 'Prepaid fixed-term add-on pass for your salon.',
+                priceMonthly,
+                priceYearly,
+                durationMonthly: Number(item.duration_monthly) || 30,
+                durationYearly: Number(item.duration_yearly) || 365,
+                icon: visual.icon,
+                theme: visual.theme
+            };
+        });
 
-        // Initially select active ones
-        pageState.localSelectedAddonIds = [...pageState.initialActiveAddonIds];
+        // Drop cart entries no longer in active catalog (or clear if ineligible)
+        const validIds = new Set(pageState.catalogAddons.map(a => a.id));
+        for (const key of pageState.cart.keys()) {
+            if (!validIds.has(key) || !pageState.eligibility?.eligible) {
+                pageState.cart.delete(key);
+            }
+        }
 
-        // Render UI
-        renderAvailableCatalog();
-        updateChangesAndSummary();
-
-        if (window.feather) window.feather.replace();
-
+        renderEligibilityBanner();
+        renderAllColumns();
     } catch (err) {
-        console.error('[ManageAddons] Error loading page data:', err);
-        showToast('Error loading add-ons data. Please refresh.', 'error');
+        console.error('[ManageAddons] Unexpected load error:', err);
+        showToast('Could not load add-ons catalog.', 'error');
     }
 }
 
-// ── Column 1: Render Catalog List ──────────────────────────────
-function renderAvailableCatalog() {
+// ── Renderers ──────────────────────────────────────────────────
+function renderEligibilityBanner() {
+    if (!dom.eligibilityBanner) return;
+    if (pageState.eligibility?.eligible) {
+        dom.eligibilityBanner.style.display = 'none';
+        return;
+    }
+
+    dom.eligibilityBanner.style.display = 'flex';
+    const reason = pageState.eligibility?.reason;
+    if (dom.eligibilityTitle) {
+        dom.eligibilityTitle.textContent = reason === 'LESS_THAN_ONE_DAY_REMAINING'
+            ? 'Subscription Renewal Needed'
+            : 'Active Base Subscription Required';
+    }
+    if (dom.eligibilityMessage) {
+        dom.eligibilityMessage.textContent = pageState.eligibility?.message ||
+            'An active subscription with at least 1 remaining day is required to purchase or extend add-ons.';
+    }
+    if (dom.eligibilityCta) {
+        dom.eligibilityCta.href = reason === 'LESS_THAN_ONE_DAY_REMAINING'
+            ? 'billing-subscription.html'
+            : 'plans.html';
+        dom.eligibilityCta.textContent = reason === 'LESS_THAN_ONE_DAY_REMAINING'
+            ? 'Manage Subscription'
+            : 'Choose a Plan';
+    }
+}
+
+function renderAllColumns() {
+    renderCatalog();
+    renderSelectedPasses();
+    renderOrderSummary();
+    if (window.feather) window.feather.replace();
+}
+
+function renderCatalog() {
     if (!dom.availableAddonsList) return;
 
     if (dom.availableCountBadge) {
         dom.availableCountBadge.textContent = `${pageState.catalogAddons.length} available`;
     }
 
-    if (!pageState.catalogAddons || pageState.catalogAddons.length === 0) {
+    if (pageState.catalogAddons.length === 0) {
         dom.availableAddonsList.innerHTML = `
             <div style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
-                No add-ons currently available in the catalog.
+                No add-ons are currently available.
             </div>
         `;
         return;
     }
 
+    const canPurchase = Boolean(pageState.eligibility?.eligible);
+
     dom.availableAddonsList.innerHTML = pageState.catalogAddons.map(addon => {
-        const isSelected = pageState.localSelectedAddonIds.includes(addon.id);
-        const isOriginallyActive = pageState.initialActiveAddonIds.includes(addon.id);
-        const isOriginallyCancelling = pageState.initialCancellingAddonIds.includes(addon.id);
-
-        let statusBadge = '';
-        if (isOriginallyActive) {
-            statusBadge = '<span class="page-addon-status-badge status-badge--active">Active</span>';
-        } else if (isOriginallyCancelling) {
-            statusBadge = '<span class="page-addon-status-badge status-badge--cancelling">Cancelling</span>';
-        } else {
-            statusBadge = '<span class="page-addon-status-badge status-badge--new">Available</span>';
-        }
-
+        const activePass = pageState.activePassesMap.get(addon.id);
+        const expiredPass = pageState.expiredPassesMap.get(addon.id);
+        const isSelected = pageState.cart.has(addon.id);
         const safeId = 'chk_paddon_' + String(addon.id).replace(/[^a-zA-Z0-9_-]/g, '_');
 
+        let statusBadge = '<span class="page-addon-status-badge status-badge--new">Available</span>';
+        let helperLine = '';
+
+        if (activePass) {
+            const endLabel = formatDateDisplay(activePass.endedAt);
+            statusBadge = `<span class="page-addon-status-badge status-badge--active">Active until ${escapeHtml(endLabel)}</span>`;
+            helperLine = isSelected
+                ? '<span class="page-addon-card-meta-note">Selected to extend pass duration</span>'
+                : '<span class="page-addon-card-meta-note">Select to add another 30-day or 365-day duration</span>';
+        } else if (expiredPass) {
+            const expLabel = formatDateDisplay(expiredPass.endedAt);
+            statusBadge = `<span class="page-addon-status-badge status-badge--expired">Expired ${escapeHtml(expLabel)}</span>`;
+        }
+
+        const yearlyPart = addon.priceYearly > 0
+            ? `<span class="page-addon-price-cycle">&bull;</span> <span class="page-addon-price-val">${fmtCurrency(addon.priceYearly)}</span><span class="page-addon-price-cycle">/ ${addon.durationYearly} days</span>`
+            : '';
+
         return `
-            <div class="page-addon-card ${isSelected ? 'is-selected' : ''}" data-addon-id="${addon.id}">
+            <div class="page-addon-card ${isSelected ? 'is-selected' : ''} ${!canPurchase ? 'is-disabled' : ''}" data-addon-id="${escapeHtml(addon.id)}">
                 <div class="page-addon-card-check">
-                    <input type="checkbox" class="page-addon-checkbox" id="${safeId}" ${isSelected ? 'checked' : ''} data-addon-id="${addon.id}">
+                    <input
+                        type="checkbox"
+                        class="page-addon-checkbox"
+                        id="${safeId}"
+                        data-addon-id="${escapeHtml(addon.id)}"
+                        ${isSelected ? 'checked' : ''}
+                        ${!canPurchase ? 'disabled' : ''}
+                    >
                 </div>
                 <div class="page-addon-card-content">
                     <div class="page-addon-card-top">
-                        <label for="${safeId}" class="page-addon-card-title">${addon.name}</label>
+                        <label for="${safeId}" class="page-addon-card-title">${escapeHtml(addon.name)}</label>
                         ${statusBadge}
                     </div>
-                    <p class="page-addon-card-desc">${addon.desc || ''}</p>
+                    <p class="page-addon-card-desc">${escapeHtml(addon.desc)}</p>
+                    ${helperLine}
                     <div class="page-addon-card-pricing">
-                        <span class="page-addon-price-val">${fmtCurrency(addon.price)}</span>
-                        <span class="page-addon-price-cycle">/ month</span>
+                        <span class="page-addon-price-val">${fmtCurrency(addon.priceMonthly)}</span>
+                        <span class="page-addon-price-cycle">/ ${addon.durationMonthly} days</span>
+                        ${yearlyPart}
                     </div>
                 </div>
             </div>
         `;
     }).join('');
 
-    // Attach card click handlers
     dom.availableAddonsList.querySelectorAll('.page-addon-card').forEach(cardEl => {
         const addonId = cardEl.getAttribute('data-addon-id');
         const checkbox = cardEl.querySelector('.page-addon-checkbox');
+        if (!canPurchase || !checkbox) return;
 
         cardEl.addEventListener('click', (e) => {
             if (e.target !== checkbox && e.target.tagName !== 'LABEL') {
                 checkbox.checked = !checkbox.checked;
-                toggleAddon(addonId, checkbox.checked);
+                toggleCartItem(addonId, checkbox.checked);
             }
         });
 
         checkbox.addEventListener('change', () => {
-            toggleAddon(addonId, checkbox.checked);
+            toggleCartItem(addonId, checkbox.checked);
         });
     });
 }
 
-function toggleAddon(addonId, isChecked) {
-    if (isChecked) {
-        if (!pageState.localSelectedAddonIds.includes(addonId)) {
-            pageState.localSelectedAddonIds.push(addonId);
+function toggleCartItem(addonId, shouldAdd) {
+    if (!pageState.eligibility?.eligible) return;
+
+    if (shouldAdd) {
+        if (!pageState.cart.has(addonId)) {
+            pageState.cart.set(addonId, { cycle: 'monthly' });
         }
     } else {
-        pageState.localSelectedAddonIds = pageState.localSelectedAddonIds.filter(id => id !== addonId);
+        pageState.cart.delete(addonId);
     }
-
-    // Update card styling
-    const card = dom.availableAddonsList.querySelector(`.page-addon-card[data-addon-id="${addonId}"]`);
-    if (card) {
-        const chk = card.querySelector('.page-addon-checkbox');
-        if (chk) chk.checked = isChecked;
-        if (isChecked) {
-            card.classList.add('is-selected');
-        } else {
-            card.classList.remove('is-selected');
-        }
-    }
-
-    updateChangesAndSummary();
+    renderAllColumns();
 }
 
-// ── Column 2 & 3: Live Calculations & Rendering ────────────────
-function updateChangesAndSummary() {
-    // Classify changes
-    const addedIds = pageState.localSelectedAddonIds.filter(id => !pageState.initialActiveAddonIds.includes(id));
-    const reactivatingIds = addedIds.filter(id => pageState.initialCancellingAddonIds.includes(id));
-    const brandNewAddedIds = addedIds.filter(id => !reactivatingIds.includes(id));
-    const removedIds = pageState.initialActiveAddonIds.filter(id => !pageState.localSelectedAddonIds.includes(id));
+function setCartItemCycle(addonId, cycle) {
+    if (!pageState.cart.has(addonId)) return;
+    pageState.cart.set(addonId, { cycle: cycle === 'yearly' ? 'yearly' : 'monthly' });
+    renderAllColumns();
+}
 
-    // Resolve objects
-    const brandNewAddons = brandNewAddedIds.map(id => pageState.catalogAddons.find(a => a.id === id)).filter(Boolean);
-    const reactivatingAddons = reactivatingIds.map(id => pageState.catalogAddons.find(a => a.id === id)).filter(Boolean);
-    const removedAddons = removedIds.map(id => pageState.catalogAddons.find(a => a.id === id) || pageState.activeAddons.find(a => a.id === id)).filter(Boolean);
+function setAllCartCycles(cycle) {
+    const normalized = cycle === 'yearly' ? 'yearly' : 'monthly';
+    for (const addonId of pageState.cart.keys()) {
+        pageState.cart.set(addonId, { cycle: normalized });
+    }
+    renderAllColumns();
+}
 
-    // Totals
-    const currentAddonsTotal = calcTotal(pageState.initialActiveAddonIds);
-    const newAddonsTotal = calcTotal(pageState.localSelectedAddonIds);
-    const netRecurringDiff = newAddonsTotal - currentAddonsTotal;
+function renderSelectedPasses() {
+    if (!dom.changesContainer) return;
 
-    // Upfront payment due today: sum of brand-new add-ons
-    const dueToday = brandNewAddons.reduce((acc, a) => acc + (Number(a.price) || 0), 0);
-
-    // ── Render Column 2 (Changes) ──────────────────────────────
-    if (dom.changesContainer) {
-        let additionsHtml = '';
-        if (brandNewAddons.length > 0 || reactivatingAddons.length > 0) {
-            additionsHtml = [
-                ...brandNewAddons.map(a => `
-                    <div class="changes-item-row">
-                        <span class="name">${a.name}</span>
-                        <span class="price--add">+${fmtCurrency(a.price)}/mo</span>
-                    </div>
-                `),
-                ...reactivatingAddons.map(a => `
-                    <div class="changes-item-row">
-                        <span class="name">${a.name} (Restore)</span>
-                        <span class="price--add">+${fmtCurrency(a.price)}/mo</span>
-                    </div>
-                `)
-            ].join('');
-
-            if (brandNewAddons.length > 0) {
-                additionsHtml += `
-                    <div class="changes-note">
-                        <i data-feather="info" style="width: 13px; height: 13px; color: #0284c7;"></i>
-                        <span>Payment required for new add-ons. Activates immediately.</span>
-                    </div>
-                `;
-            }
-            if (reactivatingAddons.length > 0 && brandNewAddons.length === 0) {
-                additionsHtml += `
-                    <div class="changes-note">
-                        <i data-feather="check-circle" style="width: 13px; height: 13px; color: #16a34a;"></i>
-                        <span>Restores auto-renewal without upfront charge.</span>
-                    </div>
-                `;
-            }
-        } else {
-            additionsHtml = '<div class="changes-empty-notice">— No new add-ons selected</div>';
-        }
-
-        let removalsHtml = '';
-        if (removedAddons.length > 0) {
-            removalsHtml = removedAddons.map(a => `
-                <div class="changes-item-row">
-                    <span class="name">${a.name}</span>
-                    <span class="price--remove">-${fmtCurrency(a.price)}/mo</span>
-                </div>
-            `).join('');
-
-            removalsHtml += `
-                <div class="changes-note">
-                    <i data-feather="clock" style="width: 13px; height: 13px; color: #b45309;"></i>
-                    <span>Access stays active until current billing cycle ends.</span>
-                </div>
-            `;
-        } else {
-            removalsHtml = '<div class="changes-empty-notice">— No add-ons scheduled for cancellation</div>';
-        }
-
-        dom.changesContainer.innerHTML = `
-            <!-- Card 1: Additions -->
-            <div class="changes-card changes-card--additions ${(brandNewAddons.length > 0 || reactivatingAddons.length > 0) ? 'is-active' : ''}">
-                <div class="changes-card-header">
-                    <span class="changes-card-title">NEW ADDITIONS</span>
-                    ${(brandNewAddons.length + reactivatingAddons.length) > 0 ? `<span class="changes-card-badge status-badge--active">+${brandNewAddons.length + reactivatingAddons.length}</span>` : ''}
-                </div>
-                ${additionsHtml}
-            </div>
-
-            <!-- Card 2: Removals -->
-            <div class="changes-card changes-card--removals ${removedAddons.length > 0 ? 'is-active' : ''}">
-                <div class="changes-card-header">
-                    <span class="changes-card-title">SCHEDULED REMOVALS</span>
-                    ${removedAddons.length > 0 ? `<span class="changes-card-badge status-badge--cancelling">-${removedAddons.length}</span>` : ''}
-                </div>
-                ${removalsHtml}
-            </div>
-        `;
+    const count = pageState.cart.size;
+    if (dom.selectedCountBadge) {
+        dom.selectedCountBadge.textContent = `${count} selected`;
     }
 
-    // ── Render Column 3 (Billing Summary & Actions) ────────────
-    if (dom.summaryContainer) {
-        dom.summaryContainer.innerHTML = `
-            <!-- Current Subscription -->
-            <div class="summary-block">
-                <div class="summary-block-header">
-                    <span class="summary-block-title">CURRENT SUBSCRIPTION</span>
-                    <span class="col-badge" style="background:#f1f5f9; color:#475569;">${pageState.initialActiveAddonIds.length} Active Add-ons</span>
+    if (count === 0) {
+        dom.changesContainer.innerHTML = `
+            <div class="changes-card">
+                <div class="changes-empty-notice">
+                    Select one or more add-ons from the left to purchase a new pass or extend an existing one.
                 </div>
-                <div class="summary-line-row">
-                    <span>Base Plan (${pageState.plan.name})</span>
-                    <span>${fmtCurrency(pageState.plan.price)}</span>
-                </div>
-                <div class="summary-line-row">
-                    <span>Active Add-ons</span>
-                    <span>${fmtCurrency(currentAddonsTotal)}</span>
-                </div>
-                <div class="summary-line-row is-total">
-                    <span>Current Monthly Total</span>
-                    <span>${fmtCurrency(pageState.plan.price + currentAddonsTotal)} / mo</span>
-                </div>
-            </div>
-
-            <!-- Revised Recurring Total -->
-            <div class="summary-block">
-                <div class="summary-block-header">
-                    <span class="summary-block-title">REVISED RECURRING TOTAL</span>
-                    <span class="summary-net-pill ${netRecurringDiff > 0 ? 'summary-net-pill--add' : (netRecurringDiff < 0 ? 'summary-net-pill--remove' : '')}">
-                        ${netRecurringDiff > 0 ? `+${fmtCurrency(netRecurringDiff)}/mo` : (netRecurringDiff < 0 ? `-${fmtCurrency(Math.abs(netRecurringDiff))}/mo` : 'No change')}
-                    </span>
-                </div>
-                <div class="summary-line-row">
-                    <span>Selected Add-ons Total</span>
-                    <span>${fmtCurrency(newAddonsTotal)} / mo</span>
-                </div>
-                <div class="summary-line-row is-total">
-                    <span>New Monthly Recurring</span>
-                    <span style="color: var(--primary, #0ea5e9); font-size: 1.05rem;">${fmtCurrency(pageState.plan.price + newAddonsTotal)} / mo</span>
-                </div>
-            </div>
-
-            <!-- Amount Due Today Highlight Box -->
-            <div class="summary-due-box ${dueToday > 0 ? 'is-payable' : ''}">
-                <span class="summary-due-label">AMOUNT DUE TODAY</span>
-                <div class="summary-due-amount-wrap">
-                    <span class="summary-due-amount">${fmtCurrency(dueToday)}</span>
-                </div>
-                <span class="summary-due-subtext">
-                    ${dueToday > 0 ? 'Billed now via Razorpay secure checkout.' : 'No upfront payment required today.'}
-                </span>
-            </div>
-
-            <!-- Action CTA Button -->
-            <button type="button" id="btnPageAction" class="btn-page-action">
-                <span id="pageActionBtnText">Action</span>
-            </button>
-
-            <div class="trust-badge-row">
-                <i data-feather="shield"></i>
-                <span>Secure SSL checkout • Instant activation</span>
             </div>
         `;
+        return;
+    }
 
-        // Cache action button
-        dom.btnPageAction = document.getElementById('btnPageAction');
-        dom.pageActionBtnText = document.getElementById('pageActionBtnText');
+    const bulkBarHtml = count >= 2
+        ? `
+            <div class="cart-bulk-bar">
+                <span>Apply duration to all ${count} items:</span>
+                <div class="cart-bulk-actions">
+                    <button type="button" class="cart-bulk-btn" id="btnBulkMonthly">30 Days</button>
+                    <button type="button" class="cart-bulk-btn" id="btnBulkYearly">365 Days</button>
+                </div>
+            </div>
+        `
+        : '';
 
-        // Configure Action Button state & behavior
-        if (brandNewAddons.length > 0) {
-            // Priority 1: User added new add-on(s) -> Payment required!
-            dom.btnPageAction.className = 'btn-page-action btn-page-action--payment';
-            dom.btnPageAction.disabled = false;
-            dom.pageActionBtnText.innerHTML = `<i data-feather="credit-card" style="width:16px;height:16px;"></i> Proceed to Payment (${fmtCurrency(dueToday)})`;
+    const itemsHtml = Array.from(pageState.cart.keys()).map(addonId => {
+        const m = getCartItemMetrics(addonId);
+        if (!m) return '';
+        const { addon, cycle, isExtension, currentEndedAt, projectedEndLabel } = m;
 
-            dom.btnPageAction.onclick = () => {
-                // If single new add-on, trigger duration modal for it
-                const targetAddon = brandNewAddons[0];
-                openAddAddonDurationModal(targetAddon);
-            };
+        const modeText = isExtension
+            ? `Extending from ${escapeHtml(formatDateDisplay(currentEndedAt))}`
+            : 'New prepaid pass';
 
-        } else if (removedAddons.length > 0 || reactivatingAddons.length > 0) {
-            // Priority 2: Only cancellations or reactivations -> Direct Supabase DB update (No charge)
-            dom.btnPageAction.className = 'btn-page-action btn-page-action--save';
-            dom.btnPageAction.disabled = false;
-            dom.pageActionBtnText.innerHTML = `<i data-feather="check" style="width:16px;height:16px;"></i> Save Changes`;
+        const expiryText = isExtension
+            ? `Extends <strong>${escapeHtml(formatDateDisplay(currentEndedAt))}</strong> &rarr; Active until <strong>${escapeHtml(projectedEndLabel)}</strong>`
+            : `Starts today &rarr; Active until <strong>${escapeHtml(projectedEndLabel)}</strong>`;
 
-            dom.btnPageAction.onclick = () => {
-                saveDatabaseChanges(removedAddons, reactivatingAddons);
-            };
+        const hasYearly = Number(addon.priceYearly) > 0;
 
-        } else {
-            // Priority 3: No changes
-            dom.btnPageAction.className = 'btn-page-action';
-            dom.btnPageAction.disabled = true;
-            dom.pageActionBtnText.textContent = 'No Changes to Save';
-            dom.btnPageAction.onclick = null;
-        }
+        return `
+            <div class="cart-item-card" data-cart-addon-id="${escapeHtml(addon.id)}">
+                <div class="cart-item-top">
+                    <div class="cart-item-title-wrap">
+                        <span class="cart-item-title">${escapeHtml(addon.name)}</span>
+                        <span class="cart-item-mode">${modeText}</span>
+                    </div>
+                    <button type="button" class="cart-item-remove" data-remove-addon="${escapeHtml(addon.id)}" title="Remove" aria-label="Remove ${escapeHtml(addon.name)}">
+                        <i data-feather="x" style="width:16px;height:16px;"></i>
+                    </button>
+                </div>
+
+                <div class="cart-cycle-grid" style="${hasYearly ? '' : 'grid-template-columns: 1fr;'}">
+                    <button type="button" class="cart-cycle-btn ${cycle === 'monthly' ? 'is-active' : ''}" data-set-cycle="monthly" data-addon-id="${escapeHtml(addon.id)}">
+                        <span class="cart-cycle-btn-label">${addon.durationMonthly} Days (Monthly)</span>
+                        <span class="cart-cycle-btn-price">${fmtCurrency(addon.priceMonthly)}</span>
+                    </button>
+                    ${hasYearly ? `
+                        <button type="button" class="cart-cycle-btn ${cycle === 'yearly' ? 'is-active' : ''}" data-set-cycle="yearly" data-addon-id="${escapeHtml(addon.id)}">
+                            <span class="cart-cycle-btn-label">${addon.durationYearly} Days (Yearly)</span>
+                            <span class="cart-cycle-btn-price">${fmtCurrency(addon.priceYearly)}</span>
+                        </button>
+                    ` : ''}
+                </div>
+
+                <div class="cart-item-expiry">
+                    <i data-feather="calendar" style="width:13px;height:13px;color:#0284c7;flex-shrink:0;"></i>
+                    <span>${expiryText}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    dom.changesContainer.innerHTML = `${bulkBarHtml}${itemsHtml}`;
+
+    const btnBulkMonthly = document.getElementById('btnBulkMonthly');
+    const btnBulkYearly = document.getElementById('btnBulkYearly');
+    if (btnBulkMonthly) btnBulkMonthly.addEventListener('click', () => setAllCartCycles('monthly'));
+    if (btnBulkYearly) btnBulkYearly.addEventListener('click', () => setAllCartCycles('yearly'));
+
+    dom.changesContainer.querySelectorAll('[data-remove-addon]').forEach(btn => {
+        btn.addEventListener('click', () => toggleCartItem(btn.getAttribute('data-remove-addon'), false));
+    });
+
+    dom.changesContainer.querySelectorAll('[data-set-cycle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            setCartItemCycle(btn.getAttribute('data-addon-id'), btn.getAttribute('data-set-cycle'));
+        });
+    });
+}
+
+function renderOrderSummary() {
+    if (!dom.summaryContainer) return;
+
+    const elig = pageState.eligibility || {};
+    const activePasses = Array.from(pageState.activePassesMap.values());
+    const cartMetrics = Array.from(pageState.cart.keys()).map(getCartItemMetrics).filter(Boolean);
+    const totalPayable = cartMetrics.reduce((sum, item) => sum + Number(item.price || 0), 0);
+
+    const activePassesRowsHtml = activePasses.length > 0
+        ? activePasses.map(p => `
+            <div class="summary-line-row">
+                <span>${escapeHtml(p.name)}</span>
+                <span style="color:#15803d;font-weight:600;">Active until ${escapeHtml(formatDateDisplay(p.endedAt))}</span>
+            </div>
+        `).join('')
+        : '<div class="summary-line-row"><span style="color:#94a3b8;">No active add-on passes</span><span>—</span></div>';
+
+    const cartLinesHtml = cartMetrics.length > 0
+        ? cartMetrics.map(m => `
+            <div class="summary-line-row">
+                <span>${escapeHtml(m.addon.name)} (${m.isExtension ? `+${m.durationDays}d extend` : `${m.durationDays}d pass`})</span>
+                <span style="font-weight:600;">${fmtCurrency(m.price)}</span>
+            </div>
+        `).join('')
+        : '<div class="summary-line-row"><span style="color:#94a3b8;">No passes selected yet</span><span>₹0</span></div>';
+
+    const baseStatusText = elig.eligible
+        ? `${elig.remaining_days} day${elig.remaining_days === 1 ? '' : 's'} remaining`
+        : 'Ineligible';
+
+    const ctaDisabled = !elig.eligible || cartMetrics.length === 0 || pageState.isProcessingCheckout;
+
+    dom.summaryContainer.innerHTML = `
+        <!-- Read-only Subscription & Active Passes Context (NOT added into add-on total) -->
+        <div class="summary-block">
+            <div class="summary-block-header">
+                <span class="summary-block-title">BASE PLAN &amp; ACTIVE PASSES</span>
+                <span class="col-badge" style="${elig.eligible ? 'background:#dcfce7;color:#15803d;' : 'background:#fef2f2;color:#b91c1c;'}">
+                    ${escapeHtml(baseStatusText)}
+                </span>
+            </div>
+            <div class="summary-line-row">
+                <span>Base Subscription</span>
+                <span style="font-weight:600;">${escapeHtml(elig.plan_name || 'None')}</span>
+            </div>
+            ${activePassesRowsHtml}
+        </div>
+
+        <!-- Prepaid Add-on Order Breakdown -->
+        <div class="summary-block">
+            <div class="summary-block-header">
+                <span class="summary-block-title">SELECTED PREPAID PASSES</span>
+                <span class="col-badge" style="background:#f1f5f9;color:#475569;">${cartMetrics.length} Item${cartMetrics.length === 1 ? '' : 's'}</span>
+            </div>
+            ${cartLinesHtml}
+        </div>
+
+        <!-- Total Due Today -->
+        <div class="summary-due-box ${cartMetrics.length > 0 && elig.eligible ? 'is-payable' : ''}">
+            <span class="summary-due-label">TOTAL PAYABLE TODAY</span>
+            <div class="summary-due-amount-wrap">
+                <span class="summary-due-amount">${fmtCurrency(totalPayable)}</span>
+            </div>
+            <span class="summary-due-subtext">
+                One-time prepaid payment &bull; No auto-renewal
+            </span>
+        </div>
+
+        <button type="button" id="btnPageAction" class="btn-page-action ${cartMetrics.length > 0 && elig.eligible ? 'btn-page-action--payment' : ''}" ${ctaDisabled ? 'disabled' : ''}>
+            <span id="pageActionBtnText">
+                ${cartMetrics.length > 0 ? `Review &amp; Pay (${fmtCurrency(totalPayable)})` : 'Select Add-ons to Continue'}
+            </span>
+        </button>
+
+        <div class="trust-badge-row">
+            <i data-feather="shield"></i>
+            <span>Secure Razorpay checkout &bull; Instant activation</span>
+        </div>
+    `;
+
+    const btnAction = document.getElementById('btnPageAction');
+    if (btnAction && !ctaDisabled) {
+        btnAction.addEventListener('click', openOrderConfirmationDialog);
+    }
+}
+
+// ── Native <dialog> Confirmation & Consolidated Razorpay Checkout ──
+function openOrderConfirmationDialog() {
+    if (!dom.confirmDialog || !dom.confirmDialogBody) return;
+    if (!pageState.eligibility?.eligible || pageState.cart.size === 0) return;
+
+    const cartMetrics = Array.from(pageState.cart.keys()).map(getCartItemMetrics).filter(Boolean);
+    const totalPayable = cartMetrics.reduce((sum, item) => sum + Number(item.price || 0), 0);
+
+    const rowsHtml = cartMetrics.map(m => `
+        <div class="dialog-order-row">
+            <div>
+                <div style="font-weight:700;color:#0f172a;font-size:0.92rem;">${escapeHtml(m.addon.name)}</div>
+                <div style="font-size:0.78rem;color:#475569;margin-top:2px;">
+                    ${m.isExtension ? `Extend (+${m.durationDays} days)` : `${m.durationDays}-day prepaid pass`} &bull;
+                    Active until <strong>${escapeHtml(m.projectedEndLabel)}</strong>
+                </div>
+            </div>
+            <div style="font-weight:700;color:#0f172a;font-size:0.92rem;white-space:nowrap;">${fmtCurrency(m.price)}</div>
+        </div>
+    `).join('');
+
+    dom.confirmDialogBody.innerHTML = `
+        <div class="dialog-order-list">${rowsHtml}</div>
+        <div class="dialog-order-total">
+            <span>Total Payable Today (${cartMetrics.length} pass${cartMetrics.length === 1 ? '' : 'es'})</span>
+            <span style="font-size:1.15rem;color:var(--primary,#0ea5e9);">${fmtCurrency(totalPayable)}</span>
+        </div>
+        <p style="margin:0.85rem 0 0 0;font-size:0.79rem;color:#64748b;">
+            This is a one-time payment. Your add-on passes will remain active until their listed expiry dates and will not auto-renew.
+        </p>
+    `;
+
+    if (dom.btnConfirmPayAddons) {
+        dom.btnConfirmPayAddons.disabled = false;
+        dom.btnConfirmPayAddons.textContent = `Pay ${fmtCurrency(totalPayable)} Now`;
     }
 
     if (window.feather) window.feather.replace();
+    dom.confirmDialog.showModal();
 }
 
-// ── Action 1: Save DB Changes (Cancellations & Reactivations) ───
-async function saveDatabaseChanges(removedAddons, reactivatingAddons) {
-    if (pageState.isSaving) return;
-    pageState.isSaving = true;
+function closeConfirmDialog() {
+    if (dom.confirmDialog && dom.confirmDialog.open && !pageState.isProcessingCheckout) {
+        dom.confirmDialog.close();
+    }
+}
 
-    const originalHtml = dom.pageActionBtnText.innerHTML;
-    dom.btnPageAction.disabled = true;
-    dom.pageActionBtnText.textContent = 'Saving changes...';
+async function initiateConsolidatedCheckout() {
+    if (pageState.isProcessingCheckout) return;
+
+    const companyId = pageState.companyId || await resolveCompanyIdSafe();
+    const cartMetrics = Array.from(pageState.cart.keys()).map(getCartItemMetrics).filter(Boolean);
+    if (!companyId || cartMetrics.length === 0) return;
+
+    const { data: { session } } = await supabase.auth.getSession();
+    const accessToken = session?.access_token;
+    if (!accessToken) {
+        showToast('Session expired. Please log in again.', 'error');
+        return;
+    }
+
+    if (!window.Razorpay) {
+        showToast('Razorpay SDK failed to load. Please refresh the page.', 'error');
+        return;
+    }
+
+    pageState.isProcessingCheckout = true;
+    const originalText = dom.btnConfirmPayAddons.textContent;
+    dom.btnConfirmPayAddons.disabled = true;
+    dom.btnConfirmPayAddons.textContent = 'Creating order...';
 
     try {
-        const companyId = pageState.companyId;
-
-        // 1. Mark unselected active add-ons as 'cancelling' via atomic RPC
-        for (const addon of removedAddons) {
-            const { data: rpcRes, error: updErr } = await supabase.rpc('cancel_subscription_addon_atomic', {
-                p_company_id: companyId,
-                p_addon_id:   addon.id
-            });
-
-            if (updErr) throw new Error(updErr.message || 'Failed to cancel add-on.');
-            if (rpcRes && rpcRes.success === false) throw new Error(rpcRes.message || 'Failed to cancel add-on.');
-        }
-
-        // 2. Reactivate unexpired cancelling add-ons via atomic RPC
-        for (const addon of reactivatingAddons) {
-            const { data: rpcRes, error: reactErr } = await supabase.rpc('reactivate_subscription_addon_atomic', {
-                p_company_id: companyId,
-                p_addon_id:   addon.id
-            });
-
-            if (reactErr) throw new Error(reactErr.message || 'Failed to reactivate add-on.');
-            if (rpcRes && rpcRes.success === false) throw new Error(rpcRes.message || 'Failed to reactivate add-on.');
-        }
-
-        if (removedAddons.length > 0 && reactivatingAddons.length === 0) {
-            showToast('Add-on scheduled to cancel at end of billing cycle. Access remains active until then.', 'success');
-        } else if (reactivatingAddons.length > 0 && removedAddons.length === 0) {
-            showToast('Add-on auto-renewal restored successfully.', 'success');
-        } else {
-            showToast('Subscription add-on changes saved successfully.', 'success');
-        }
-
-        // Reload data from DB
-        await loadPageData();
-
-    } catch (err) {
-        console.error('[ManageAddons] Error saving changes:', err);
-        showToast(err.message || 'Failed to save changes.', 'error');
-    } finally {
-        pageState.isSaving = false;
-        if (dom.btnPageAction) {
-            dom.btnPageAction.disabled = false;
-            dom.pageActionBtnText.innerHTML = originalHtml;
-        }
-    }
-}
-
-// ── Action 2: Add-on Purchase Flow (Modal & Razorpay) ───────────
-function openAddAddonDurationModal(addon) {
-    if (!addon) return;
-    pageState.pendingAddonForCheckout = addon;
-    pageState.currentSelectedCycle = 'monthly';
-
-    if (dom.addAddonModalTitle) {
-        dom.addAddonModalTitle.textContent = `Add ${addon.name}`;
-    }
-
-    const priceMonthly = Number(addon.priceMonthly) || Number(addon.price) || 0;
-    const priceYearly = Number(addon.priceYearly) || Math.round(priceMonthly * 10);
-
-    if (dom.monthlyPriceText) dom.monthlyPriceText.textContent = `${fmtCurrency(priceMonthly)}/mo`;
-    if (dom.yearlyPriceText) dom.yearlyPriceText.textContent = `${fmtCurrency(priceYearly)}/yr`;
-
-    function updateCycleDisplay(cycle) {
-        pageState.currentSelectedCycle = cycle;
-        const currentAmount = cycle === 'yearly' ? priceYearly : priceMonthly;
-        const currentFreq = cycle === 'yearly' ? 'year' : 'month';
-
-        if (dom.addAddonModalPrice) {
-            dom.addAddonModalPrice.textContent = `${fmtCurrency(currentAmount)} / ${currentFreq}`;
-        }
-        if (dom.addAddonModalDesc) {
-            dom.addAddonModalDesc.textContent = addon.desc || 'Premium feature add-on for your salon management.';
-        }
-
-        if (dom.pillMonthly && dom.pillYearly) {
-            if (cycle === 'yearly') {
-                dom.pillYearly.style.borderColor = 'var(--primary, #0ea5e9)';
-                dom.pillYearly.style.background = 'rgba(14, 165, 233, 0.06)';
-                dom.pillMonthly.style.borderColor = 'var(--border-color, #e2e8f0)';
-                dom.pillMonthly.style.background = '#ffffff';
-            } else {
-                dom.pillMonthly.style.borderColor = 'var(--primary, #0ea5e9)';
-                dom.pillMonthly.style.background = 'rgba(14, 165, 233, 0.06)';
-                dom.pillYearly.style.borderColor = 'var(--border-color, #e2e8f0)';
-                dom.pillYearly.style.background = '#ffffff';
-            }
-        }
-    }
-
-    if (dom.pillMonthly) {
-        dom.pillMonthly.onclick = () => {
-            const radio = dom.pillMonthly.querySelector('input[type="radio"]');
-            if (radio) radio.checked = true;
-            updateCycleDisplay('monthly');
-        };
-    }
-    if (dom.pillYearly) {
-        dom.pillYearly.onclick = () => {
-            const radio = dom.pillYearly.querySelector('input[type="radio"]');
-            if (radio) radio.checked = true;
-            updateCycleDisplay('yearly');
-        };
-    }
-
-    updateCycleDisplay('monthly');
-
-    if (dom.btnConfirmAddAddon) {
-        dom.btnConfirmAddAddon.disabled = false;
-        dom.btnConfirmAddAddon.textContent = 'Proceed to Payment';
-    }
-
-    // Open duration modal
-    if (dom.modalAddAddon) {
-        dom.modalAddAddon.classList.add('is-open');
-        dom.modalAddAddon.style.display = 'flex';
-    }
-}
-
-function closeDurationModal() {
-    if (dom.modalAddAddon) {
-        dom.modalAddAddon.classList.remove('is-open');
-        dom.modalAddAddon.style.display = 'none';
-    }
-}
-
-function bindCheckoutModalEvents() {
-    // Close modal handlers
-    if (dom.modalAddAddon) {
-        dom.modalAddAddon.querySelectorAll('[data-close-modal], .billing-modal-close').forEach(btn => {
-            btn.addEventListener('click', closeDurationModal);
+        const orderRes = await fetch(`${SUPABASE_URL}/functions/v1/purchase-addon`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_ANON_KEY,
+                'Authorization': `Bearer ${accessToken}`
+            },
+            body: JSON.stringify({
+                action: 'create_order',
+                company_id: companyId,
+                items: cartMetrics.map(m => ({
+                    addon_id: m.addon.id,
+                    billing_cycle: m.cycle
+                }))
+            })
         });
-    }
 
-    // Confirm Payment -> Call Edge Function & open Razorpay
-    if (dom.btnConfirmAddAddon) {
-        dom.btnConfirmAddAddon.addEventListener('click', async function () {
-            const addon = pageState.pendingAddonForCheckout;
-            if (!addon) return;
+        const orderData = await orderRes.json().catch(() => ({}));
+        if (!orderRes.ok || orderData.error || !orderData.order_id) {
+            throw new Error(orderData.error || 'Failed to create payment order.');
+        }
 
-            const companyId = pageState.companyId;
-            if (!companyId) {
-                showToast('Company ID not found. Please refresh and try again.', 'error');
-                return;
-            }
+        const itemNames = (orderData.items || cartMetrics.map(m => ({ addon_name: m.addon.name })))
+            .map(i => i.addon_name)
+            .join(', ');
+        const desc = cartMetrics.length === 1
+            ? `${cartMetrics[0].addon.name} (${cartMetrics[0].durationDays}-day pass)`
+            : `${cartMetrics.length} Add-on Passes (${itemNames.slice(0, 60)})`;
 
-            let accessToken = localStorage.getItem('token') || '';
-            if (!accessToken) {
+        // Close dialog cleanly before handing screen focus to Razorpay overlay
+        if (dom.confirmDialog.open) {
+            dom.confirmDialog.close();
+        }
+
+        const rzp = new window.Razorpay({
+            key: orderData.key_id,
+            amount: Number(orderData.amount_minor) || Math.round(Number(orderData.amount) * 100),
+            currency: orderData.currency || 'INR',
+            name: 'BharathBots',
+            description: desc,
+            order_id: orderData.order_id,
+            prefill: {
+                name: orderData.customer_name || '',
+                email: orderData.customer_email || '',
+                contact: orderData.customer_phone || ''
+            },
+            theme: { color: '#0ea5e9' },
+            modal: {
+                ondismiss: function () {
+                    pageState.isProcessingCheckout = false;
+                    dom.btnConfirmPayAddons.disabled = false;
+                    dom.btnConfirmPayAddons.textContent = originalText;
+                    renderOrderSummary();
+                }
+            },
+            handler: async function (paymentResp) {
                 try {
-                    const { data: sessData } = await supabase.auth.getSession();
-                    accessToken = sessData?.session?.access_token || '';
-                } catch (_) {}
-            }
+                    showToast('Verifying payment & activating passes...', 'info');
+                    const verifyRes = await fetch(`${SUPABASE_URL}/functions/v1/purchase-addon`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'apikey': SUPABASE_ANON_KEY,
+                            'Authorization': `Bearer ${accessToken}`
+                        },
+                        body: JSON.stringify({
+                            action: 'verify_and_activate',
+                            company_id: companyId,
+                            razorpay_order_id: paymentResp.razorpay_order_id,
+                            razorpay_payment_id: paymentResp.razorpay_payment_id,
+                            razorpay_signature: paymentResp.razorpay_signature
+                        })
+                    });
 
-            if (!accessToken) {
-                showToast('Your session has expired. Please sign in again.', 'error');
-                return;
-            }
-
-            const originalBtnText = dom.btnConfirmAddAddon.textContent;
-            dom.btnConfirmAddAddon.disabled = true;
-            dom.btnConfirmAddAddon.textContent = 'Preparing checkout...';
-
-            try {
-                const SUPABASE_URL = 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
-                const SUPABASE_ANON_KEY = 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
-
-                // 1. Call purchase-addon Edge Function
-                const orderRes = await fetch(`${SUPABASE_URL}/functions/v1/purchase-addon`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'apikey': SUPABASE_ANON_KEY,
-                        'Authorization': `Bearer ${accessToken}`
-                    },
-                    body: JSON.stringify({
-                        action: 'create_order',
-                        company_id: companyId,
-                        addon_id: addon.id,
-                        billing_cycle: pageState.currentSelectedCycle
-                    })
-                });
-
-                const orderData = await orderRes.json().catch(() => ({}));
-                if (!orderRes.ok || orderData.error) {
-                    throw new Error(orderData.error || 'Failed to initialize payment.');
-                }
-
-                if (!window.Razorpay) {
-                    throw new Error('Razorpay SDK failed to load. Please refresh the page.');
-                }
-
-                // 2. Open Razorpay Checkout Popup
-                const rzpOptions = {
-                    key: orderData.key_id,
-                    amount: Math.round(orderData.amount * 100),
-                    currency: orderData.currency || 'INR',
-                    name: 'BharathBots',
-                    description: `${orderData.addon_name} (${orderData.billing_cycle === 'yearly' ? 'Yearly' : 'Monthly'})`,
-                    order_id: orderData.order_id,
-                    prefill: {
-                        name: orderData.customer_name || '',
-                        email: orderData.customer_email || '',
-                        contact: orderData.customer_phone || ''
-                    },
-                    theme: { color: '#0ea5e9' },
-                    modal: {
-                        ondismiss: function () {
-                            dom.btnConfirmAddAddon.disabled = false;
-                            dom.btnConfirmAddAddon.textContent = originalBtnText;
-                        }
-                    },
-                    handler: async function (paymentResp) {
-                        try {
-                            dom.btnConfirmAddAddon.textContent = 'Activating add-on...';
-
-                            // 3. Verify Payment
-                            const verifyRes = await fetch(`${SUPABASE_URL}/functions/v1/purchase-addon`, {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                    'apikey': SUPABASE_ANON_KEY,
-                                    'Authorization': `Bearer ${accessToken}`
-                                },
-                                body: JSON.stringify({
-                                    action: 'verify_payment',
-                                    company_id: companyId,
-                                    order_id: paymentResp.razorpay_order_id,
-                                    payment_id: paymentResp.razorpay_payment_id,
-                                    signature: paymentResp.razorpay_signature
-                                })
-                            });
-
-                            const verifyData = await verifyRes.json().catch(() => ({}));
-                            if (!verifyRes.ok || verifyData.error) {
-                                throw new Error(verifyData.error || 'Payment verification failed.');
-                            }
-
-                            closeDurationModal();
-                            showToast(`Successfully added ${addon.name}!`, 'success');
-
-                            // Reload fresh page data
-                            await loadPageData();
-
-                        } catch (vErr) {
-                            console.error('[ManageAddons] Verification error:', vErr);
-                            showToast(vErr.message || 'Could not verify payment. Please contact support.', 'error');
-                        } finally {
-                            dom.btnConfirmAddAddon.disabled = false;
-                            dom.btnConfirmAddAddon.textContent = originalBtnText;
-                        }
+                    const verifyData = await verifyRes.json().catch(() => ({}));
+                    if (!verifyRes.ok || verifyData.error) {
+                        throw new Error(verifyData.error || 'Payment verification failed.');
                     }
-                };
 
-                const rzp = new window.Razorpay(rzpOptions);
-                rzp.on('payment.failed', function (resp) {
-                    console.error('[ManageAddons] Payment failed:', resp.error);
-                    showToast(`Payment failed: ${resp.error?.description || 'Transaction declined'}`, 'error');
-                    dom.btnConfirmAddAddon.disabled = false;
-                    dom.btnConfirmAddAddon.textContent = originalBtnText;
-                });
-
-                rzp.open();
-
-            } catch (err) {
-                console.error('[ManageAddons] Checkout error:', err);
-                showToast(err.message || 'Checkout failed. Please try again.', 'error');
-                dom.btnConfirmAddAddon.disabled = false;
-                dom.btnConfirmAddAddon.textContent = originalBtnText;
+                    const activatedCount = Array.isArray(verifyData.items) ? verifyData.items.length : cartMetrics.length;
+                    pageState.cart.clear();
+                    showToast(
+                        `${activatedCount} add-on pass${activatedCount === 1 ? '' : 'es'} activated successfully!`,
+                        'success'
+                    );
+                    await loadPageData();
+                } catch (vErr) {
+                    console.error('[ManageAddons] Payment verification error:', vErr);
+                    showToast(vErr.message || 'Verification failed. Please check payment history or contact support.', 'error');
+                } finally {
+                    pageState.isProcessingCheckout = false;
+                    dom.btnConfirmPayAddons.disabled = false;
+                    dom.btnConfirmPayAddons.textContent = originalText;
+                    renderOrderSummary();
+                }
             }
         });
+
+        rzp.on('payment.failed', function (resp) {
+            console.error('[ManageAddons] Razorpay payment failed:', resp?.error);
+            showToast(resp?.error?.description || 'Payment failed. Please try again.', 'error');
+            pageState.isProcessingCheckout = false;
+            dom.btnConfirmPayAddons.disabled = false;
+            dom.btnConfirmPayAddons.textContent = originalText;
+            renderOrderSummary();
+        });
+
+        rzp.open();
+    } catch (err) {
+        console.error('[ManageAddons] Checkout initiation error:', err);
+        showToast(err.message || 'Could not start payment checkout.', 'error');
+        pageState.isProcessingCheckout = false;
+        dom.btnConfirmPayAddons.disabled = false;
+        dom.btnConfirmPayAddons.textContent = originalText;
+        renderOrderSummary();
     }
 }
 
-// ── Main Page Init ─────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
+function bindDialogEvents() {
+    if (!dom.confirmDialog) return;
+
+    if (dom.btnCloseConfirmDialog) {
+        dom.btnCloseConfirmDialog.addEventListener('click', closeConfirmDialog);
+    }
+    if (dom.btnCancelConfirmDialog) {
+        dom.btnCancelConfirmDialog.addEventListener('click', closeConfirmDialog);
+    }
+    if (dom.btnConfirmPayAddons) {
+        dom.btnConfirmPayAddons.addEventListener('click', initiateConsolidatedCheckout);
+    }
+
+    // Prevent Esc dismiss while checkout request is in flight
+    dom.confirmDialog.addEventListener('cancel', (e) => {
+        if (pageState.isProcessingCheckout) {
+            e.preventDefault();
+        }
+    });
+}
+
+// ── Initialization ─────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
     cacheDom();
-    bindCheckoutModalEvents();
-    loadPageData();
+    bindDialogEvents();
+    await loadPageData();
 });

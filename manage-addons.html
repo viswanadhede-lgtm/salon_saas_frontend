@@ -5,7 +5,7 @@
     <script src="scripts/auth-loader.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Manage your salon add-ons, features, and subscriptions on BharathBots.">
+    <meta name="description" content="Manage your salon prepaid add-on passes and subscriptions on BharathBots.">
     <title>Manage Add-ons - BharathBots</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,7 +34,7 @@
         <!-- Page Content Area -->
         <main class="content-area" style="display: flex; flex-direction: column; gap: 0.5rem;">
 
-            <!-- 1st Row: Back Link matching reports style -->
+            <!-- 1st Row: Back Link -->
             <a href="billing-subscription.html" class="back-link" id="billingBackLink">
                 <i data-feather="arrow-left"></i>
                 <span>Go to Billing &amp; Subscriptions</span>
@@ -44,8 +44,20 @@
             <div class="content-header">
                 <div class="header-title">
                     <h1>Manage Add-ons</h1>
-                    <p class="subtitle">Review, activate, or cancel additional tools and modules for your salon.</p>
+                    <p class="subtitle">Purchase or extend prepaid fixed-term add-on passes (one-time payment, no auto-renewal).</p>
                 </div>
+            </div>
+
+            <!-- Eligibility Alert Banner (shown only when base plan has < 1 remaining active day or is inactive) -->
+            <div class="addon-eligibility-banner" id="addonEligibilityBanner" style="display: none;" role="status">
+                <div class="addon-eligibility-content">
+                    <i data-feather="alert-circle"></i>
+                    <div>
+                        <strong id="addonEligibilityTitle">Active Subscription Required</strong>
+                        <p id="addonEligibilityMessage">An active subscription with at least 1 remaining day is required to purchase or extend add-ons.</p>
+                    </div>
+                </div>
+                <a href="plans.html" class="btn-plain btn-plain-primary" id="addonEligibilityCta">View Plans</a>
             </div>
 
             <!-- 3rd Row: Three-Column Dedicated Grid -->
@@ -59,7 +71,7 @@
                                 <i data-feather="grid"></i>
                                 <span>AVAILABLE ADD-ONS</span>
                             </h2>
-                            <p class="col-header-desc">Select the tools and modules to include</p>
+                            <p class="col-header-desc">Select new passes or extend active ones</p>
                         </div>
                         <span class="col-badge" id="pageAvailableCountBadge" style="background: #e0f2fe; color: #0369a1;">Loading...</span>
                     </div>
@@ -71,40 +83,41 @@
                     </div>
                 </div>
 
-                <!-- Column 2: Pending Changes -->
+                <!-- Column 2: Selected Add-on Passes (Multi-item Cart) -->
                 <div class="addons-page-col" id="colChanges">
                     <div class="col-header">
                         <div>
                             <h2 class="col-header-title">
-                                <i data-feather="repeat"></i>
-                                <span>CHANGES</span>
+                                <i data-feather="shopping-bag"></i>
+                                <span>SELECTED PASSES</span>
                             </h2>
-                            <p class="col-header-desc">Modifications scheduled for your account</p>
+                            <p class="col-header-desc">Choose 30-day or 365-day duration per item</p>
                         </div>
+                        <span class="col-badge" id="pageSelectedCountBadge" style="background: #f1f5f9; color: #475569;">0 selected</span>
                     </div>
 
                     <div class="page-changes-container" id="pageManageAddonsChanges">
                         <div style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
-                            Analyzing subscription changes...
+                            Loading selection...
                         </div>
                     </div>
                 </div>
 
-                <!-- Column 3: Billing & Payment Summary -->
+                <!-- Column 3: Order Summary -->
                 <div class="addons-page-col addons-page-col--sticky" id="colSummary">
                     <div class="col-header">
                         <div>
                             <h2 class="col-header-title">
                                 <i data-feather="credit-card"></i>
-                                <span>BILLING SUMMARY</span>
+                                <span>ORDER SUMMARY</span>
                             </h2>
-                            <p class="col-header-desc">Financial impact &amp; action</p>
+                            <p class="col-header-desc">One-time prepaid pass checkout</p>
                         </div>
                     </div>
 
                     <div class="page-summary-container" id="pageManageAddonsSummary">
                         <div style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
-                            Calculating billing summary...
+                            Calculating order summary...
                         </div>
                     </div>
                 </div>
@@ -114,55 +127,33 @@
         </main>
     </div>
 
-    <!-- Duration Selection & Payment Checkout Modal -->
-    <div class="billing-modal-overlay" id="modalAddAddon">
-        <div class="billing-modal-box">
+    <!-- Native Confirmation Modal for Consolidated Prepaid Add-on Checkout -->
+    <dialog class="addon-confirm-dialog" id="confirmAddonOrderDialog" aria-labelledby="confirmOrderDialogTitle">
+        <div class="addon-dialog-surface">
             <div class="billing-modal-header">
-                <h3 class="billing-modal-title" id="addAddonModalTitle">Add Add-on?</h3>
-                <button type="button" class="billing-modal-close" data-close-modal title="Close"><i data-feather="x"></i></button>
+                <div>
+                    <h1 class="billing-modal-title" id="confirmOrderDialogTitle" style="font-size: 1.15rem; margin: 0;">Confirm Add-on Pass Order</h1>
+                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--text-muted);">
+                        One-time payment via Razorpay &bull; Instant activation &bull; Does not auto-renew
+                    </p>
+                </div>
+                <button type="button" class="billing-modal-close" id="btnCloseConfirmDialog" aria-label="Close">
+                    <i data-feather="x"></i>
+                </button>
             </div>
-            <div class="billing-modal-body">
-                <div class="modal-callout-box">
-                    <p style="margin: 0; font-weight: 600; font-size: 1.05rem; color: var(--text-primary);" id="addAddonModalPrice">—</p>
-                    <p style="margin: 4px 0 0 0; font-size: 0.84rem; color: var(--text-muted);" id="addAddonModalDesc">—</p>
-                </div>
 
-                <!-- Duration / Billing Cycle Selector -->
-                <div style="margin: 1.25rem 0 0.5rem 0;">
-                    <label style="display: block; font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 0.5rem;">
-                        Select Duration
-                    </label>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;" id="addonDurationGroup">
-                        <label class="addon-cycle-pill is-selected" id="pillDurationMonthly" style="display: flex; flex-direction: column; padding: 12px 14px; border: 1.5px solid var(--primary, #0ea5e9); border-radius: 8px; cursor: pointer; background: rgba(14, 165, 233, 0.06); transition: all 0.2s;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary);">Monthly</span>
-                                <input type="radio" name="addonCycleSelect" value="monthly" checked style="accent-color: var(--primary, #0ea5e9);">
-                            </div>
-                            <span style="font-size: 0.95rem; font-weight: 700; margin-top: 4px; color: var(--text-primary);" id="addonMonthlyPriceText">—</span>
-                            <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">30 days access</span>
-                        </label>
-                        <label class="addon-cycle-pill" id="pillDurationYearly" style="display: flex; flex-direction: column; padding: 12px 14px; border: 1.5px solid var(--border-color, #e2e8f0); border-radius: 8px; cursor: pointer; background: #ffffff; transition: all 0.2s;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary);">Yearly</span>
-                                <input type="radio" name="addonCycleSelect" value="yearly" style="accent-color: var(--primary, #0ea5e9);">
-                            </div>
-                            <span style="font-size: 0.95rem; font-weight: 700; margin-top: 4px; color: var(--text-primary);" id="addonYearlyPriceText">—</span>
-                            <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">365 days access</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div style="margin-top: 0.85rem; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-muted);">
-                    <i data-feather="shield" style="width: 14px; height: 14px; color: #10b981;"></i>
-                    <span>Secure instant activation via Razorpay.</span>
-                </div>
+            <div class="billing-modal-body" id="confirmOrderDialogBody">
+                <!-- Populated dynamically before opening -->
             </div>
+
             <div class="billing-modal-footer">
-                <button type="button" class="btn-plain btn-plain-secondary" data-close-modal>Cancel</button>
-                <button type="button" class="btn-plain btn-plain-primary" id="btnConfirmAddAddon">Proceed to Payment</button>
+                <button type="button" class="btn-plain btn-plain-secondary" id="btnCancelConfirmDialog">Cancel</button>
+                <button type="button" class="btn-plain btn-plain-primary" id="btnConfirmPayAddons" autofocus>
+                    Proceed to Pay
+                </button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Toast Notification -->
     <div class="billing-toast" id="billingToast">

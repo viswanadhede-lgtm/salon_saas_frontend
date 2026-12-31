@@ -76,6 +76,7 @@ function getPayloadEntityId(event) {
   for (const key of [
     "subscription",
     "invoice",
+    "order",
     "payment",
     "refund"
   ]){
@@ -1419,12 +1420,100 @@ async function handleRefundEvent(event) {
     throw new WebhookError("Failed to update payment refund summary.");
   }
 }
+// ── ORDER PAID (PREPAID ADD-ONS SAFETY NET) ─────────────────────────────────
+async function handleOrderPaid(event) {
+  const order = getEntity(event, "order");
+  const payment = getEntity(event, "payment");
+  const razorpayOrderId = order.id ? String(order.id) : (payment.order_id ? String(payment.order_id) : null);
+  if (!razorpayOrderId) {
+    console.log("order.paid missing order ID; skipping.");
+    return;
+  }
+
+  const { data: orderRow, error: orderLookupErr } = await supabaseAdmin
+    .schema("platform")
+    .from("addon_orders")
+    .select("*")
+    .eq("razorpay_order_id", razorpayOrderId)
+    .maybeSingle();
+
+  if (orderLookupErr) {
+    console.error("addon_orders lookup failed in webhook:", orderLookupErr);
+    throw new WebhookError("Failed to look up add-on order.");
+  }
+
+  if (!orderRow) {
+    console.log(`order.paid for non-addon order ${razorpayOrderId}; skipping.`);
+    return;
+  }
+
+  if (String(orderRow.status || "").toLowerCase() === "paid") {
+    console.log(`Add-on order ${razorpayOrderId} already marked paid; skipping duplicate webhook.`);
+    return;
+  }
+
+  let razorpayPaymentId = payment.id ? String(payment.id) : null;
+  let paymentMethod = payment.method ? String(payment.method) : "online";
+
+  if (!razorpayPaymentId && RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) {
+    const auth = "Basic " + btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
+    const listRes = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}/payments`, {
+      headers: { Authorization: auth }
+    });
+    if (listRes.ok) {
+      const listData = await listRes.json().catch(() => ({}));
+      const items = Array.isArray(listData?.items) ? listData.items : [];
+      const captured = items.find((p) => String(p?.status || "").toLowerCase() === "captured") || items[0];
+      if (captured?.id) {
+        razorpayPaymentId = String(captured.id);
+        paymentMethod = String(captured.method || paymentMethod);
+      }
+    }
+  }
+
+  if (!razorpayPaymentId) {
+    console.warn(`order.paid for ${razorpayOrderId} has no payment ID; skipping activation.`);
+    return;
+  }
+
+  const amountPaidMinor = toMinor(order.amount_paid) ?? toMinor(payment.amount) ?? Number(orderRow.amount_minor);
+  if (amountPaidMinor < Number(orderRow.amount_minor)) {
+    console.warn(`order.paid amount (${amountPaidMinor}) less than expected (${orderRow.amount_minor}) for ${razorpayOrderId}.`);
+    return;
+  }
+
+  const { error: rpcErr } = await supabaseAdmin
+    .schema("platform")
+    .rpc("activate_prepaid_addons_atomic", {
+      p_company_id: orderRow.company_id,
+      p_subscription_id: orderRow.subscription_id,
+      p_order_id: razorpayOrderId,
+      p_payment_id: razorpayPaymentId,
+      p_amount_minor: Number(orderRow.amount_minor),
+      p_currency: String(orderRow.currency || "INR"),
+      p_payment_method: paymentMethod,
+      p_items: orderRow.items,
+      p_customer_name: orderRow.customer_name || null,
+      p_customer_email: orderRow.customer_email || null,
+      p_customer_phone: orderRow.customer_phone || null
+    });
+
+  if (rpcErr) {
+    console.error("activate_prepaid_addons_atomic failed inside webhook:", rpcErr);
+    throw new WebhookError("Failed to activate prepaid add-ons from order.paid webhook.");
+  }
+}
 // ── EVENT ROUTER ─────────────────────────────────────────────────────────────
 async function processEvent(event) {
   const eventName = String(event.event || "");
   switch(eventName){
     case "invoice.paid":
       await handleInvoicePaid(event);
+      return {
+        action: "processed"
+      };
+    case "order.paid":
+      await handleOrderPaid(event);
       return {
         action: "processed"
       };

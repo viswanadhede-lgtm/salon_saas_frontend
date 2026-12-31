@@ -122,7 +122,7 @@ export async function loadActiveAddons(supabase, subscriptionId, companyId) {
         // Query subscription_add_ons for current company/subscription where status is active or cancelling
         let query = supabase.schema('platform')
             .from('subscription_add_ons')
-            .select('id, subscription_id, company_id, addon_id, addon_name, price, status, started_at, ended_at')
+            .select('id, subscription_id, company_id, addon_id, addon_name, price, status, started_at, ended_at, billing_interval, total_duration_days')
             .in('status', ['active', 'cancelling']);
 
         if (companyId) {
@@ -182,6 +182,8 @@ export async function loadActiveAddons(supabase, subscriptionId, companyId) {
                 status: isCancelling ? 'cancelling' : (row.status || 'active'),
                 startedAt: row.started_at,
                 endedAt: row.ended_at,
+                billingInterval: row.billing_interval || 'month',
+                totalDurationDays: row.total_duration_days || null,
                 icon: visual.icon,
                 theme: visual.theme
             };
@@ -355,7 +357,7 @@ export async function loadPaymentHistory(supabase, companyId) {
     try {
         const { data, error } = await supabase.schema('platform')
             .from('payments')
-            .select('id, razorpay_payment_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, payment_method, payment_type, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
+            .select('id, razorpay_payment_id, razorpay_order_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, payment_method, payment_type, metadata, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
             .eq('company_id', companyId)
             .order('created_at', { ascending: false });
 
@@ -367,6 +369,8 @@ export async function loadPaymentHistory(supabase, companyId) {
         }
 
         state.paymentHistory = (data || []).map(row => {
+            const meta = (row.metadata && typeof row.metadata === 'object') ? row.metadata : {};
+            const isAddonPurchase = meta.type === 'addon_purchase' || (row.payment_type === 'one_time' && Array.isArray(meta.items));
             const planTitle = (state.plan && state.plan.name) ? `${state.plan.name} Plan` : 'Subscription';
             const formattedDate = formatDateDisplay(row.created_at);
             // amount_minor is in paise → convert to rupees
@@ -375,7 +379,40 @@ export async function loadPaymentHistory(supabase, companyId) {
             const displayMethod = rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1);
             const rawStatus = (row.status || 'paid').trim();
             const displayStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
-            const displayId = row.razorpay_invoice_id || row.razorpay_payment_id || `PAY-${row.id}`;
+            const displayId = row.razorpay_invoice_id || row.razorpay_order_id || row.razorpay_payment_id || `PAY-${row.id}`;
+
+            if (isAddonPurchase && Array.isArray(meta.items) && meta.items.length > 0) {
+                const addonNames = meta.items.map(it => it.addon_name || 'Add-on');
+                const desc = meta.items.length === 1
+                    ? `Add-on Pass: ${addonNames[0]}`
+                    : `Add-on Passes (${meta.items.length})`;
+                const invoiceItems = meta.items.map(it => {
+                    const days = it.duration_days || (it.billing_interval === 'year' ? 365 : 30);
+                    const untilLabel = it.new_ended_at ? ` until ${formatDateDisplay(it.new_ended_at)}` : '';
+                    const verb = it.action === 'extend' ? 'Extended' : 'Active';
+                    return {
+                        name: `${it.addon_name || 'Add-on'} (${days}-day prepaid pass)`,
+                        subtitle: `${verb}${untilLabel}`,
+                        amount: it.price_rupees != null ? Number(it.price_rupees) : ((Number(it.amount_minor) || 0) / 100),
+                        isAddon: true
+                    };
+                });
+
+                return {
+                    id: displayId,
+                    date: formattedDate,
+                    rawDate: row.created_at,
+                    description: desc,
+                    addonSummary: meta.items.length > 1 ? addonNames.join(', ') : '',
+                    amount: amt,
+                    method: displayMethod,
+                    paymentRef: row.razorpay_payment_id || '—',
+                    status: displayStatus,
+                    addons: meta.items.map(it => it.addon_id).filter(Boolean),
+                    items: invoiceItems,
+                    taxIncluded: true
+                };
+            }
 
             return {
                 id: displayId,

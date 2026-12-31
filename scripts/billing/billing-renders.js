@@ -310,7 +310,7 @@ export function renderActiveAddons() {
                 ${state.currentMode === 'noplan' ? 'No active add-ons. Choose a plan to activate add-ons.' : 'No active add-ons currently.'}
             </div>
         `;
-        dom.activeAddonsTotalVal.textContent = '₹0 / month';
+        dom.activeAddonsTotalVal.textContent = '0 Active Passes';
         if (window.feather) feather.replace();
         return;
     }
@@ -335,18 +335,16 @@ export function renderActiveAddons() {
                 No active add-ons currently.
             </div>
         `;
-        dom.activeAddonsTotalVal.textContent = '₹0 / month';
+        dom.activeAddonsTotalVal.textContent = '0 Active Passes';
         if (window.feather) feather.replace();
         return;
     }
 
     dom.activeAddonsList.innerHTML = activeItems.map(item => {
-        const isCancelling = (item.status || '').toLowerCase() === 'cancelling';
         const formattedEndDate = item.endedAt ? formatDateDisplay(item.endedAt) : '';
-        const badgeClass = isCancelling ? 'badge-status-cancelling' : 'badge-status-active';
-        const badgeText = isCancelling
-            ? (formattedEndDate ? `Cancels ${formattedEndDate}` : 'Cancelling')
-            : (item.status || 'Active').toUpperCase();
+        const isYear = String(item.billingInterval || '').toLowerCase() === 'year';
+        const cycleLabel = isYear ? 'Yearly pass' : '30-day pass';
+        const badgeText = formattedEndDate ? `Active until ${formattedEndDate}` : 'ACTIVE';
 
         return `
         <div class="active-addon-row">
@@ -355,15 +353,20 @@ export function renderActiveAddons() {
             </div>
             <div class="active-addon-info">
                 <p class="active-addon-name">${item.name}</p>
-                <p class="active-addon-price">${fmtCurrency(item.price)} / month</p>
+                <p class="active-addon-price">${fmtCurrency(item.price)} (${cycleLabel})</p>
             </div>
-            <span class="${badgeClass}">${badgeText}</span>
+            <span class="badge-status-active">${badgeText}</span>
         </div>
         `;
     }).join('');
 
-    const totalAddonPrice = activeItems.reduce((acc, cur) => acc + (Number(cur.price) || 0), 0);
-    dom.activeAddonsTotalVal.textContent = `${fmtCurrency(totalAddonPrice)} / month`;
+    const soonestEnd = activeItems
+        .map(i => (i.endedAt ? new Date(i.endedAt).getTime() : Infinity))
+        .reduce((min, t) => Math.min(min, t), Infinity);
+    const soonestLabel = Number.isFinite(soonestEnd) ? formatDateDisplay(soonestEnd) : '';
+    dom.activeAddonsTotalVal.textContent = soonestLabel
+        ? `${activeItems.length} Active Pass${activeItems.length === 1 ? '' : 'es'} (Next expiry ${soonestLabel})`
+        : `${activeItems.length} Active Pass${activeItems.length === 1 ? '' : 'es'}`;
 
     if (window.feather) feather.replace();
 }
@@ -785,10 +788,10 @@ export function renderPaymentHistory(openInvoiceModal) {
         else if (normStatus === 'expired') statusPillClass = 'status-failed';
 
         let planTitle = row.description || `${state.plan.name || 'Plan'} Subscription`;
-        let addonSubtitle = '';
+        let addonSubtitle = row.addonSummary ? `+ ${row.addonSummary}` : '';
         let amount = row.amount;
 
-        if (row.addons && row.addons.length > 0) {
+        if (!addonSubtitle && row.addons && row.addons.length > 0) {
             const addonsList = row.addons.map(id => CATALOG_ADDONS.find(a => a.id === id)).filter(Boolean);
             if (addonsList.length > 0) {
                 addonSubtitle = `+ ${addonsList.map(a => a.name).join(', ')}`;
