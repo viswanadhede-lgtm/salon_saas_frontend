@@ -355,30 +355,82 @@ export async function loadPaymentHistory(supabase, companyId) {
     }
 
     try {
-        const { data, error } = await supabase.schema('platform')
-            .from('payments')
-            .select('id, razorpay_payment_id, razorpay_order_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, payment_method, payment_type, metadata, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
-            .eq('company_id', companyId)
-            .order('created_at', { ascending: false });
+        const [paymentsRes, plansRes, subsRes] = await Promise.all([
+            supabase.schema('platform')
+                .from('payments')
+                .select('id, subscription_id, razorpay_payment_id, razorpay_order_id, razorpay_invoice_id, razorpay_subscription_id, amount_minor, status, refund_status, refunded_amount_minor, payment_method, payment_type, metadata, captured_at, authorized_at, failed_at, failure_description, created_at, plan_id')
+                .eq('company_id', companyId)
+                .order('created_at', { ascending: false }),
+            supabase.schema('platform')
+                .from('plans')
+                .select('plan_id, plan_name'),
+            supabase.schema('platform')
+                .from('subscriptions')
+                .select('id, plan_id, plan_name, billing_cycle, metadata')
+                .eq('company_id', companyId)
+        ]);
 
-        if (error) {
-            console.warn('[Billing] Error loading payment history from payments table:', error.message || error);
+        if (paymentsRes.error) {
+            console.warn('[Billing] Error loading payment history from payments table:', paymentsRes.error.message || paymentsRes.error);
             state.paymentHistory = [];
             renderPaymentHistory(_renderCallbacks.openInvoiceModal);
             return;
         }
 
-        state.paymentHistory = (data || []).map(row => {
+        const data = paymentsRes.data || [];
+        const planNameMap = new Map();
+        (plansRes.data || []).forEach(pl => {
+            if (pl?.plan_id && pl?.plan_name) planNameMap.set(pl.plan_id, pl.plan_name);
+        });
+        const subMap = new Map();
+        (subsRes.data || []).forEach(s => {
+            if (s?.id) subMap.set(s.id, s);
+        });
+
+        const toPlanTitle = (rawName) => {
+            const clean = String(rawName || '').trim();
+            if (!clean) return 'Subscription';
+            const formatted = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+            return formatted.toLowerCase().endsWith('plan') ? formatted : `${formatted} Plan`;
+        };
+
+        const formatMethod = (raw) => {
+            const m = String(raw || '').trim().toLowerCase();
+            if (!m) return 'Razorpay';
+            if (m === 'upi') return 'UPI';
+            if (m === 'card') return 'Card';
+            if (m === 'netbanking') return 'NetBanking';
+            if (m === 'wallet') return 'Wallet';
+            if (m === 'emandate') return 'eMandate';
+            return m.charAt(0).toUpperCase() + m.slice(1);
+        };
+
+        const formatStatus = (raw) => {
+            const st = String(raw || '').trim().toLowerCase();
+            if (st === 'captured' || st === 'paid') return 'Paid';
+            if (st === 'partially_refunded') return 'Partially Refunded';
+            if (st === 'refunded') return 'Refunded';
+            if (st === 'failed') return 'Failed';
+            if (st === 'authorized' || st === 'created' || st === 'pending') return 'Pending';
+            return st ? st.charAt(0).toUpperCase() + st.slice(1) : 'Paid';
+        };
+
+        state.paymentHistory = data.map(row => {
             const meta = (row.metadata && typeof row.metadata === 'object') ? row.metadata : {};
             const isAddonPurchase = meta.type === 'addon_purchase' || (row.payment_type === 'one_time' && Array.isArray(meta.items));
-            const planTitle = (state.plan && state.plan.name) ? `${state.plan.name} Plan` : 'Subscription';
+            const subInfo = row.subscription_id ? subMap.get(row.subscription_id) : null;
+            const resolvedRawPlan =
+                (row.plan_id && planNameMap.get(row.plan_id)) ||
+                subInfo?.plan_name ||
+                (subInfo?.plan_id && planNameMap.get(subInfo.plan_id)) ||
+                (state.plan && state.plan.name) ||
+                '';
+            const planTitle = toPlanTitle(resolvedRawPlan);
             const formattedDate = formatDateDisplay(row.created_at);
             // amount_minor is in paise → convert to rupees
             const amt = (Number(row.amount_minor) || 0) / 100;
-            const rawMethod = (row.payment_method || 'Razorpay').trim();
-            const displayMethod = rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1);
-            const rawStatus = (row.status || 'paid').trim();
-            const displayStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
+            const displayMethod = formatMethod(row.payment_method);
+            const displayStatus = formatStatus(row.status);
             const displayId = row.razorpay_invoice_id || row.razorpay_order_id || row.razorpay_payment_id || `PAY-${row.id}`;
 
             if (isAddonPurchase && Array.isArray(meta.items) && meta.items.length > 0) {
@@ -386,6 +438,13 @@ export async function loadPaymentHistory(supabase, companyId) {
                 const desc = meta.items.length === 1
                     ? `Add-on Pass: ${addonNames[0]}`
                     : `Add-on Passes (${meta.items.length})`;
+                const firstItem = meta.items[0];
+                const firstDays = firstItem.duration_days || (firstItem.billing_interval === 'year' ? 365 : 30);
+                const firstUntil = firstItem.new_ended_at ? `Active until ${formatDateDisplay(firstItem.new_ended_at)}` : '';
+                const subtitle = meta.items.length === 1
+                    ? [`${firstDays}-day prepaid pass`, firstUntil].filter(Boolean).join(' • ')
+                    : addonNames.join(', ');
+
                 const invoiceItems = meta.items.map(it => {
                     const days = it.duration_days || (it.billing_interval === 'year' ? 365 : 30);
                     const untilLabel = it.new_ended_at ? ` until ${formatDateDisplay(it.new_ended_at)}` : '';
@@ -403,7 +462,8 @@ export async function loadPaymentHistory(supabase, companyId) {
                     date: formattedDate,
                     rawDate: row.created_at,
                     description: desc,
-                    addonSummary: meta.items.length > 1 ? addonNames.join(', ') : '',
+                    subtitle,
+                    isAddonPurchase: true,
                     amount: amt,
                     method: displayMethod,
                     paymentRef: row.razorpay_payment_id || '—',
@@ -414,11 +474,50 @@ export async function loadPaymentHistory(supabase, companyId) {
                 };
             }
 
+            const isMandateAuth = Boolean(meta.is_mandate_auth || String(meta.source || '').includes('mandate_auth'));
+            if (isMandateAuth) {
+                const subMeta = (subInfo?.metadata && typeof subInfo.metadata === 'object') ? subInfo.metadata : {};
+                const flowLabel = subMeta.flow_type === 'cycle_change_checkout'
+                    ? 'Billing cycle switch mandate verification (auto-refunded)'
+                    : 'Scheduled downgrade mandate verification (auto-refunded)';
+
+                return {
+                    id: displayId,
+                    date: formattedDate,
+                    rawDate: row.created_at,
+                    description: `${planTitle} — Mandate Verification`,
+                    subtitle: flowLabel,
+                    amount: amt,
+                    method: displayMethod,
+                    paymentRef: row.razorpay_payment_id || '—',
+                    status: displayStatus,
+                    addons: [],
+                    items: [
+                        {
+                            name: `${planTitle} — UPI AutoPay Mandate Verification`,
+                            subtitle: flowLabel,
+                            amount: amt,
+                            isPlan: true
+                        }
+                    ],
+                    taxIncluded: true
+                };
+            }
+
+            const rawCycle = String(subInfo?.billing_cycle || '').trim().toLowerCase();
+            const cycleLabel = (rawCycle === 'yearly' || rawCycle === 'annual' || rawCycle === 'annually') ? 'Annual' : 'Monthly';
+            const subMeta = (subInfo?.metadata && typeof subInfo.metadata === 'object') ? subInfo.metadata : {};
+            const isUpgrade = subMeta.flow_type === 'upgrade' || subMeta.source === 'upgrade-subscription';
+            const paymentKind = row.payment_type === 'recurring'
+                ? `${cycleLabel} renewal`
+                : (isUpgrade ? `${cycleLabel} plan upgrade` : `${cycleLabel} subscription`);
+
             return {
                 id: displayId,
                 date: formattedDate,
                 rawDate: row.created_at,
-                description: planTitle,
+                description: `${planTitle} (${cycleLabel})`,
+                subtitle: paymentKind.charAt(0).toUpperCase() + paymentKind.slice(1),
                 amount: amt,
                 method: displayMethod,
                 paymentRef: row.razorpay_payment_id || '—',
@@ -426,12 +525,13 @@ export async function loadPaymentHistory(supabase, companyId) {
                 addons: [],
                 items: [
                     {
-                        name: `${planTitle} — Subscription Payment`,
-                        subtitle: 'Core salon management & features',
+                        name: `${planTitle} — ${cycleLabel} Subscription`,
+                        subtitle: paymentKind.charAt(0).toUpperCase() + paymentKind.slice(1),
                         amount: amt,
                         isPlan: true
                     }
-                ]
+                ],
+                taxIncluded: true
             };
         });
 

@@ -4,7 +4,7 @@
 'use strict';
 
 import { state, CATALOG_ADDONS } from './billing-state.js';
-import { fmtCurrency, formatBillingAddress, showToast, formatDateDisplay, parseRawFeatureKeys, formatFeatureLabel } from './billing-helpers.js';
+import { fmtCurrency, formatBillingAddress, showToast, formatDateDisplay, parseRawFeatureKeys, formatFeatureLabel, escapeHtml } from './billing-helpers.js';
 
 // DOM reference object — populated by initRenders() called from the orchestrator
 let dom = {};
@@ -348,14 +348,14 @@ export function renderActiveAddons() {
 
         return `
         <div class="active-addon-row">
-            <div class="addon-icon-tile addon-icon-tile--${item.theme || 'blue'}">
-                <i data-feather="${item.icon || 'package'}"></i>
+            <div class="addon-icon-tile addon-icon-tile--${escapeHtml(item.theme || 'blue')}">
+                <i data-feather="${escapeHtml(item.icon || 'package')}"></i>
             </div>
             <div class="active-addon-info">
-                <p class="active-addon-name">${item.name}</p>
+                <p class="active-addon-name">${escapeHtml(item.name)}</p>
                 <p class="active-addon-price">${fmtCurrency(item.price)} (${cycleLabel})</p>
             </div>
-            <span class="badge-status-active">${badgeText}</span>
+            <span class="badge-status-active">${escapeHtml(badgeText)}</span>
         </div>
         `;
     }).join('');
@@ -782,41 +782,41 @@ export function renderPaymentHistory(openInvoiceModal) {
     dom.paymentHistoryBody.innerHTML = state.paymentHistory.map(row => {
         let statusPillClass = 'status-paid';
         const normStatus = (row.status || '').toLowerCase();
-        if (normStatus === 'pending') statusPillClass = 'status-pending';
-        else if (normStatus === 'failed') statusPillClass = 'status-failed';
-        else if (normStatus === 'refunded') statusPillClass = 'status-refunded';
-        else if (normStatus === 'expired') statusPillClass = 'status-failed';
+        if (normStatus === 'pending' || normStatus === 'authorized' || normStatus === 'created') statusPillClass = 'status-pending';
+        else if (normStatus === 'failed' || normStatus === 'expired') statusPillClass = 'status-failed';
+        else if (normStatus === 'refunded' || normStatus === 'partially refunded') statusPillClass = 'status-refunded';
 
-        let planTitle = row.description || `${state.plan.name || 'Plan'} Subscription`;
-        let addonSubtitle = row.addonSummary ? `+ ${row.addonSummary}` : '';
-        let amount = row.amount;
+        const planTitle = row.description || `${state.plan.name || 'Plan'} Subscription`;
+        let subtitleText = row.subtitle || row.addonSummary || '';
+        const amount = row.amount;
 
-        if (!addonSubtitle && row.addons && row.addons.length > 0) {
+        if (!row.isAddonPurchase && !subtitleText && row.addons && row.addons.length > 0) {
             const addonsList = row.addons.map(id => CATALOG_ADDONS.find(a => a.id === id)).filter(Boolean);
             if (addonsList.length > 0) {
-                addonSubtitle = `+ ${addonsList.map(a => a.name).join(', ')}`;
+                subtitleText = `+ ${addonsList.map(a => a.name).join(', ')}`;
             }
         }
 
-        const displayStatus = (row.status || 'Paid').charAt(0).toUpperCase() + (row.status || 'Paid').slice(1);
+        const displayStatus = row.status || 'Paid';
+        const subtitleColor = row.isAddonPurchase ? '#2563eb' : 'var(--text-muted, #64748b)';
 
         return `
             <tr>
-                <td style="font-weight: 500; color: var(--text-secondary);">${row.date}</td>
+                <td style="font-weight: 500; color: var(--text-secondary);">${escapeHtml(row.date)}</td>
                 <td class="table-desc-cell">
-                    <div style="font-weight: 600; color: var(--text-primary);">${planTitle}</div>
-                    ${addonSubtitle ? `<div style="font-size: 0.78rem; color: #2563eb; font-weight: 600; margin-top: 2px;">${addonSubtitle}</div>` : ''}
+                    <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(planTitle)}</div>
+                    ${subtitleText ? `<div style="font-size: 0.78rem; color: ${subtitleColor}; font-weight: 500; margin-top: 2px;">${escapeHtml(subtitleText)}</div>` : ''}
                 </td>
                 <td style="font-weight: 700; color: var(--text-primary);">${fmtCurrency(amount)}</td>
-                <td style="color: var(--text-secondary);">${row.method}</td>
+                <td style="color: var(--text-secondary);">${escapeHtml(row.method)}</td>
                 <td>
                     <span class="table-status-pill ${statusPillClass}">
                         <span class="status-indicator-dot"></span>
-                        ${displayStatus}
+                        ${escapeHtml(displayStatus)}
                     </span>
                 </td>
                 <td>
-                    <button type="button" class="btn-plain btn-plain-ghost btn-plain-sm btn-view-invoice" data-invoice-id="${row.id}">
+                    <button type="button" class="btn-plain btn-plain-ghost btn-plain-sm btn-view-invoice" data-invoice-id="${escapeHtml(row.id)}">
                         View
                     </button>
                 </td>

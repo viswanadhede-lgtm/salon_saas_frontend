@@ -10,6 +10,13 @@ export const fmtCurrency = (n) => {
     return '₹' + Number(n).toLocaleString('en-IN');
 };
 
+export const escapeHtml = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export const formatDateDisplay = (val) => {
     if (!val) return '—';
     try {

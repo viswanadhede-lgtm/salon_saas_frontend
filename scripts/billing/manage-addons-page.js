@@ -5,7 +5,7 @@
 'use strict';
 
 import { supabase } from '../../lib/supabase.js';
-import { fmtCurrency, formatDateDisplay, showToast, getCompanyId, getAddonVisualMeta } from './billing-helpers.js';
+import { fmtCurrency, formatDateDisplay, showToast, getCompanyId, getAddonVisualMeta, escapeHtml } from './billing-helpers.js';
 
 const SUPABASE_URL = 'https://qxmgyxjwpxkdbgldpdil.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_aqCSbMiVxH5cSZxgssdNqw_jQZvzmA0';
@@ -55,15 +55,6 @@ function cacheDom() {
 }
 
 // ── Pure Helpers ───────────────────────────────────────────────
-function escapeHtml(val) {
-    return String(val ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
 function addDays(baseDate, days) {
     const d = new Date(baseDate.getTime());
     d.setUTCDate(d.getUTCDate() + Number(days || 0));

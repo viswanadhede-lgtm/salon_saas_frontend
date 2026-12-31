@@ -4,7 +4,7 @@
 'use strict';
 
 import { state, CATALOG_ADDONS } from './billing-state.js';
-import { fmtCurrency, formatBillingAddress, showToast } from './billing-helpers.js';
+import { fmtCurrency, formatBillingAddress, showToast, escapeHtml } from './billing-helpers.js';
 import { openModal, closeModal } from './billing-renders.js';
 
 // DOM references — injected via initModalInvoice()
@@ -21,10 +21,11 @@ export function openInvoiceModal(invoiceId) {
     if (!item) return;
     dom.invoiceModalTitle.textContent = `Invoice #${item.id}`;
 
+    const normBadgeStatus = String(item.status || '').toLowerCase();
     let statusBadgeClass = 'is-paid';
-    if (item.status === 'Pending') statusBadgeClass = 'is-pending';
-    else if (item.status === 'Failed') statusBadgeClass = 'is-failed';
-    else if (item.status === 'Refunded') statusBadgeClass = 'is-refunded';
+    if (normBadgeStatus === 'pending' || normBadgeStatus === 'authorized' || normBadgeStatus === 'created') statusBadgeClass = 'is-pending';
+    else if (normBadgeStatus === 'failed' || normBadgeStatus === 'expired') statusBadgeClass = 'is-failed';
+    else if (normBadgeStatus === 'refunded' || normBadgeStatus === 'partially refunded') statusBadgeClass = 'is-refunded';
 
     const statusBadge = document.getElementById('invoiceModalStatusBadge');
     if (statusBadge) {
@@ -69,10 +70,10 @@ export function openInvoiceModal(invoiceId) {
         <tr>
             <td class="invoice-item-desc">
                 <div class="invoice-item-header-row">
-                    <span class="invoice-item-name">${line.name}</span>
+                    <span class="invoice-item-name">${escapeHtml(line.name)}</span>
                     ${line.isAddon ? '<span class="invoice-addon-tag">Add-on</span>' : ''}
                 </div>
-                ${line.subtitle ? `<div class="invoice-item-sub">${line.subtitle}</div>` : ''}
+                ${line.subtitle ? `<div class="invoice-item-sub">${escapeHtml(line.subtitle)}</div>` : ''}
             </td>
             <td class="invoice-item-amount">${fmtCurrency(line.amount)}</td>
         </tr>
@@ -188,9 +189,17 @@ export function bindInvoiceModalEvents() {
                 showToast('No payment history to export.');
                 return;
             }
+            const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
             const rows = [
                 ['Invoice ID', 'Date', 'Description', 'Amount', 'Payment Method', 'Status'],
-                ...state.paymentHistory.map(h => [h.id, h.date, h.description, h.amount, h.method, h.status])
+                ...state.paymentHistory.map(h => [
+                    escapeCsv(h.id),
+                    escapeCsv(h.date),
+                    escapeCsv(h.subtitle ? `${h.description} (${h.subtitle})` : h.description),
+                    escapeCsv(h.amount),
+                    escapeCsv(h.method),
+                    escapeCsv(h.status)
+                ])
             ];
             const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.join(',')).join('\n');
             const encodedUri = encodeURI(csvContent);
