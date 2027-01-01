@@ -30,7 +30,8 @@ function getSubscriptionFeatures() {
         const planFeaturesRaw = JSON.parse(localStorage.getItem('planFeatures') || 'null');
         const list = Array.isArray(planFeaturesRaw?.features) ? planFeaturesRaw.features : planFeaturesRaw;
         if (Array.isArray(list) && list.length > 0) {
-            return list;
+            // Planned add-on preview pages remain viewable across active plans (matches plan-features-manager.js)
+            return [...new Set([...list, FEATURES.INTEGRATIONS_WEBSITE_BOOKING, FEATURES.INTEGRATIONS_WHATSAPP])];
         }
     } catch { /* fall through */ }
     // Fallback: allow all features
@@ -267,18 +268,19 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
             ? childSubFeats.some(isChildPlanUnlocked)
             : subscriptionFeatures.includes(featureKey);
 
-        // Treat the 'ALL' key as having universal access (fallback scenario)
-        const hasUniversal = roleKeys.includes('ALL');
+        // Treat Owner (protected role) or 'ALL' key as universal access across plan-unlocked items
+        const hasUniversal = Boolean(isOwner || roleKeys.includes('ALL'));
         const isChildGranted = (subf) => (
             hasUniversal || roleKeys.includes(subf.key)
         );
 
         const unlockedChildren = childSubFeats.filter(isChildPlanUnlocked);
+        const allUnlockedChildrenGranted = unlockedChildren.length > 0 && unlockedChildren.every(isChildGranted);
         const hasFeature = salonOwns && (
             hasUniversal || (
-                isGroup
-                    ? unlockedChildren.some(isChildGranted)
-                    : roleKeys.includes(featureKey)
+                childSubFeats.length === 0
+                    ? roleKeys.includes(featureKey)
+                    : allUnlockedChildrenGranted
             )
         );
         const disabledAttr = (isOwner || !salonOwns) ? 'disabled' : '';
@@ -356,11 +358,7 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
             subChecks.forEach(cb => {
                 cb.addEventListener('change', () => {
                     if (!isModal) btnSavePerms.style.display = 'flex';
-                    if (isGroup) {
-                        masterCheck.checked = subChecks.some(x => x.checked);
-                    } else if (cb.checked) {
-                        masterCheck.checked = true;
-                    }
+                    masterCheck.checked = subChecks.length > 0 && subChecks.every(x => x.checked);
                 });
             });
         }
@@ -590,16 +588,23 @@ async function confirmDelete() {
 // ─── Collect Permissions from DOM ─────────────────────────────────────────────
 function collectPermissionsFromContainer(containerEl) {
     const keys = new Set();
-    containerEl.querySelectorAll('.feature-check:checked').forEach(cb => {
-        if (cb.dataset.groupOnly !== 'true' && cb.dataset.feature) {
-            keys.add(cb.dataset.feature);
-        }
-    });
-    containerEl.querySelectorAll('.sub-feature-check:checked').forEach(cb => {
-        const key = cb.dataset.permKey || cb.dataset.subFeature;
-        if (key) keys.add(key);
-        if (cb.dataset.grantKeys) {
-            cb.dataset.grantKeys.split(',').map(k => k.trim()).filter(Boolean).forEach(k => keys.add(k));
+    containerEl.querySelectorAll('tr').forEach(tr => {
+        const masterCheck = tr.querySelector('.feature-check');
+        const checkedSubs = Array.from(tr.querySelectorAll('.sub-feature-check:checked'));
+
+        checkedSubs.forEach(cb => {
+            const key = cb.dataset.permKey || cb.dataset.subFeature;
+            if (key) keys.add(key);
+            if (cb.dataset.grantKeys) {
+                cb.dataset.grantKeys.split(',').map(k => k.trim()).filter(Boolean).forEach(k => keys.add(k));
+            }
+        });
+
+        // For non-group rows, keep parent page feature key whenever Access Page is checked OR any child action is granted
+        if (masterCheck && masterCheck.dataset.groupOnly !== 'true' && masterCheck.dataset.feature) {
+            if (masterCheck.checked || checkedSubs.length > 0) {
+                keys.add(masterCheck.dataset.feature);
+            }
         }
     });
     return [...keys];
