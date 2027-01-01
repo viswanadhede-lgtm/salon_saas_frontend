@@ -15,12 +15,9 @@ export function initSubFeatures() {
 }
 
 /**
- * Check if the currently logged-in user has access to a specific sub-feature string.
- * @param {string} featureKey - the string representing the action (e.g. 'pos_issue_refund')
- * @returns {boolean} true if they have it, false if restricted.
+ * Returns true if the current user is the company owner (not merely an admin role).
  */
-export function hasSubFeature(featureKey) {
-    if (!featureKey) return true;
+export function isCurrentUserOwner() {
     try {
         const role = (localStorage.getItem('role_name') || '').toLowerCase();
         if (role === 'owner') return true;
@@ -28,6 +25,23 @@ export function hasSubFeature(featureKey) {
         const userRole = (ctx.user?.role_name || ctx.user?.role || '').toLowerCase();
         if (userRole === 'owner' || ctx.user?.is_owner) return true;
     } catch {}
+    return false;
+}
+
+/**
+ * Check if the currently logged-in user has access to a specific sub-feature string
+ * (supports pipe-separated OR expressions like 'update_booking|cancel_booking', and 'OWNER_ONLY').
+ * @param {string} featureKey
+ * @returns {boolean} true if allowed, false if restricted.
+ */
+export function hasSubFeature(featureKey) {
+    if (!featureKey) return true;
+
+    const owner = isCurrentUserOwner();
+    if (featureKey === 'OWNER_ONLY') {
+        return owner;
+    }
+    if (owner) return true;
 
     // Universal permission bypass
     try {
@@ -43,12 +57,21 @@ export function hasSubFeature(featureKey) {
         } catch {}
     }
 
-    // Header New Booking alias: allow if user has create_booking or dashboard_create_booking
-    if (featureKey === 'dashboard_create_booking' && (userSubFeatures.includes('create_booking') || userSubFeatures.includes('dashboard_create_booking'))) {
-        return true;
+    const checkSingle = (key) => {
+        if (!key) return false;
+        if (key === 'OWNER_ONLY') return false;
+        // Header New Booking alias: allow if user has create_booking or dashboard_create_booking
+        if (key === 'dashboard_create_booking') {
+            return userSubFeatures.includes('create_booking') || userSubFeatures.includes('dashboard_create_booking');
+        }
+        return userSubFeatures.includes(key);
+    };
+
+    if (String(featureKey).includes('|')) {
+        return String(featureKey).split('|').some(k => checkSingle(k.trim()));
     }
 
-    return userSubFeatures.includes(featureKey);
+    return checkSingle(featureKey);
 }
 
 // Auto-initialize instantly. Because auth-guard makes an async call, this executes

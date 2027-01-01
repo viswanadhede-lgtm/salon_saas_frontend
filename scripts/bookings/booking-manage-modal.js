@@ -194,6 +194,9 @@ export function openBookingUpdateChoiceModal(bookingId) {
         }
 
         modal.classList.add('active');
+        if (typeof window.applySubFeatureGates === 'function') {
+            window.applySubFeatureGates();
+        }
     }
 }
 
@@ -340,6 +343,9 @@ export async function openManageBookingModal(bookingId) {
     const modal = document.getElementById('manageBookingModal');
     if (modal) {
         modal.classList.add('active');
+        if (typeof window.applySubFeatureGates === 'function') {
+            window.applySubFeatureGates();
+        }
     }
 }
 

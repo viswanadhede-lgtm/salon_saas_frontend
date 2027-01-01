@@ -160,6 +160,11 @@ export function initLayout() {
         window.populateGlobalHeader();
     }
 
+    // Apply sidebar/header role gating if available
+    if (typeof window.applyNavigationRoleGates === 'function') {
+        window.applyNavigationRoleGates();
+    }
+
     // Apply sub-feature gating if available
     if (typeof window.applySubFeatureGates === 'function') {
         window.applySubFeatureGates();

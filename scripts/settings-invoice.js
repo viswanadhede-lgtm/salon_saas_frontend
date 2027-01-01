@@ -503,7 +503,22 @@
 
     // ── Save ──────────────────────────────────────────────────
 
+    function canSaveInvoice() {
+        try {
+            const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+            const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+            if (roleName === 'owner') return true;
+            const userFeats = JSON.parse(localStorage.getItem('userFeatures') || '[]');
+            const userSubs  = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
+            return userFeats.includes('ALL') || userSubs.includes('save_invoice_common');
+        } catch { return false; }
+    }
+
     async function saveInvoiceFormat() {
+        if (!canSaveInvoice()) {
+            showInvoiceToast('Restricted: You do not have permission to save invoice settings.', 'error');
+            return;
+        }
         if (!companyId || !branchId) {
             showInvoiceToast('No branch context found. Please reload.', 'error');
             return;
@@ -560,6 +575,7 @@
 
         document.getElementById('btnSaveInvoice')?.addEventListener('click', saveInvoiceFormat);
         document.getElementById('btnCancelInvoice')?.addEventListener('click', cancelInvoiceFormat);
+        if (typeof window.applySubFeatureGates === 'function') window.applySubFeatureGates();
 
         window.addEventListener('branch:changed', async (e) => {
             branchId = e.detail?.branchId || branchId;

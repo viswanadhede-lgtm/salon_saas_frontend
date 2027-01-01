@@ -21,14 +21,16 @@ function getBranchId() {
 }
 
 /**
- * Returns the list of features the salon's subscription allows.
- * Reads from appContext if available, otherwise falls back to all features.
+ * Returns the list of features the salon's subscription plan allows.
+ * Reads from planFeatures cache (`planFeatures.features`), NOT the user's own role permissions,
+ * so authorized non-Owners editing roles never see ungranted modules falsely marked "Plan Locked".
  */
 function getSubscriptionFeatures() {
     try {
-        const userFeatures = JSON.parse(localStorage.getItem('userFeatures') || '[]');
-        if (Array.isArray(userFeatures) && userFeatures.length > 0) {
-            return userFeatures;
+        const planFeaturesRaw = JSON.parse(localStorage.getItem('planFeatures') || 'null');
+        const list = Array.isArray(planFeaturesRaw?.features) ? planFeaturesRaw.features : planFeaturesRaw;
+        if (Array.isArray(list) && list.length > 0) {
+            return list;
         }
     } catch { /* fall through */ }
     // Fallback: allow all features
@@ -283,7 +285,7 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
             </td>
         `;
 
-        // Column 3 — Sub-feature checkboxes
+        // Column 3 — Sub-feature checkboxes (use data-perm-key so sub-feature-gate.js never locks role-editor checkboxes!)
         let subHtml = '';
         if (childSubFeats.length === 0) {
             subHtml = `<span style="font-size:0.8rem;color:#94a3b8;font-style:italic;">No granular actions</span>`;
@@ -293,7 +295,7 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
                 subHtml += `
                     <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;color:#475569;cursor:${disabledAttr ? 'not-allowed' : 'pointer'};opacity:${!salonOwns ? '0.5' : '1'};">
                         <input type="checkbox" class="perm-check sub-feature-check"
-                            data-sub-feature="${subf.key}"
+                            data-perm-key="${subf.key}"
                             data-parent="${featureKey}"
                             ${hasSub ? 'checked' : ''}
                             ${disabledAttr}
@@ -555,10 +557,15 @@ async function confirmDelete() {
 
 // ─── Collect Permissions from DOM ─────────────────────────────────────────────
 function collectPermissionsFromContainer(containerEl) {
-    const permission_key = [];
-    containerEl.querySelectorAll('.feature-check:checked').forEach(cb => permission_key.push(cb.dataset.feature));
-    containerEl.querySelectorAll('.sub-feature-check:checked').forEach(cb => permission_key.push(cb.dataset.subFeature));
-    return permission_key;
+    const keys = new Set();
+    containerEl.querySelectorAll('.feature-check:checked').forEach(cb => {
+        if (cb.dataset.feature) keys.add(cb.dataset.feature);
+    });
+    containerEl.querySelectorAll('.sub-feature-check:checked').forEach(cb => {
+        const key = cb.dataset.permKey || cb.dataset.subFeature;
+        if (key) keys.add(key);
+    });
+    return [...keys];
 }
 
 // ─── Utility ──────────────────────────────────────────────────────────────────

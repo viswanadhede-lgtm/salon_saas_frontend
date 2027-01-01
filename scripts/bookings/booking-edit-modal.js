@@ -268,7 +268,7 @@ export async function openEditBookingModal(bookingId) {
         }
 
         if (['cancelled', 'no-show', 'no_show'].includes(status) && ['paid', 'partial'].includes(payment)) {
-            html += `<button onclick="window.triggerRefund('${bookingId}')" data-sub-feature="update_booking" style="width:100%;padding:7px 12px;border-radius:6px;border:1px solid #fecdd3;background:#fff1f2;color:#dc2626;font-size:0.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;justify-content:center;transition:all 0.2s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fff1f2'">
+            html += `<button onclick="window.triggerRefund('${bookingId}')" data-sub-feature="booking_refund" style="width:100%;padding:7px 12px;border-radius:6px;border:1px solid #fecdd3;background:#fff1f2;color:#dc2626;font-size:0.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;justify-content:center;transition:all 0.2s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fff1f2'">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
                 Process Refund
             </button>`;
@@ -277,6 +277,9 @@ export async function openEditBookingModal(bookingId) {
         // Hide container if no quick actions
         quickActions.innerHTML = html;
         quickActions.style.display = html ? 'flex' : 'none';
+        if (typeof window.applySubFeatureGates === 'function') {
+            window.applySubFeatureGates();
+        }
     }
 
     // ── Populate RIGHT PANEL (editable fields) ───────────────────────────

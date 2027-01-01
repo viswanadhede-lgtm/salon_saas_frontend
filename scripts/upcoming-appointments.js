@@ -204,7 +204,7 @@ function renderBookingsTable() {
             </td>
             <td style="padding:16px 16px;">
                 ${b.payment_status !== 'paid' ? `
-                <button onclick="openRowPayment('${b.raw_id}')" style="background:#4f46e5; border:none; border-radius:6px; cursor:pointer; color:#fff; padding:6px 14px; transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap: 6px; font-size: 0.8rem; font-weight: 600;" onmouseover="this.style.background='#4338ca';" onmouseout="this.style.background='#4f46e5';">
+                <button onclick="openRowPayment('${b.raw_id}')" data-sub-feature="upcoming_collect_payment" style="background:#4f46e5; border:none; border-radius:6px; cursor:pointer; color:#fff; padding:6px 14px; transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap: 6px; font-size: 0.8rem; font-weight: 600;" onmouseover="this.style.background='#4338ca';" onmouseout="this.style.background='#4f46e5';">
                     <i data-feather="credit-card" style="width:14px; height:14px;"></i> Collect
                 </button>
                 ` : `<span style="font-size:0.85rem; color:#059669; font-weight:700;">Paid</span>`}
@@ -217,6 +217,7 @@ function renderBookingsTable() {
     });
 
     if (window.feather) feather.replace();
+    if (typeof window.applySubFeatureGates === 'function') window.applySubFeatureGates();
 }
 window.renderBookingsTable = renderBookingsTable;
 

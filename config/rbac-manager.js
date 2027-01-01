@@ -61,6 +61,8 @@ export function parsePermissionKeys(permRows) {
 
 /**
  * Evaluates whether a specific permission key is allowed under the given permissions array.
+ * Strict exact-key or wildcard ('ALL') match — no implicit parent-to-child inheritance
+ * so restricted actions (e.g. Export, Refund, Delete) never leak from page access.
  */
 export function evaluatePermission(requiredKey, userPermissions = []) {
     if (!requiredKey) return true;
@@ -71,23 +73,13 @@ export function evaluatePermission(requiredKey, userPermissions = []) {
         return true;
     }
 
-    // 2. Direct key match
-    if (userPermissions.includes(requiredKey)) {
-        return true;
+    // 2. Support OR syntax ('key1|key2')
+    if (String(requiredKey).includes('|')) {
+        return String(requiredKey).split('|').some(k => userPermissions.includes(k.trim()));
     }
 
-    // 3. Parent-child inheritance via SUB_FEATURES_MAP
-    for (const [parentFeatureKey, children] of Object.entries(SUB_FEATURES_MAP)) {
-        const hasChild = (children || []).some(child => (child?.key || child) === requiredKey);
-        if (hasChild) {
-            if (userPermissions.includes(parentFeatureKey)) {
-                return true;
-            }
-            break;
-        }
-    }
-
-    return false;
+    // 3. Direct key match
+    return userPermissions.includes(requiredKey);
 }
 
 /**

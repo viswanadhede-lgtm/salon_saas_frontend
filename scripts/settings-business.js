@@ -286,8 +286,19 @@ function getVal(id) { const el = document.getElementById(id); return el ? el.val
 function setVal(id, val) { const el = document.getElementById(id); if (el) el.value = val; }
 
 // ── Init ────────────────────────────────────────────────────────────────────
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => loadBusinessData());
-} else {
+function initBusinessSettingsGate() {
+    const btn = document.getElementById('btnSave');
+    if (btn && !btn.getAttribute('data-sub-feature')) {
+        btn.setAttribute('data-sub-feature', 'save_business_settings');
+        if (typeof window.applySubFeatureGates === 'function') {
+            window.applySubFeatureGates();
+        }
+    }
     loadBusinessData();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initBusinessSettingsGate);
+} else {
+    initBusinessSettingsGate();
 }

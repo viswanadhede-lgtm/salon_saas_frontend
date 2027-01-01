@@ -14,6 +14,7 @@
  */
 
 import { supabase } from './lib/supabase.js';
+import { hasSubFeature } from './scripts/sub-features/sub-feature-manager.js';
 
 // ── DOM References ──
 const listEl             = document.getElementById('ncList');
@@ -432,8 +433,8 @@ function renderList() {
 
 // ── Item Click Interaction ──
 async function handleItemClick(item, rowEl) {
-    // If unread, mark it as read immediately in UI and Supabase
-    if (!item.is_read) {
+    // If unread and role has mark-read permission, mark it as read in UI and Supabase
+    if (!item.is_read && hasSubFeature('notifications_mark_read')) {
         item.is_read = true;
         rowEl.classList.remove('unread');
         const dot = rowEl.querySelector('.nc-unread-dot');
@@ -466,6 +467,10 @@ async function handleItemClick(item, rowEl) {
 
 // ── Mark All Notifications Read ──
 async function handleMarkAllRead() {
+    if (!hasSubFeature('notifications_mark_read')) {
+        alert('Restricted Action: Your role does not have permission to mark notifications as read.');
+        return;
+    }
     const companyId = getCompanyId();
     if (!companyId) return;
 
@@ -689,9 +694,20 @@ function initEventListeners() {
         });
     }
 
-    // 5. Mark All Read Button
+    // 5. Mark All Read & Notification Settings Button Gate
     if (btnMarkAllRead) {
         btnMarkAllRead.addEventListener('click', handleMarkAllRead);
+    }
+    const btnNotifSettings = document.getElementById('ncBtnSettings');
+    if (btnNotifSettings) {
+        try {
+            const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+            const rn = String(ctx.user?.role_name || '').toLowerCase().trim();
+            const perms = Array.isArray(ctx.permissions) ? ctx.permissions : [];
+            if (rn && rn !== 'owner' && rn !== 'super_admin' && perms.length > 0 && !perms.includes('ALL') && !perms.includes('settings_notifications')) {
+                btnNotifSettings.style.display = 'none';
+            }
+        } catch {}
     }
 
     // 6. Branch Switcher Sync

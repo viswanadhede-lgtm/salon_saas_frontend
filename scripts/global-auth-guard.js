@@ -42,7 +42,7 @@
 
 import { supabase } from '../lib/supabase.js';
 import { FEATURES } from '../config/feature-registry.js';
-import { SUB_FEATURES_MAP } from '../config/sub-feature-registry.js';
+import { SUB_FEATURES, SUB_FEATURES_MAP } from '../config/sub-feature-registry.js';
 
 // Gate 1: Subscription Lifecycle Gatekeeper
 import {
@@ -84,87 +84,150 @@ import { initGlobalBookingModal } from './global-booking-modal.js';
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SECTION 1 — ROUTE TO FEATURE DICTIONARY (All 44 Application Pages)
+// SECTION 1 — ROUTE TO FEATURE DICTIONARY
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Authenticated pages accessible to every logged-in company user (no RBAC block)
+const OPEN_AUTH_ROUTES = new Set([
+    '/support.html',
+    '/issue-history.html',
+    '/user_guide.html',
+    '/user-guide.html'
+]);
+
+// Routes strictly restricted to the Company Owner
+const OWNER_ONLY_ROUTES = new Set([
+    '/manage-addons.html'
+]);
+
+const COMPANY_SETTINGS_ANY_PERM = [
+    FEATURES.COMPANY_SETTINGS,
+    FEATURES.BRANCH_MANAGEMENT,
+    FEATURES.SETTINGS_BUSINESS,
+    FEATURES.SETTINGS_CONTACT,
+    FEATURES.SETTINGS_TAX
+].join('|');
+
+const BRANCH_SETTINGS_ANY_PERM = [
+    FEATURES.COMPANY_SETTINGS,
+    FEATURES.BRANCH_MANAGEMENT,
+    FEATURES.SETTINGS_HOURS,
+    FEATURES.SETTINGS_INVOICE,
+    FEATURES.SETTINGS_PAYMENTS,
+    FEATURES.SETTINGS_NOTIFICATIONS
+].join('|');
+
 const ROUTE_MAP = {
-    // ── Group A: Core System Features (22 Sidebar Pages) ─────────────────────
-    '/dashboard.html':                  FEATURES.DASHBOARD_ACCESS,                 // 1.  dashboard.html
-    '/bookings.html':                   FEATURES.BOOKINGS_MANAGEMENT,              // 2.  bookings.html
-    '/customers.html':                  FEATURES.CUSTOMERS_MANAGEMENT,             // 3.  customers.html
-    '/staff.html':                      FEATURES.STAFF_MANAGEMENT,                 // 4.  staff.html
-    '/staff-schedule.html':             FEATURES.STAFF_SCHEDULES,                  // 5.  staff-schedule.html
-    '/services.html':                   FEATURES.SERVICES_MANAGEMENT,              // 6.  services.html
-    '/pos.html':                        FEATURES.POS_SYSTEM,                       // 7.  pos.html
-    '/products.html':                   FEATURES.PRODUCT_MANAGEMENT,               // 8.  products.html
-    '/sales-history.html':              FEATURES.SALES_HISTORY,                    // 9.  sales-history.html
-    '/pending-payments.html':           FEATURES.PENDING_PAYMENTS,                 // 10. pending-payments.html
-    '/payments-history.html':           FEATURES.PAYMENTS_HISTORY,                 // 11. payments-history.html
-    '/offers.html':                     FEATURES.MARKETING_OFFERS,                 // 12. offers.html
-    '/coupons.html':                    FEATURES.MARKETING_COUPONS,                // 13. coupons.html
-    '/memberships.html':                FEATURES.MARKETING_MEMBERSHIPS,            // 14. memberships.html
+    // ── Group A: Core System Features ────────────────────────────────────────
+    '/dashboard.html':                    FEATURES.DASHBOARD_ACCESS,
+    '/bookings.html':                     FEATURES.BOOKINGS_MANAGEMENT,
+    '/customers.html':                    FEATURES.CUSTOMERS_MANAGEMENT,
+    '/staff.html':                        FEATURES.STAFF_MANAGEMENT,
+    '/staff-schedule.html':               FEATURES.STAFF_SCHEDULES,
+    '/services.html':                     FEATURES.SERVICES_MANAGEMENT,
+    '/pos.html':                          FEATURES.POS_SYSTEM,
+    '/products.html':                     FEATURES.PRODUCT_MANAGEMENT,
+    '/sales-history.html':                FEATURES.SALES_HISTORY,
+    '/pending-payments.html':             FEATURES.PENDING_PAYMENTS,
+    '/payments-history.html':             FEATURES.PAYMENTS_HISTORY,
+    '/offers.html':                       FEATURES.MARKETING_OFFERS,
+    '/coupons.html':                      FEATURES.MARKETING_COUPONS,
+    '/memberships.html':                  FEATURES.MARKETING_MEMBERSHIPS,
     '/integrations-website-booking.html': FEATURES.INTEGRATIONS_WEBSITE_BOOKING,
     '/integrations-whatsapp.html':        FEATURES.INTEGRATIONS_WHATSAPP,
 
-    '/overview.html':                   FEATURES.ANALYTICS_OVERVIEW,               // 16. overview.html
-    '/reports.html':                    FEATURES.REPORTS_ACCESS,                   // 17. reports.html
-    '/expenses.html':                   FEATURES.ANALYTICS_EXPENSES,               // 18. expenses.html
-    '/company.html':                    FEATURES.COMPANY_SETTINGS,                 // 19. company.html
-    '/users.html':                      FEATURES.USER_MANAGEMENT,                  // 20. users.html
-    '/roles-permissions.html':          FEATURES.ROLES_PERMISSIONS,                // 21. roles-permissions.html
-    '/billing-subscription.html':       FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT,  // 22. billing-subscription.html
+    '/overview.html':                     FEATURES.ANALYTICS_OVERVIEW,
+    '/reports.html':                      FEATURES.REPORTS_ACCESS,
+    '/expenses.html':                     FEATURES.ANALYTICS_EXPENSES,
+    '/company.html':                      `${COMPANY_SETTINGS_ANY_PERM}|${BRANCH_SETTINGS_ANY_PERM}`,
+    '/users.html':                        FEATURES.USER_MANAGEMENT,
+    '/roles-permissions.html':            FEATURES.ROLES_PERMISSIONS,
+    '/billing-subscription.html':         FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT,
 
-    // ── Group B: Supporting Features (23 Sub-Pages) ──────────────────────────
-    // Dashboard widgets
-    '/todays-revenue.html':             FEATURES.DASHBOARD_TODAYS_REVENUE,         // 23. todays-revenue.html
-    '/upcoming-appointments.html':      FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS,  // 24. upcoming-appointments.html
-    '/completed-appointments.html':     FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS, // 25. completed-appointments.html
-    '/no-shows-cancellations.html':     FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS, // 26. no-shows-cancellations.html
+    // ── Group B: Supporting Sub-Pages ────────────────────────────────────────
+    '/todays-revenue.html':               FEATURES.DASHBOARD_TODAYS_REVENUE,
+    '/upcoming-appointments.html':        FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS,
+    '/completed-appointments.html':       FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS,
+    '/no-shows-cancellations.html':       FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS,
 
-    // Reports sub-pages
-    '/report-category.html':            FEATURES.REPORTS_CATEGORY,                 // 27. report-category.html
-    '/report-detail.html':              FEATURES.REPORTS_DETAIL,                   // 28. report-detail.html
+    // Reports sub-pages (all 7 individual reports + legacy report detail)
+    '/report-category.html':              FEATURES.REPORTS_ACCESS,
+    '/report-detail.html':                FEATURES.REPORTS_ACCESS,
+    '/financial-report.html':             FEATURES.REPORTS_ACCESS,
+    '/staff-report.html':                 FEATURES.REPORTS_ACCESS,
+    '/bookings-report.html':              FEATURES.REPORTS_ACCESS,
+    '/customers-report.html':             FEATURES.REPORTS_ACCESS,
+    '/product-sales-report.html':         FEATURES.REPORTS_ACCESS,
+    '/discount-report.html':              FEATURES.REPORTS_ACCESS,
+    '/membership-report.html':            FEATURES.REPORTS_ACCESS,
 
     // Company & Settings sub-pages
-    '/branches.html':                   FEATURES.BRANCH_MANAGEMENT,                // 29. branches.html
-    '/branch-selector.html':            FEATURES.BRANCH_MANAGEMENT,                // branch-selector.html
-    '/settings-branch.html':            FEATURES.BRANCH_MANAGEMENT,                // settings-branch.html
-    '/settings-business.html':          FEATURES.SETTINGS_BUSINESS,                // 30. settings-business.html
-    '/settings-contact.html':           FEATURES.SETTINGS_CONTACT,                 // 31. settings-contact.html
-    '/settings-hours.html':             FEATURES.SETTINGS_HOURS,                   // 32. settings-hours.html
-    '/settings-tax.html':               FEATURES.SETTINGS_TAX,                     // 33. settings-tax.html
-    '/settings-payments.html':          FEATURES.SETTINGS_PAYMENTS,                // 34. settings-payments.html
-    '/settings-notifications.html':     FEATURES.SETTINGS_NOTIFICATIONS,           // 35. settings-notifications.html
-    '/settings-invoice.html':           FEATURES.SETTINGS_INVOICE,                 // 36. settings-invoice.html
-    '/settings-invoice-common.html':    FEATURES.SETTINGS_INVOICE_COMMON,          // 37. settings-invoice-common.html
-    '/settings-invoice-booking.html':   FEATURES.SETTINGS_INVOICE_BOOKING,         // 38. settings-invoice-booking.html
-    '/settings-invoice-pos.html':       FEATURES.SETTINGS_INVOICE_POS,             // 39. settings-invoice-pos.html
-    '/settings-invoice-membership.html': FEATURES.SETTINGS_INVOICE_MEMBERSHIP,      // 40. settings-invoice-membership.html
+    '/branches.html':                     FEATURES.BRANCH_MANAGEMENT,
+    '/branch-selector.html':              BRANCH_SETTINGS_ANY_PERM,
+    '/settings-branch.html':              BRANCH_SETTINGS_ANY_PERM,
+    '/settings-company.html':             COMPANY_SETTINGS_ANY_PERM,
+    '/settings-business.html':            FEATURES.SETTINGS_BUSINESS,
+    '/settings-contact.html':             FEATURES.SETTINGS_CONTACT,
+    '/settings-hours.html':               FEATURES.SETTINGS_HOURS,
+    '/settings-tax.html':                 FEATURES.SETTINGS_TAX,
+    '/settings-payments.html':            FEATURES.SETTINGS_PAYMENTS,
+    '/settings-notifications.html':       FEATURES.SETTINGS_NOTIFICATIONS,
+    '/settings-invoice.html':             FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-common.html':      FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-booking.html':     FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-pos.html':         FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-membership.html':  FEATURES.SETTINGS_INVOICE,
 
-    // Header & Utility sub-pages
-    '/notifications.html':              FEATURES.NOTIFICATIONS,                    // 41. notifications.html
-    '/support.html':                    FEATURES.SUPPORT,                          // 42. support.html
-    '/issue-history.html':              FEATURES.ISSUE_HISTORY,                    // 43. issue-history.html
-    '/user_guide.html':                 FEATURES.USER_GUIDE,                       // 44. user_guide.html
-    '/user-guide.html':                 FEATURES.USER_GUIDE,                       // 44 (alias)
+    // Header
+    '/notifications.html':                FEATURES.NOTIFICATIONS,
 
-    // Billing sub-pages
-    '/manage-addons.html':              FEATURES.MANAGE_ADDONS                     // 45. manage-addons.html
+    // Billing Sub-Pages
+    '/manage-addons.html':                FEATURES.MANAGE_ADDONS
 };
 
-// Granular sub-route action map for nested settings
+// Gate 3 commercial plan key overrides (when different from Gate 2 RBAC expression)
+const PLAN_ROUTE_MAP = {
+    '/company.html':                      FEATURES.COMPANY_SETTINGS,
+    '/branch-selector.html':              FEATURES.COMPANY_SETTINGS,
+    '/settings-branch.html':              FEATURES.COMPANY_SETTINGS,
+    '/settings-company.html':             FEATURES.COMPANY_SETTINGS,
+    '/financial-report.html':             FEATURES.REPORT_FINANCIAL,
+    '/staff-report.html':                 FEATURES.REPORT_STAFF_PERFORMANCE,
+    '/bookings-report.html':              FEATURES.REPORT_BOOKINGS,
+    '/customers-report.html':             FEATURES.REPORT_CUSTOMERS,
+    '/product-sales-report.html':         FEATURES.REPORT_PRODUCT_SALES,
+    '/discount-report.html':              FEATURES.REPORT_DISCOUNT_USAGES,
+    '/membership-report.html':            FEATURES.REPORT_MEMBERSHIPS
+};
+
+// Granular sub-route permission requirements (checked against userFeatures + userSubFeatures)
 const SUB_ROUTE_MAP = {
-    '/settings-business.html':           'settings_business',
-    '/settings-contact.html':            'settings_contact',
-    '/settings-hours.html':              'settings_hours',
-    '/settings-tax.html':                'settings_tax',
-    '/settings-payments.html':           'settings_payments',
-    '/settings-notifications.html':      'settings_notifications',
-    '/settings-invoice.html':            'settings_billing',
-    '/settings-invoice-common.html':     'settings_billing',
-    '/settings-invoice-booking.html':    'settings_billing',
-    '/settings-invoice-pos.html':        'settings_billing',
-    '/settings-invoice-membership.html': 'settings_billing'
+    '/settings-business.html':            FEATURES.SETTINGS_BUSINESS,
+    '/settings-contact.html':             FEATURES.SETTINGS_CONTACT,
+    '/settings-hours.html':               FEATURES.SETTINGS_HOURS,
+    '/settings-tax.html':                 FEATURES.SETTINGS_TAX,
+    '/settings-payments.html':            FEATURES.SETTINGS_PAYMENTS,
+    '/settings-notifications.html':       FEATURES.SETTINGS_NOTIFICATIONS,
+    '/settings-invoice.html':             FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-common.html':      FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-booking.html':     FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-pos.html':         FEATURES.SETTINGS_INVOICE,
+    '/settings-invoice-membership.html':  FEATURES.SETTINGS_INVOICE,
+    '/financial-report.html':             SUB_FEATURES.REPORT_FINANCIAL_VIEW,
+    '/staff-report.html':                 SUB_FEATURES.REPORT_STAFF_PERFORMANCE_VIEW,
+    '/bookings-report.html':              SUB_FEATURES.REPORT_BOOKINGS_VIEW,
+    '/customers-report.html':             SUB_FEATURES.REPORT_CUSTOMERS_VIEW,
+    '/product-sales-report.html':         SUB_FEATURES.REPORT_PRODUCT_SALES_VIEW,
+    '/discount-report.html':              SUB_FEATURES.REPORT_DISCOUNT_USAGES_VIEW,
+    '/membership-report.html':            SUB_FEATURES.REPORT_MEMBERSHIPS_VIEW
 };
+
+function hasAnyPermission(permExpr, permArray = []) {
+    if (!permExpr) return true;
+    if (!Array.isArray(permArray) || permArray.length === 0) return false;
+    if (permArray.includes('ALL')) return true;
+    return String(permExpr).split('|').some(k => permArray.includes(k.trim()));
+}
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -341,17 +404,31 @@ function setupHeartbeat() {
             const path = window.location.pathname;
             const filename = path.substring(path.lastIndexOf('/')) || '/';
             const currentFeatureKey = ROUTE_MAP[filename] || null;
+            const currentPlanKey    = PLAN_ROUTE_MAP[filename] || currentFeatureKey;
 
-            if (currentFeatureKey) {
+            if (OWNER_ONLY_ROUTES.has(filename) && !rbacProfile.isOwner) {
+                showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                    'Only the company owner can access this page.',
+                    'Back to Billing', 'billing-subscription.html');
+                return;
+            }
+
+            if (currentFeatureKey && !OPEN_AUTH_ROUTES.has(filename)) {
                 // Gate 3 re-check: Was feature removed from plan?
-                if (!isFeatureUnlocked(currentFeatureKey, planProfile)) {
+                if (!rbacProfile.isOwner && !rbacProfile.hasUniversalAccess && currentPlanKey && !isFeatureUnlocked(currentPlanKey, planProfile)) {
                     console.warn('[Auth Guard] Heartbeat: Current page locked by plan tier.');
-                    showPlanUpgradeModal(currentFeatureKey);
+                    showPlanUpgradeModal(currentPlanKey);
                     return;
                 }
 
                 // Gate 2 re-check: Was role permission revoked?
-                if (!hasRolePermission(currentFeatureKey, rbacProfile)) {
+                const requiredSubFeature = SUB_ROUTE_MAP[filename];
+                const combinedPerms = rbacProfile.permissions || [];
+                const isRoleAllowed = rbacProfile.isOwner || (
+                    hasAnyPermission(currentFeatureKey, combinedPerms) &&
+                    (!requiredSubFeature || hasAnyPermission(requiredSubFeature, combinedPerms))
+                );
+                if (!isRoleAllowed) {
                     console.warn('[Auth Guard] Heartbeat: Current page permission revoked.');
                     showAuthBlockModal('FEATURE_NOT_ALLOWED',
                         'Your role permissions have been updated. You no longer have access to this page.',
@@ -382,12 +459,14 @@ function setupHeartbeat() {
 // Handles cold starts, hot cache navigation (< 2ms), and page gate enforcement.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function runGlobalAuthGuard() {
-    const path     = window.location.pathname;
-    const filename = path.substring(path.lastIndexOf('/')) || '/';
+    const path       = window.location.pathname;
+    const filename   = path.substring(path.lastIndexOf('/')) || '/';
+    const isOpenAuth = OPEN_AUTH_ROUTES.has(filename);
     const featureKey = ROUTE_MAP[filename] || null;
+    const planKey    = PLAN_ROUTE_MAP[filename] || featureKey;
 
     // Public routes (signin, signup, onboarding, plans) bypass authentication
-    if (!featureKey) {
+    if (!featureKey && !isOpenAuth) {
         console.log(`[Auth Guard] Public route: ${filename}. Bypassing.`);
         removeAuthSpinner();
         return;
@@ -433,29 +512,43 @@ export async function runGlobalAuthGuard() {
                 localStorage.setItem('role_id', parsedCtx.user.role_id);
             }
 
-            // GATE 3 CHECK: Commercial Plan Tier — owners bypass plan gating
-            const cachedIsOwner = (parsedCtx.user?.role_name || '').toLowerCase() === 'owner';
-            if (!cachedIsOwner && planProfile && !isFeatureUnlocked(featureKey, planProfile)) {
-                showPlanUpgradeModal(featureKey);
-                return;
-            }
-
-            // GATE 2 CHECK: Role-Based Access Control
             const isOwner = (parsedCtx.user?.role_name || '').toLowerCase() === 'owner';
-            if (!isOwner && !userFeatures.includes(featureKey)) {
+            const combinedPerms = [...userFeatures, ...userSubFeatures];
+
+            if (OWNER_ONLY_ROUTES.has(filename) && !isOwner) {
                 showAuthBlockModal('FEATURE_NOT_ALLOWED',
-                    "You do not have permission to access this page. Please contact your salon administrator.",
-                    'Go to Dashboard', 'dashboard.html');
+                    'Only the company owner can access this page.',
+                    'Back to Billing', 'billing-subscription.html');
                 return;
             }
 
-            // Granular sub-route check
-            const requiredSubFeature = SUB_ROUTE_MAP[filename];
-            if (!isOwner && requiredSubFeature && !userSubFeatures.includes(requiredSubFeature)) {
-                showAuthBlockModal('FEATURE_NOT_ALLOWED',
-                    "Your role does not have permission to access this settings section.",
-                    'Back to Settings', 'company.html');
-                return;
+            if (!isOpenAuth) {
+                // GATE 3 CHECK: Commercial Plan Tier — owners bypass plan gating
+                if (!isOwner && planProfile && planKey && !isFeatureUnlocked(planKey, planProfile)) {
+                    showPlanUpgradeModal(planKey);
+                    return;
+                }
+
+                // GATE 2 CHECK: Role-Based Access Control
+                if (!isOwner && !hasAnyPermission(featureKey, combinedPerms)) {
+                    showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                        "You do not have permission to access this page. Please contact your salon administrator.",
+                        'Go to Dashboard', 'dashboard.html');
+                    return;
+                }
+
+                // Granular sub-route check (settings tabs + individual reports)
+                const requiredSubFeature = SUB_ROUTE_MAP[filename];
+                if (!isOwner && requiredSubFeature && !hasAnyPermission(requiredSubFeature, combinedPerms)) {
+                    const isReportSubRoute = filename.endsWith('-report.html');
+                    showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                        isReportSubRoute
+                            ? 'Your role does not have permission to view this report.'
+                            : 'Your role does not have permission to access this settings section.',
+                        isReportSubRoute ? 'Back to Reports' : 'Back to Company Settings',
+                        isReportSubRoute ? 'reports.html' : 'company.html');
+                    return;
+                }
             }
 
             // GATE 1 CHECK: Subscription Lifecycle (Read-Only Mode)
@@ -594,32 +687,46 @@ export async function runGlobalAuthGuard() {
             }
         }
 
-        // Gate 3: Plan Feature check — owners bypass (plan gating is commercial, not security)
-        if (!isOwnerByName && !rbacProfile.isOwner && !rbacProfile.hasUniversalAccess) {
-            if (!isFeatureUnlocked(featureKey, planProfile)) {
+        if (OWNER_ONLY_ROUTES.has(filename) && !isOwnerByName && !rbacProfile.isOwner) {
+            removeAuthSpinner();
+            showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                'Only the company owner can access this page.',
+                'Back to Billing', 'billing-subscription.html');
+            return;
+        }
+
+        if (!isOpenAuth) {
+            // Gate 3: Plan Feature check — owners bypass (plan gating is commercial, not security)
+            if (!isOwnerByName && !rbacProfile.isOwner && !rbacProfile.hasUniversalAccess) {
+                if (planKey && !isFeatureUnlocked(planKey, planProfile)) {
+                    removeAuthSpinner();
+                    showPlanUpgradeModal(planKey);
+                    return;
+                }
+            }
+
+            // Gate 2: RBAC — owners always bypass (role_name from DB is authoritative)
+            if (!isOwnerByName && !hasAnyPermission(featureKey, rbacProfile.permissions || [])) {
                 removeAuthSpinner();
-                showPlanUpgradeModal(featureKey);
+                showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                    "You do not have permission to access this page. Please contact your salon administrator.",
+                    'Go to Dashboard', 'dashboard.html');
                 return;
             }
-        }
 
-        // Gate 2: RBAC — owners always bypass (role_name from DB is authoritative)
-        if (!isOwnerByName && !hasRolePermission(featureKey, rbacProfile)) {
-            removeAuthSpinner();
-            showAuthBlockModal('FEATURE_NOT_ALLOWED',
-                "You do not have permission to access this page. Please contact your salon administrator.",
-                'Go to Dashboard', 'dashboard.html');
-            return;
-        }
-
-        // Sub-route check (nested settings pages) — owners bypass
-        const requiredSubFeature = SUB_ROUTE_MAP[filename];
-        if (!isOwnerByName && requiredSubFeature && !hasRolePermission(requiredSubFeature, rbacProfile)) {
-            removeAuthSpinner();
-            showAuthBlockModal('FEATURE_NOT_ALLOWED',
-                "Your role does not have permission to access this settings section.",
-                'Back to Settings', 'company.html');
-            return;
+            // Sub-route check (nested settings & individual report pages) — owners bypass
+            const requiredSubFeature = SUB_ROUTE_MAP[filename];
+            if (!isOwnerByName && requiredSubFeature && !hasAnyPermission(requiredSubFeature, rbacProfile.permissions || [])) {
+                removeAuthSpinner();
+                const isReportSubRoute = filename.endsWith('-report.html');
+                showAuthBlockModal('FEATURE_NOT_ALLOWED',
+                    isReportSubRoute
+                        ? 'Your role does not have permission to view this report.'
+                        : 'Your role does not have permission to access this settings section.',
+                    isReportSubRoute ? 'Back to Reports' : 'Back to Company Settings',
+                    isReportSubRoute ? 'reports.html' : 'company.html');
+                return;
+            }
         }
 
         // 8. Derive unified userFeatures & userSubFeatures sets
@@ -666,8 +773,7 @@ export async function runGlobalAuthGuard() {
         const isOwner = (userRow.role_name || '').toLowerCase() === 'owner';
         const canSwitchBranch = isOwner ||
                                 rbacProfile.hasUniversalAccess ||
-                                userSubFeatures.includes('branch_switch') ||
-                                userFeatures.includes('branch_management');
+                                userSubFeatures.includes('branch_switch');
 
         // Resolve active branch
         let resolvedBranchId = null;
@@ -992,13 +1098,77 @@ export function populateGlobalHeader() {
         }
 
         populateDateChip();
+        applyNavigationRoleGates();
 
     } catch (e) {
         console.error('[Auth Guard] Failed to hydrate header:', e);
     }
 }
 
+/**
+ * Filters sidebar navigation items and Global Header utility controls
+ * by active role permissions (non-Owners) while keeping Profile, Schedule,
+ * Personal Settings, Support, and Logout accessible to everyone.
+ */
+export function applyNavigationRoleGates() {
+    try {
+        const ctx          = JSON.parse(localStorage.getItem('appContext') || '{}');
+        const userFeatures = JSON.parse(localStorage.getItem('userFeatures') || '[]');
+        const userSubFeats = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
+        const planProfile  = JSON.parse(localStorage.getItem('planFeatures') || 'null');
+        const roleName     = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+        const isOwner      = roleName === 'owner' || userFeatures.includes('ALL');
+        const allPerms     = [...userFeatures, ...userSubFeats];
+
+        // 1. Global Header: Notification Bell gated by 'notifications'
+        const bellBtn = document.getElementById('headerNotificationBell');
+        if (bellBtn) {
+            const canSeeBell = isOwner || allPerms.includes(FEATURES.NOTIFICATIONS);
+            bellBtn.style.display = canSeeBell ? '' : 'none';
+        }
+
+        // 2. Sidebar Navigation Items (hide restricted items for non-Owners)
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar) return;
+
+        sidebar.querySelectorAll('[data-feature]').forEach(link => {
+            const featKey = link.getAttribute('data-feature');
+            const li = link.closest('li');
+            if (!featKey || !li) return;
+
+            if (isOwner) {
+                li.style.display = '';
+                return;
+            }
+
+            let roleAllowed = false;
+            if (featKey === FEATURES.COMPANY_SETTINGS) {
+                roleAllowed = hasAnyPermission(`${COMPANY_SETTINGS_ANY_PERM}|${BRANCH_SETTINGS_ANY_PERM}`, allPerms);
+            } else {
+                roleAllowed = allPerms.includes(featKey);
+            }
+
+            const planAllowed = !planProfile || isFeatureUnlocked(featKey, planProfile);
+            li.style.display = (roleAllowed && planAllowed) ? '' : 'none';
+        });
+
+        // 3. Hide empty parent accordion sections in sidebar
+        sidebar.querySelectorAll('.nav-item.has-submenu').forEach(groupItem => {
+            if (isOwner) {
+                groupItem.style.display = '';
+                return;
+            }
+            const childItems = Array.from(groupItem.querySelectorAll('.submenu > li'));
+            const hasVisibleChild = childItems.some(childLi => childLi.style.display !== 'none');
+            groupItem.style.display = hasVisibleChild ? '' : 'none';
+        });
+    } catch (err) {
+        console.warn('[Auth Guard] Failed to apply navigation role gates:', err);
+    }
+}
+
 window.populateGlobalHeader = populateGlobalHeader;
+window.applyNavigationRoleGates = applyNavigationRoleGates;
 
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -479,10 +479,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    // ── Tab Switching & Keyboard Navigation ─────────────────────────────────
+    // ── Tab Permissions & Switching ─────────────────────────────────────────
+    const TAB_VIEW_PERM = {
+        branches:      'branch_management',
+        hours:         'settings_hours',
+        invoice:       'settings_invoice',
+        payments:      'settings_payments',
+        notifications: 'settings_notifications'
+    };
+    const TAB_SAVE_PERM = {
+        branches:      'branch_update',
+        hours:         'save_hours_settings',
+        payments:      'save_payments_settings',
+        notifications: 'save_notifications_settings'
+    };
+
+    function isBranchTabAllowed(tabId) {
+        try {
+            const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+            const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+            const userFeats = JSON.parse(localStorage.getItem('userFeatures') || '[]');
+            const userSubs  = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
+            if (roleName === 'owner' || userFeats.includes('ALL')) return true;
+            const viewKey = TAB_VIEW_PERM[tabId];
+            const saveKey = TAB_SAVE_PERM[tabId] || (tabId === 'invoice' ? 'save_invoice_common' : null);
+            return userFeats.includes(viewKey) || (saveKey && userSubs.includes(saveKey));
+        } catch { return true; }
+    }
+
+    function filterBranchTabs() {
+        tabButtons.forEach(btn => {
+            const allowed = isBranchTabAllowed(btn.dataset.tab);
+            btn.style.display = allowed ? '' : 'none';
+        });
+    }
+
     function setActiveTab(tabId, pushState = true) {
-        if (!VALID_TABS.includes(tabId)) {
-            tabId = 'branches';
+        if (!VALID_TABS.includes(tabId) || !isBranchTabAllowed(tabId)) {
+            tabId = VALID_TABS.find(isBranchTabAllowed) || 'branches';
         }
 
         if (window.isDirty && activeTab !== tabId) {
@@ -515,6 +549,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!window.isDirty) {
             savebar?.classList.remove('visible');
+        }
+
+        if (saveBtn) {
+            if (TAB_SAVE_PERM[tabId]) {
+                saveBtn.setAttribute('data-sub-feature', TAB_SAVE_PERM[tabId]);
+            } else {
+                saveBtn.removeAttribute('data-sub-feature');
+            }
+            if (typeof window.applySubFeatureGates === 'function') {
+                window.applySubFeatureGates();
+            }
         }
 
         if (typeof feather !== 'undefined') {
@@ -650,8 +695,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── Initialize Data & Active Tab ────────────────────────────────────────
     await Promise.all([loadCompanyUsers(), loadBranchDetails(currentBranchId)]);
 
+    filterBranchTabs();
     const initialTab = initUrlParams.get('tab');
-    setActiveTab(initialTab && VALID_TABS.includes(initialTab) ? initialTab : 'branches', false);
+    const resolvedTab = (initialTab && VALID_TABS.includes(initialTab) && isBranchTabAllowed(initialTab))
+        ? initialTab
+        : (VALID_TABS.find(isBranchTabAllowed) || 'branches');
+    setActiveTab(resolvedTab, false);
+    if (typeof window.applySubFeatureGates === 'function') {
+        window.applySubFeatureGates();
+    }
 
     window.addEventListener('beforeunload', (e) => {
         if (window.isDirty) {

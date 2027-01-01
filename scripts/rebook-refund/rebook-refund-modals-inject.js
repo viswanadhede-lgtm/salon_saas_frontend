@@ -79,7 +79,7 @@ export function ensureModalsInjected() {
                                         <div style="font-weight:600;color:#0f172a;font-size:0.88rem;">Process Refund</div>
                                         <div style="font-size:0.72rem;color:#64748b;margin-top:2px;">Return payment to customer</div>
                                     </div>
-                                    <button type="button" id="btnCbmRefund"
+                                    <button type="button" id="btnCbmRefund" data-sub-feature="booking_refund"
                                         style="width:100%;padding:9px 14px;background:#e11d48;color:#ffffff;border:none;border-radius:8px;font-size:0.82rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:all 0.15s;box-shadow:0 1px 2px rgba(225,29,72,0.2);"
                                         onmouseover="this.style.background='#be123c'" onmouseout="this.style.background='#e11d48'">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 .49-3.5"></path></svg>
@@ -97,7 +97,7 @@ export function ensureModalsInjected() {
                                     <div style="font-weight:600;color:#0f172a;font-size:0.92rem;">Rebook Appointment</div>
                                     <div style="font-size:0.74rem;color:#64748b;margin-top:2px;">Create a new appointment with prefilled details</div>
                                 </div>
-                                <button type="button" id="btnCbmRebook"
+                                <button type="button" id="btnCbmRebook" data-sub-feature="create_booking"
                                     style="width:100%;padding:11px 14px;background:#4f46e5;color:#ffffff;border:none;border-radius:8px;font-size:0.88rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:all 0.15s;box-shadow:0 2px 4px rgba(79,70,229,0.25);"
                                     onmouseover="this.style.background='#4338ca'" onmouseout="this.style.background='#4f46e5'">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>

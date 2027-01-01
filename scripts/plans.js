@@ -1196,6 +1196,33 @@ export async function initPlans() {
     const currentPlanParam = params.get('current');
     const companyId = resolveCompanyIdFromContext(params);
 
+    // Owner-only enforcement when an already-onboarded non-Owner tries to change/upgrade plan
+    try {
+        const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+        const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+        const isExistingCompanyFlow = Boolean(currentPlanParam || flow === 'upgrade' || flow === 'renew' || ctx.user?.user_id);
+        if (isExistingCompanyFlow && roleName && roleName !== 'owner') {
+            hideFreeTrialBanner();
+            document.querySelectorAll('.btn-plan').forEach(btn => {
+                btn.disabled = true;
+                btn.style.opacity = '0.55';
+                btn.style.cursor = 'not-allowed';
+                btn.textContent = 'Owner Only';
+                btn.title = 'Only the company owner can manage subscription plans.';
+            });
+            const container = document.querySelector('.plans-grid');
+            if (container && !document.getElementById('plansOwnerOnlyNotice')) {
+                container.insertAdjacentHTML('beforebegin', `
+                    <div id="plansOwnerOnlyNotice" role="alert" style="max-width:780px;margin:0 auto 20px;padding:14px 18px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.9rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                        <span>Restricted: Only the company owner can change, upgrade, or downgrade the subscription plan.</span>
+                        <a href="billing-subscription.html" style="padding:7px 14px;border-radius:7px;background:#991b1b;color:#fff;text-decoration:none;font-size:0.82rem;white-space:nowrap;">Back to Billing</a>
+                    </div>
+                `);
+            }
+            return;
+        }
+    } catch (_) {}
+
     // Hide free trial banner immediately when changing/upgrading/renewing a plan
     if (currentPlanParam || flow === 'upgrade' || flow === 'renew') {
         hideFreeTrialBanner();

@@ -65,10 +65,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         return localStorage.getItem('company_id') || null;
     }
 
-    // ── Tab Switching ────────────────────────────────────────────────────
+    // ── Tab Permissions & Switching ──────────────────────────────────────
+    const TAB_VIEW_PERM = {
+        business: 'settings_business',
+        contact:  'settings_contact',
+        tax:      'settings_tax'
+    };
+    const TAB_SAVE_PERM = {
+        business: 'save_business_settings',
+        contact:  'save_contact_settings',
+        tax:      'save_tax_settings'
+    };
+
+    function isTabAllowed(tabId) {
+        try {
+            const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
+            const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+            const userFeats = JSON.parse(localStorage.getItem('userFeatures') || '[]');
+            const userSubs  = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
+            if (roleName === 'owner' || userFeats.includes('ALL')) return true;
+            const viewKey = TAB_VIEW_PERM[tabId];
+            const saveKey = TAB_SAVE_PERM[tabId];
+            return userFeats.includes(viewKey) || userSubs.includes(saveKey);
+        } catch { return true; }
+    }
+
+    function filterCompanySettingsTabs() {
+        tabButtons.forEach(btn => {
+            const allowed = isTabAllowed(btn.dataset.tab);
+            btn.style.display = allowed ? '' : 'none';
+            const pane = document.getElementById(`pane-${btn.dataset.tab}`);
+            if (pane && !allowed) pane.classList.remove('active');
+        });
+    }
+
     function setActiveTab(tabId, pushState = true) {
-        if (!VALID_TABS.includes(tabId)) {
-            tabId = 'business';
+        if (!VALID_TABS.includes(tabId) || !isTabAllowed(tabId)) {
+            tabId = VALID_TABS.find(isTabAllowed) || 'business';
         }
 
         // Prompt if leaving dirty tab
@@ -89,6 +122,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         tabPanes.forEach(pane => {
             pane.classList.toggle('active', pane.id === `pane-${tabId}`);
         });
+
+        // Bind tab-specific Save permission and re-evaluate sub-feature gate
+        if (saveBtn && TAB_SAVE_PERM[tabId]) {
+            saveBtn.setAttribute('data-sub-feature', TAB_SAVE_PERM[tabId]);
+            if (typeof window.applySubFeatureGates === 'function') {
+                window.applySubFeatureGates();
+            }
+        }
 
         // Sync legal name to tax tab whenever switching to Tax
         if (tabId === 'tax') {
@@ -754,13 +795,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await loadInitialData();
 
+    filterCompanySettingsTabs();
+
     // ── Select Initial Tab from URL ──────────────────────────────────────
     const urlParams = new URLSearchParams(window.location.search);
     const initialTab = urlParams.get('tab');
-    if (initialTab && VALID_TABS.includes(initialTab)) {
+    if (initialTab && VALID_TABS.includes(initialTab) && isTabAllowed(initialTab)) {
         setActiveTab(initialTab, false);
     } else {
-        setActiveTab('business', false);
+        setActiveTab(VALID_TABS.find(isTabAllowed) || 'business', false);
     }
 
     // ── Unsaved Changes Guard ────────────────────────────────────────────

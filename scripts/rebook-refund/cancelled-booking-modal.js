@@ -214,4 +214,7 @@ export async function openCancelledBookingModal(bookingIdOrObj) {
 
     // Show modal
     el('cancelledBookingModal')?.classList.add('active');
+    if (typeof window.applySubFeatureGates === 'function') {
+        window.applySubFeatureGates();
+    }
 }

@@ -119,7 +119,7 @@ export function setupModals() {
                                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
                                     <div class="form-group" style="margin:0;">
                                         <label class="form-label" for="editBkStatus">Status <span class="text-rose">*</span></label>
-                                        <select id="editBkStatus" class="form-select" style="font-weight:600;">
+                                        <select id="editBkStatus" class="form-select" data-sub-feature="cancel_booking" style="font-weight:600;">
                                             <option value="booked">Booked</option>
                                             <option value="confirmed">Confirmed</option>
                                             <option value="completed">Completed</option>
@@ -140,14 +140,14 @@ export function setupModals() {
 
                 <div class="modal-footer" style="padding:16px 24px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border-radius:0 0 14px 14px;">
                     <div>
-                        <button type="button" id="btnCancelThisBooking" style="padding:8px 16px;border-radius:6px;border:1px solid #fca5a5;background:#fff5f5;color:#dc2626;font-size:0.85rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all 0.2s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fff5f5'">
+                        <button type="button" id="btnCancelThisBooking" data-sub-feature="cancel_booking" style="padding:8px 16px;border-radius:6px;border:1px solid #fca5a5;background:#fff5f5;color:#dc2626;font-size:0.85rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all 0.2s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fff5f5'">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
                             Cancel Booking
                         </button>
                     </div>
                     <div style="display:flex;gap:10px;align-items:center;">
                         <button type="button" class="btn btn-secondary" id="btnCancelEditBooking" style="padding:8px 18px;">Close</button>
-                        <button type="submit" class="btn btn-primary" form="editBookingForm" id="btnSaveBookingChanges" style="padding:8px 22px;background:#4f46e5;border-color:#4f46e5;color:#fff;font-weight:600;">Save Changes</button>
+                        <button type="submit" class="btn btn-primary" form="editBookingForm" id="btnSaveBookingChanges" data-sub-feature="update_booking" style="padding:8px 22px;background:#4f46e5;border-color:#4f46e5;color:#fff;font-weight:600;">Save Changes</button>
                     </div>
                 </div>
             </div>
@@ -377,7 +377,7 @@ export function setupModals() {
                                     <div style="font-weight:600;color:#0f172a;font-size:0.9rem;">Process Refund</div>
                                     <div style="font-size:0.74rem;color:#64748b;margin-top:2px;">Return the payment to customer</div>
                                 </div>
-                                <button type="button" id="btnCbmRefund"
+                                <button type="button" id="btnCbmRefund" data-sub-feature="booking_refund"
                                     style="width:100%;padding:10px 14px;background:#e11d48;color:#ffffff;border:none;border-radius:8px;font-size:0.85rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:all 0.15s;box-shadow:0 1px 2px rgba(225,29,72,0.2);"
                                     onmouseover="this.style.background='#be123c'" onmouseout="this.style.background='#e11d48'">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 .49-3.5"></path></svg>
@@ -395,7 +395,7 @@ export function setupModals() {
                                 <div style="font-weight:600;color:#0f172a;font-size:0.9rem;">Rebook Appointment</div>
                                 <div style="font-size:0.74rem;color:#64748b;margin-top:2px;">Create a new booking for this customer</div>
                             </div>
-                            <button type="button" id="btnCbmRebook"
+                            <button type="button" id="btnCbmRebook" data-sub-feature="create_booking"
                                 style="width:100%;padding:12px 14px;background:#4f46e5;color:#ffffff;border:none;border-radius:8px;font-size:0.88rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:all 0.15s;box-shadow:0 2px 4px rgba(79,70,229,0.25);"
                                 onmouseover="this.style.background='#4338ca'" onmouseout="this.style.background='#4f46e5'">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
@@ -444,7 +444,7 @@ export function setupModals() {
                 <div style="padding:22px;background:#f8fafc;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
                     
                     <!-- Card 1: Edit Booking -->
-                    <div id="cardChoiceEditBooking" style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:12px;padding:20px;cursor:pointer;transition:all 0.2s cubic-bezier(0.16,1,0.3,1);display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,0.03);"
+                    <div id="cardChoiceEditBooking" data-sub-feature="update_booking" role="button" tabindex="0" style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:12px;padding:20px;cursor:pointer;transition:all 0.2s cubic-bezier(0.16,1,0.3,1);display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,0.03);"
                         onmouseover="if(this.dataset.disabled!=='true'){this.style.borderColor='#6366f1';this.style.background='#fcfaff';this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 16px -4px rgba(99,102,241,0.12)';}"
                         onmouseout="if(this.dataset.disabled!=='true'){this.style.borderColor='#e2e8f0';this.style.background='#ffffff';this.style.transform='translateY(0)';this.style.boxShadow='0 1px 3px rgba(0,0,0,0.03)';}">
                         <div>
@@ -464,7 +464,7 @@ export function setupModals() {
                     </div>
 
                     <!-- Card 2: Manage Booking -->
-                    <div id="cardChoiceManageBooking" style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:12px;padding:20px;cursor:pointer;transition:all 0.2s cubic-bezier(0.16,1,0.3,1);display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,0.03);"
+                    <div id="cardChoiceManageBooking" data-sub-feature="cancel_booking" role="button" tabindex="0" style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:12px;padding:20px;cursor:pointer;transition:all 0.2s cubic-bezier(0.16,1,0.3,1);display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,0.03);"
                         onmouseover="this.style.borderColor='#7c3aed';this.style.background='#faf5ff';this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 16px -4px rgba(124,58,237,0.12)';"
                         onmouseout="this.style.borderColor='#e2e8f0';this.style.background='#ffffff';this.style.transform='translateY(0)';this.style.boxShadow='0 1px 3px rgba(0,0,0,0.03)';">
                         <div>
@@ -688,7 +688,7 @@ export function setupModals() {
 
                         <!-- Update Status Button -->
                         <div style="margin-top:10px;display:flex;justify-content:flex-end;">
-                            <button type="button" id="btnMbUpdateStatus" style="width:100%;background:#7c3aed;color:#ffffff;border:none;border-radius:8px;padding:11px 20px;font-size:0.9rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 1px 3px rgba(124,58,237,0.25);transition:all 0.15s;"
+                            <button type="button" id="btnMbUpdateStatus" data-sub-feature="cancel_booking" style="width:100%;background:#7c3aed;color:#ffffff;border:none;border-radius:8px;padding:11px 20px;font-size:0.9rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 1px 3px rgba(124,58,237,0.25);transition:all 0.15s;"
                                 onmouseover="this.style.background='#6d28d9'" onmouseout="this.style.background='#7c3aed'">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                 Update Status
@@ -704,4 +704,5 @@ export function setupModals() {
     }
 
     if (window.feather) feather.replace();
+    if (typeof window.applySubFeatureGates === 'function') window.applySubFeatureGates();
 }

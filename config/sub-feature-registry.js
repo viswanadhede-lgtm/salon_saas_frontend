@@ -256,19 +256,19 @@ export const SUB_FEATURES = {
 export const SUB_FEATURES_MAP = {
 
     // =========================================================================
-    // GROUP A — CORE SYSTEM FEATURES (Sidebar Pages 1 to 22)
+    // GROUP A — CORE SYSTEM FEATURES
     // =========================================================================
 
     // 1. Dashboard (dashboard.html)
     [FEATURES.DASHBOARD_ACCESS]: [
-        { key: SUB_FEATURES.DASHBOARD_CREATE_BOOKING, label: 'Create Booking (Quick Action)' }
+        { key: SUB_FEATURES.DASHBOARD_CREATE_BOOKING, label: 'New Booking (Header)' }
     ],
 
     // 2. Bookings (bookings.html)
     [FEATURES.BOOKINGS_MANAGEMENT]: [
-        { key: SUB_FEATURES.CREATE_BOOKING,          label: 'Create Booking' },
-        { key: SUB_FEATURES.UPDATE_BOOKING,          label: 'Update Booking' },
-        { key: SUB_FEATURES.CANCEL_BOOKING,          label: 'Cancel Booking' },
+        { key: SUB_FEATURES.CREATE_BOOKING,          label: 'Create / Rebook Booking' },
+        { key: SUB_FEATURES.UPDATE_BOOKING,          label: 'Edit Booking Details' },
+        { key: SUB_FEATURES.CANCEL_BOOKING,          label: 'Manage Booking Status / Cancel' },
         { key: SUB_FEATURES.COLLECT_PAYMENT,         label: 'Collect Payment' },
         { key: SUB_FEATURES.BOOKING_REFUND,          label: 'Process Refund' }
     ],
@@ -278,20 +278,20 @@ export const SUB_FEATURES_MAP = {
         { key: SUB_FEATURES.CUSTOMER_CREATE,         label: 'Create Customer' },
         { key: SUB_FEATURES.CUSTOMER_EDIT,           label: 'Edit Customer' },
         { key: SUB_FEATURES.CUSTOMER_DELETE,         label: 'Delete Customer' },
-        { key: SUB_FEATURES.CUSTOMER_EXPORT,         label: 'Export Customers' }
+        { key: SUB_FEATURES.CUSTOMER_EXPORT,         label: 'Export Customers (Excel)' }
     ],
 
     // 4. Staff (staff.html)
     [FEATURES.STAFF_MANAGEMENT]: [
         { key: SUB_FEATURES.CREATE_STAFF,            label: 'Create Staff' },
-        { key: SUB_FEATURES.UPDATE_STAFF,            label: 'Update Staff' },
+        { key: SUB_FEATURES.UPDATE_STAFF,            label: 'Edit Staff' },
         { key: SUB_FEATURES.DELETE_STAFF,            label: 'Delete Staff' }
     ],
 
     // 5. Staff Schedules (staff-schedule.html)
     [FEATURES.STAFF_SCHEDULES]: [
         { key: SUB_FEATURES.CREATE_STAFF_SCHEDULE,   label: 'Create Schedule' },
-        { key: SUB_FEATURES.EDIT_STAFF_SCHEDULE,     label: 'Edit Schedule' },
+        { key: SUB_FEATURES.EDIT_STAFF_SCHEDULE,     label: 'Update Schedule' },
         { key: SUB_FEATURES.DELETE_STAFF_SCHEDULE,   label: 'Delete Schedule' }
     ],
 
@@ -310,23 +310,23 @@ export const SUB_FEATURES_MAP = {
 
     // 7. Point of Sale (pos.html)
     [FEATURES.POS_SYSTEM]: [
-        { key: SUB_FEATURES.POS_CHECKOUT,            label: 'Process Checkout' },
+        { key: SUB_FEATURES.POS_CHECKOUT,            label: 'Collect Payment' },
         { key: SUB_FEATURES.POS_CREATE_CUSTOMER,     label: 'Create Customer (POS)' }
     ],
 
     // 8. Inventory & Products (products.html)
     [FEATURES.PRODUCT_MANAGEMENT]: [
-        { key: SUB_FEATURES.CREATE_PRODUCT,          label: 'Create Product' },
-        { key: SUB_FEATURES.UPDATE_PRODUCT,          label: 'Update Product' },
-        { key: SUB_FEATURES.DELETE_PRODUCT,          label: 'Delete Product' },
         { key: SUB_FEATURES.CREATE_PRODUCT_CATEGORY, label: 'Create Product Category' },
         { key: SUB_FEATURES.UPDATE_PRODUCT_CATEGORY, label: 'Update Product Category' },
-        { key: SUB_FEATURES.DELETE_PRODUCT_CATEGORY, label: 'Delete Product Category' }
+        { key: SUB_FEATURES.DELETE_PRODUCT_CATEGORY, label: 'Delete Product Category' },
+        { key: SUB_FEATURES.CREATE_PRODUCT,          label: 'Create Product' },
+        { key: SUB_FEATURES.UPDATE_PRODUCT,          label: 'Update Product' },
+        { key: SUB_FEATURES.DELETE_PRODUCT,          label: 'Delete Product' }
     ],
 
     // 9. Sales History (sales-history.html)
     [FEATURES.SALES_HISTORY]: [
-        { key: SUB_FEATURES.POS_ISSUE_REFUND,        label: 'Issue Refunds / Returns' },
+        { key: SUB_FEATURES.POS_ISSUE_REFUND,        label: 'Process Refund / Return' },
         { key: SUB_FEATURES.POS_EXPORT_SALES,        label: 'Export Sales History' }
     ],
 
@@ -343,202 +343,128 @@ export const SUB_FEATURES_MAP = {
     // 12. Marketing: Offers (offers.html)
     [FEATURES.MARKETING_OFFERS]: [
         { key: SUB_FEATURES.CREATE_OFFER,            label: 'Create Offer' },
-        { key: SUB_FEATURES.UPDATE_OFFER,            label: 'Edit Offer' },
+        { key: SUB_FEATURES.UPDATE_OFFER,            label: 'Update Offer' },
         { key: SUB_FEATURES.DELETE_OFFER,            label: 'Delete Offer' }
     ],
 
     // 13. Marketing: Coupons (coupons.html)
     [FEATURES.MARKETING_COUPONS]: [
         { key: SUB_FEATURES.CREATE_COUPON,           label: 'Create Coupon' },
-        { key: SUB_FEATURES.UPDATE_COUPON,           label: 'Edit Coupon' },
+        { key: SUB_FEATURES.UPDATE_COUPON,           label: 'Update Coupon' },
         { key: SUB_FEATURES.DELETE_COUPON,           label: 'Delete Coupon' }
     ],
 
     // 14. Marketing: Memberships (memberships.html)
     [FEATURES.MARKETING_MEMBERSHIPS]: [
         { key: SUB_FEATURES.CREATE_MEMBERSHIP,       label: 'Create Membership Plan' },
-        { key: SUB_FEATURES.UPDATE_MEMBERSHIP,       label: 'Edit Membership Plan' },
+        { key: SUB_FEATURES.UPDATE_MEMBERSHIP,       label: 'Update Membership Plan' },
         { key: SUB_FEATURES.DELETE_MEMBERSHIP,       label: 'Delete Membership Plan' },
-        { key: SUB_FEATURES.ASSIGN_MEMBERSHIP,       label: 'Assign Membership' },
-        { key: SUB_FEATURES.CANCEL_MEMBERSHIP,       label: 'Cancel Customer Membership' },
+        { key: SUB_FEATURES.ASSIGN_MEMBERSHIP,       label: 'Assign / Renew Membership' },
+        { key: SUB_FEATURES.CANCEL_MEMBERSHIP,       label: 'Cancel Membership' },
         { key: SUB_FEATURES.REFUND_MEMBERSHIP,       label: 'Process Membership Refund' },
         { key: SUB_FEATURES.EXPORT_MEMBERSHIP_USAGE, label: 'Export Usage' }
     ],
 
-    // Integrations: Website Booking (integrations-website-booking.html)
+    // 15–17. Read-Only Integrations & Overview
     [FEATURES.INTEGRATIONS_WEBSITE_BOOKING]: [],
-
-    // Integrations: WhatsApp Integration (integrations-whatsapp.html)
     [FEATURES.INTEGRATIONS_WHATSAPP]: [],
-
-    // 16. Analytics Overview (overview.html)
     [FEATURES.ANALYTICS_OVERVIEW]: [],
 
-    // 17. Reports (reports.html)
+    // 18. Reports (reports.html + 7 report sub-pages)
     [FEATURES.REPORTS_ACCESS]: [
-        { key: SUB_FEATURES.REPORT_VIEW_BASIC,             label: 'View Reports Hub' },
-        { key: SUB_FEATURES.REPORT_FINANCIAL_VIEW,         label: 'View Financial Reports' },
-        { key: SUB_FEATURES.REPORT_STAFF_PERFORMANCE_VIEW, label: 'View Staff Performance Reports' },
-        { key: SUB_FEATURES.REPORT_BOOKINGS_VIEW,          label: 'View Bookings Reports' },
-        { key: SUB_FEATURES.REPORT_CUSTOMERS_VIEW,         label: 'View Customers Reports' },
-        { key: SUB_FEATURES.REPORT_PRODUCT_SALES_VIEW,     label: 'View Product Sales Reports' },
-        { key: SUB_FEATURES.REPORT_DISCOUNT_USAGES_VIEW,   label: 'View Discount Usages Reports' },
-        { key: SUB_FEATURES.REPORT_MEMBERSHIPS_VIEW,       label: 'View Memberships Reports' }
+        { key: SUB_FEATURES.REPORT_FINANCIAL_VIEW,         label: 'View Financial Report' },
+        { key: SUB_FEATURES.REPORT_STAFF_PERFORMANCE_VIEW, label: 'View Staff Performance Report' },
+        { key: SUB_FEATURES.REPORT_BOOKINGS_VIEW,          label: 'View Bookings Report' },
+        { key: SUB_FEATURES.REPORT_CUSTOMERS_VIEW,         label: 'View Customers Report' },
+        { key: SUB_FEATURES.REPORT_PRODUCT_SALES_VIEW,     label: 'View Product Sales Report' },
+        { key: SUB_FEATURES.REPORT_DISCOUNT_USAGES_VIEW,   label: 'View Discount Usages Report' },
+        { key: SUB_FEATURES.REPORT_MEMBERSHIPS_VIEW,       label: 'View Memberships Report' },
+        { key: SUB_FEATURES.REPORT_DETAIL_EXPORT,          label: 'Export / Print Reports' }
     ],
 
-    // 18. Expenses (expenses.html)
+    // 19. Expenses (expenses.html)
     [FEATURES.ANALYTICS_EXPENSES]: [
         { key: SUB_FEATURES.EXPENSES_CREATE,         label: 'Add Expense' },
-        { key: SUB_FEATURES.EXPENSES_UPDATE,         label: 'Edit Expense' },
+        { key: SUB_FEATURES.EXPENSES_UPDATE,         label: 'Update Expense' },
         { key: SUB_FEATURES.EXPENSES_DELETE,         label: 'Delete Expense' }
     ],
 
-    // 19. Company Settings Hub (company.html)
+    // 20. Company Settings Hub (company.html)
     [FEATURES.COMPANY_SETTINGS]: [],
 
-    // 20. Users & Access (users.html)
+    // 21. Users & Access (users.html)
     [FEATURES.USER_MANAGEMENT]: [
         { key: SUB_FEATURES.USER_CREATE,             label: 'Add User' },
-        { key: SUB_FEATURES.USER_UPDATE,             label: 'Edit User & Permissions' },
+        { key: SUB_FEATURES.USER_UPDATE,             label: 'Update User' },
         { key: SUB_FEATURES.USER_DELETE,             label: 'Delete User' }
     ],
 
-    // 21. Roles & Permissions (roles-permissions.html)
+    // 22. Roles & Permissions (roles-permissions.html)
     [FEATURES.ROLES_PERMISSIONS]: [
-        { key: SUB_FEATURES.ROLE_CREATE,             label: 'Add Role' },
-        { key: SUB_FEATURES.ROLE_UPDATE,             label: 'Edit Role & Permissions' },
+        { key: SUB_FEATURES.ROLE_CREATE,             label: 'Create Role' },
+        { key: SUB_FEATURES.ROLE_UPDATE,             label: 'Update Role & Permissions' },
         { key: SUB_FEATURES.ROLE_DELETE,             label: 'Delete Role' }
     ],
 
-    // 22. Billing & Subscription (billing-subscription.html)
+    // 23. Billing & Subscriptions (Plan change, add-ons, cancellation are Owner-only)
     [FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT]: [
-        { key: SUB_FEATURES.BILLING_CHANGE_PLAN,         label: 'Change / Upgrade Plan' },
-        { key: SUB_FEATURES.BILLING_MANAGE_ADDONS,       label: 'Manage Add-ons' },
-        { key: SUB_FEATURES.BILLING_EDIT_INFO,           label: 'Edit Billing Information' },
-        { key: SUB_FEATURES.BILLING_EXPORT_HISTORY,      label: 'Export Payment History' },
-        { key: SUB_FEATURES.BILLING_CANCEL_SUBSCRIPTION, label: 'Cancel Subscription' },
-        { key: SUB_FEATURES.BILLING_RENEW_SUBSCRIPTION,  label: 'Renew Subscription' }
+        { key: SUB_FEATURES.BILLING_EXPORT_HISTORY,  label: 'Export Payment History & Invoices' }
     ],
 
 
     // =========================================================================
-    // GROUP B — SUPPORTING FEATURES (Sub-pages 23 to 44)
+    // GROUP B — SUPPORTING PAGES & HEADER
     // =========================================================================
 
-    // ── DASHBOARD SUB-PAGES ──────────────────────────────────────────────────
-    // 23. Today's Revenue (todays-revenue.html)
     [FEATURES.DASHBOARD_TODAYS_REVENUE]: [],
 
-    // 24. Upcoming Appointments (upcoming-appointments.html)
     [FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS]: [
-        { key: SUB_FEATURES.UPCOMING_COLLECT_PAYMENT,    label: 'Collect Payment' }
+        { key: SUB_FEATURES.UPCOMING_COLLECT_PAYMENT, label: 'Collect Payment' }
     ],
 
-    // 25. Completed Appointments (completed-appointments.html)
     [FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS]: [],
 
-    // 26. No-Shows & Cancellations (no-shows-cancellations.html)
     [FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS]: [],
 
-    // ── REPORTS SUB-PAGES ────────────────────────────────────────────────────
-    // 27. Report Category (report-category.html)
-    [FEATURES.REPORTS_CATEGORY]: [],
-
-    // 28. Report Detail (report-detail.html)
-    [FEATURES.REPORTS_DETAIL]: [
-        { key: SUB_FEATURES.REPORT_DETAIL_EXPORT,        label: 'Export Report Data' }
+    // Company & Branch Settings Sub-Pages
+    [FEATURES.SETTINGS_BUSINESS]: [
+        { key: SUB_FEATURES.SAVE_BUSINESS_SETTINGS,      label: 'Save Business Settings' }
     ],
 
-    // ── COMPANY SUB-PAGES ────────────────────────────────────────────────────
-    // 29. Branches (branches.html)
+    [FEATURES.SETTINGS_CONTACT]: [
+        { key: SUB_FEATURES.SAVE_CONTACT_SETTINGS,       label: 'Save Contact Settings' }
+    ],
+
+    [FEATURES.SETTINGS_TAX]: [
+        { key: SUB_FEATURES.SAVE_TAX_SETTINGS,           label: 'Save Tax Settings' }
+    ],
+
     [FEATURES.BRANCH_MANAGEMENT]: [
         { key: SUB_FEATURES.BRANCH_CREATE,               label: 'Add Branch' },
-        { key: SUB_FEATURES.BRANCH_UPDATE,               label: 'Edit Branch' },
+        { key: SUB_FEATURES.BRANCH_UPDATE,               label: 'Update Branch Profile' },
         { key: SUB_FEATURES.BRANCH_DELETE,               label: 'Delete Branch' },
-        { key: SUB_FEATURES.BRANCH_SWITCH,               label: 'Switch Branches (Multi-Branch Access)' }
+        { key: SUB_FEATURES.BRANCH_SWITCH,               label: 'Branch Switcher (Header)' }
     ],
 
-    // 30. Business Profile (settings-business.html)
-    [FEATURES.SETTINGS_BUSINESS]: [
-        { key: SUB_FEATURES.SAVE_BUSINESS_SETTINGS,      label: 'Save Business Profile' }
-    ],
-
-    // 31. Contact Details (settings-contact.html)
-    [FEATURES.SETTINGS_CONTACT]: [
-        { key: SUB_FEATURES.SAVE_CONTACT_SETTINGS,       label: 'Save Contact Details' }
-    ],
-
-    // 32. Business Hours (settings-hours.html)
     [FEATURES.SETTINGS_HOURS]: [
-        { key: SUB_FEATURES.SAVE_HOURS_SETTINGS,         label: 'Save Business Hours' }
+        { key: SUB_FEATURES.SAVE_HOURS_SETTINGS,         label: 'Save Opening Hours' }
     ],
 
-    // 33. Tax & Compliance (settings-tax.html)
-    [FEATURES.SETTINGS_TAX]: [
-        { key: SUB_FEATURES.SAVE_TAX_SETTINGS,           label: 'Save Tax & Compliance' }
+    [FEATURES.SETTINGS_INVOICE]: [
+        { key: SUB_FEATURES.SAVE_INVOICE_COMMON,         label: 'Save Invoice Settings' }
     ],
 
-    // 34. Payment Methods (settings-payments.html)
     [FEATURES.SETTINGS_PAYMENTS]: [
-        { key: SUB_FEATURES.SAVE_PAYMENTS_SETTINGS,      label: 'Save Payment Methods' }
+        { key: SUB_FEATURES.SAVE_PAYMENTS_SETTINGS,      label: 'Save Payment Settings' }
     ],
 
-    // 35. Notification Preferences (settings-notifications.html)
     [FEATURES.SETTINGS_NOTIFICATIONS]: [
-        { key: SUB_FEATURES.SAVE_NOTIFICATIONS_SETTINGS, label: 'Save Notification Preferences' }
+        { key: SUB_FEATURES.SAVE_NOTIFICATIONS_SETTINGS, label: 'Save Notification Settings' }
     ],
 
-    // 36. Invoice Settings Hub (settings-invoice.html)
-    [FEATURES.SETTINGS_INVOICE]: [],
-
-    // 37. Common Invoice Settings (settings-invoice-common.html)
-    [FEATURES.SETTINGS_INVOICE_COMMON]: [
-        { key: SUB_FEATURES.SAVE_INVOICE_COMMON,         label: 'Save Common Invoice Settings' }
-    ],
-
-    // 38. Booking Invoice Settings (settings-invoice-booking.html)
-    [FEATURES.SETTINGS_INVOICE_BOOKING]: [
-        { key: SUB_FEATURES.SAVE_INVOICE_BOOKING,        label: 'Save Booking Invoice Settings' }
-    ],
-
-    // 39. POS Invoice Settings (settings-invoice-pos.html)
-    [FEATURES.SETTINGS_INVOICE_POS]: [
-        { key: SUB_FEATURES.SAVE_INVOICE_POS,            label: 'Save POS Invoice Settings' }
-    ],
-
-    // 40. Membership Invoice Settings (settings-invoice-membership.html)
-    [FEATURES.SETTINGS_INVOICE_MEMBERSHIP]: [
-        { key: SUB_FEATURES.SAVE_INVOICE_MEMBERSHIP,     label: 'Save Membership Invoice Settings' }
-    ],
-
-    // ── HEADER PAGES ─────────────────────────────────────────────────────────
-    // 41. Notifications (notifications.html)
+    // Global Header: Notifications Inbox
     [FEATURES.NOTIFICATIONS]: [
-        { key: SUB_FEATURES.NOTIFICATIONS_MARK_READ,       label: 'Mark All as Read' },
-        { key: SUB_FEATURES.NOTIFICATIONS_MANAGE_SETTINGS, label: 'Configure Notification Preferences' }
-    ],
-
-    // 42. Support (support.html)
-    [FEATURES.SUPPORT]: [
-        { key: SUB_FEATURES.SUPPORT_SUBMIT_TICKET,         label: 'Report Issue / Submit Ticket' },
-        { key: SUB_FEATURES.SUPPORT_SUBMIT_SUGGESTION,     label: 'Submit Suggestion' },
-        { key: SUB_FEATURES.SUPPORT_SUBMIT_REVIEW,         label: 'Submit Review' },
-        { key: SUB_FEATURES.SUPPORT_START_CHAT,            label: 'Start Live Chat' }
-    ],
-
-    // 43. Issue History (issue-history.html)
-    [FEATURES.ISSUE_HISTORY]: [
-        { key: SUB_FEATURES.TICKET_SEND_REPLY,             label: 'Send Reply to Ticket' },
-        { key: SUB_FEATURES.TICKET_CLOSE,                  label: 'Close Ticket' }
-    ],
-
-    // 44. User Guide (user_guide.html)
-    [FEATURES.USER_GUIDE]: [],
-
-    // ── BILLING SUB-PAGES ─────────────────────────────────────────────────────
-    // 45. Manage Add-ons (manage-addons.html)
-    [FEATURES.MANAGE_ADDONS]: [
-        { key: SUB_FEATURES.BILLING_MANAGE_ADDONS,         label: 'Manage Add-ons' }
+        { key: SUB_FEATURES.NOTIFICATIONS_MARK_READ,     label: 'Mark Notifications as Read' }
     ],
 
 };

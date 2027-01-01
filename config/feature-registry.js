@@ -155,45 +155,24 @@ export const MODULES_META = [
     { key: FEATURES.ROLES_PERMISSIONS,               label: 'Roles & Permissions',             icon: 'shield'        },
     { key: FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT, label: 'Billing & Subscriptions',         icon: 'credit-card'   },
 
-    // GROUP B — Supporting Features
+    // GROUP B — Supporting Pages & Header
 
-    // Dashboard
-    { key: FEATURES.DASHBOARD_TODAYS_REVENUE,        label: 'Dashboard: Todays Revenue',           icon: 'dollar-sign'  },
-    { key: FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS, label: 'Dashboard: Upcoming Appointments',    icon: 'calendar'     },
-    { key: FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS,label: 'Dashboard: Completed Appointments',   icon: 'check-circle' },
-    { key: FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS,label: 'Dashboard: No Shows & Cancellations', icon: 'x-circle'     },
+    // Dashboard Sub-Pages
+    { key: FEATURES.DASHBOARD_TODAYS_REVENUE,        label: 'Dashboard: Today\'s Revenue',          icon: 'dollar-sign'  },
+    { key: FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS, label: 'Dashboard: Upcoming Appointments',     icon: 'calendar'     },
+    { key: FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS,label: 'Dashboard: Completed Appointments',    icon: 'check-circle' },
+    { key: FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS,label: 'Dashboard: No-shows & Cancellations',  icon: 'x-circle'     },
 
-    // Reports
-    { key: FEATURES.REPORTS_CATEGORY,               label: 'Reports: Category View',              icon: 'bar-chart-2'  },
-    { key: FEATURES.REPORTS_DETAIL,                  label: 'Reports: Detail View',                icon: 'bar-chart-2'  },
-    { key: FEATURES.REPORT_FINANCIAL,                label: 'Reports: Financial',                  icon: 'dollar-sign'  },
-    { key: FEATURES.REPORT_STAFF_PERFORMANCE,        label: 'Reports: Staff Performance',          icon: 'user-check'   },
-    { key: FEATURES.REPORT_BOOKINGS,                 label: 'Reports: Bookings',                   icon: 'calendar'     },
-    { key: FEATURES.REPORT_CUSTOMERS,                label: 'Reports: Customers',                  icon: 'users'        },
-    { key: FEATURES.REPORT_PRODUCT_SALES,            label: 'Reports: Product Sales',              icon: 'package'      },
-    { key: FEATURES.REPORT_DISCOUNT_USAGES,          label: 'Reports: Discount Usages',            icon: 'tag'          },
-    { key: FEATURES.REPORT_MEMBERSHIPS,              label: 'Reports: Memberships',                icon: 'award'        },
+    // Company & Branch Settings Sub-Pages
+    { key: FEATURES.SETTINGS_BUSINESS,              label: 'Settings: Business Profile',          icon: 'briefcase'    },
+    { key: FEATURES.SETTINGS_CONTACT,               label: 'Settings: Contact Details',           icon: 'phone'        },
+    { key: FEATURES.SETTINGS_TAX,                   label: 'Settings: Tax & Compliance',          icon: 'file-text'    },
+    { key: FEATURES.BRANCH_MANAGEMENT,              label: 'Settings: Branch Profile',            icon: 'map-pin'      },
+    { key: FEATURES.SETTINGS_HOURS,                 label: 'Settings: Branch Opening Hours',      icon: 'clock'        },
+    { key: FEATURES.SETTINGS_INVOICE,               label: 'Settings: Invoice Settings',          icon: 'file-text'    },
+    { key: FEATURES.SETTINGS_PAYMENTS,              label: 'Settings: Payment Settings',          icon: 'credit-card'  },
+    { key: FEATURES.SETTINGS_NOTIFICATIONS,         label: 'Settings: Notification Settings',     icon: 'bell'         },
 
-    // Company
-    { key: FEATURES.BRANCH_MANAGEMENT,              label: 'Branches',                            icon: 'map-pin'      },
-    { key: FEATURES.SETTINGS_BUSINESS,              label: 'Settings: Business',                  icon: 'briefcase'    },
-    { key: FEATURES.SETTINGS_CONTACT,               label: 'Settings: Contact',                   icon: 'phone'        },
-    { key: FEATURES.SETTINGS_HOURS,                 label: 'Settings: Hours',                     icon: 'clock'        },
-    { key: FEATURES.SETTINGS_TAX,                   label: 'Settings: Tax',                       icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_PAYMENTS,              label: 'Settings: Payments',                  icon: 'credit-card'  },
-    { key: FEATURES.SETTINGS_NOTIFICATIONS,         label: 'Settings: Notifications',             icon: 'bell'         },
-    { key: FEATURES.SETTINGS_INVOICE,               label: 'Settings: Invoice',                   icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_INVOICE_COMMON,        label: 'Settings: Invoice Common',            icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_INVOICE_BOOKING,       label: 'Settings: Invoice Booking',           icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_INVOICE_POS,           label: 'Settings: Invoice POS',               icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_INVOICE_MEMBERSHIP,    label: 'Settings: Invoice Membership',        icon: 'file-text'    },
-
-    // Header
-    { key: FEATURES.NOTIFICATIONS,                  label: 'Notifications',                       icon: 'bell'         },
-    { key: FEATURES.SUPPORT,                        label: 'Support',                             icon: 'help-circle'  },
-    { key: FEATURES.ISSUE_HISTORY,                  label: 'Issue History',                       icon: 'alert-circle' },
-    { key: FEATURES.USER_GUIDE,                     label: 'User Guide',                          icon: 'book-open'    },
-
-    // Billing Sub-Pages
-    { key: FEATURES.MANAGE_ADDONS,                  label: 'Manage Add-ons',                      icon: 'sliders'      },
+    // Global Header
+    { key: FEATURES.NOTIFICATIONS,                  label: 'Header: Notifications',               icon: 'bell'         },
 ];

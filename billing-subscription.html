@@ -85,7 +85,7 @@
                         </div>
 
                         <div class="plan-card-actions" id="planActionsContainer">
-                            <button type="button" class="btn-plan-change" id="btnChangePlan" onclick="window.location.href='plans.html'">
+                            <button type="button" class="btn-plan-change" id="btnChangePlan" data-owner-only="true" onclick="window.location.href='plans.html'">
                                 Change Plan
                             </button>
                         </div>
@@ -112,7 +112,7 @@
                                 <span class="addons-total-label">Active Passes</span>
                                 <span class="addons-total-val" id="activeAddonsTotalVal">—</span>
                             </div>
-                            <a href="manage-addons.html" class="btn-plain btn-plain-secondary btn-plain-full" id="btnManageAddonsBottom" style="margin-top: 0.5rem; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                            <a href="manage-addons.html" class="btn-plain btn-plain-secondary btn-plain-full" id="btnManageAddonsBottom" data-owner-only="true" style="margin-top: 0.5rem; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <i data-feather="sliders"></i>
                                 <span>Manage Add-ons</span>
                             </a>
@@ -127,7 +127,7 @@
                             <h3 class="billing-card-title">Payment History</h3>
                             <p class="billing-card-subtitle" style="font-weight:600; font-size:0.95rem;">Your past transactions and receipts</p>
                         </div>
-                        <button type="button" class="btn-plain btn-plain-ghost" id="btnExportAllHistory">
+                        <button type="button" class="btn-plain btn-plain-ghost" id="btnExportAllHistory" data-sub-feature="billing_export_history">
                             <i data-feather="download"></i>
                             <span>Export All</span>
                         </button>
@@ -160,7 +160,7 @@
                         <p id="subManageDesc">Manage your subscription or cancel your plan.</p>
                     </div>
                     <div class="sub-manage-actions" id="subManageActions">
-                        <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal">
+                        <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-owner-only="true">
                             Cancel Subscription
                         </button>
                     </div>
@@ -219,7 +219,7 @@
             </div>
             <div class="billing-modal-footer">
                 <button type="button" class="btn-plain btn-plain-secondary" id="btnCancelManageAddons">Cancel</button>
-                <button type="button" class="btn-plain btn-plain-primary" id="btnSaveManageAddons">Save Changes</button>
+                <button type="button" class="btn-plain btn-plain-primary" id="btnSaveManageAddons" data-owner-only="true">Save Changes</button>
             </div>
         </div>
     </div>
@@ -322,7 +322,7 @@
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <button type="button" class="btn-plain btn-plain-secondary" data-close-modal>Close</button>
-                    <button type="button" class="btn-plain btn-plain-primary" id="btnDownloadInvoicePdf">
+                    <button type="button" class="btn-plain btn-plain-primary" id="btnDownloadInvoicePdf" data-sub-feature="billing_export_history">
                         <i data-feather="download"></i>
                         <span>Download Invoice</span>
                     </button>

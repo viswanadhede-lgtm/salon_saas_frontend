@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Valid company_id (UUID) is required" }, 400);
     }
 
-    // ── 3. VERIFY COMPANY ACCESS (shared.companies & shared.users) ──────────
+    // ── 3. VERIFY COMPANY OWNERSHIP (Owner-only billing mutation) ───────────
     const { data: company, error: companyErr } = await supabaseAdmin
       .schema("shared")
       .from("companies")
@@ -119,26 +119,11 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Company not found" }, 404);
     }
 
-    let hasAccess = company.owner_user_id === authenticatedUserId;
-    let userRow: { user_id: string; name?: string | null; email?: string | null; phone?: string | null } | null = null;
-    if (!hasAccess) {
-      const { data: uRow } = await supabaseAdmin
-        .schema("shared")
-        .from("users")
-        .select("user_id, company_id, status, name, email, phone")
-        .eq("company_id", company_id)
-        .eq("user_id", authenticatedUserId)
-        .eq("status", "active")
-        .maybeSingle();
-      if (uRow) {
-        hasAccess = true;
-        userRow = uRow;
-      }
+    if (company.owner_user_id !== authenticatedUserId) {
+      return jsonResponse({ error: "Only the company owner can purchase or manage add-ons" }, 403);
     }
 
-    if (!hasAccess) {
-      return jsonResponse({ error: "You do not have access to this company" }, 403);
-    }
+    const userRow: { user_id: string; name?: string | null; email?: string | null; phone?: string | null } | null = null;
 
     const verifiedName = String(
       body.customer_name ||

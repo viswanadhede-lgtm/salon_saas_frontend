@@ -290,7 +290,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
         const changePlanHref = currentPlanParam ? `plans.html?current=${currentPlanParam}` : 'plans.html';
         if (dom.planActionsContainer) {
             dom.planActionsContainer.innerHTML = `
-                <button type="button" class="btn-plan-change" id="btnChangePlan" onclick="window.location.href='${changePlanHref}'">
+                <button type="button" class="btn-plan-change" id="btnChangePlan" data-owner-only="true" onclick="window.location.href='${changePlanHref}'">
                     Change Plan
                 </button>
             `;
@@ -921,7 +921,7 @@ export function renderSubscriptionManagement(openCancelSubscriptionModal, handle
         }
         if (subManageActions) {
             subManageActions.innerHTML = `
-                <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal">
+                <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-owner-only="true">
                     ${isTrial ? 'Cancel Free Trial' : 'Cancel Subscription'}
                 </button>
             `;
@@ -961,9 +961,12 @@ export function renderAll(callbacks) {
         });
     }
 
-    // Re-run feather icons
+    // Re-run feather icons & sub-feature / owner-only gates
     if (window.feather) {
         feather.replace();
+    }
+    if (typeof window.applySubFeatureGates === 'function') {
+        window.applySubFeatureGates();
     }
 }
 
