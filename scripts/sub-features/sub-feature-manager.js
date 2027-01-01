@@ -60,10 +60,6 @@ export function hasSubFeature(featureKey) {
     const checkSingle = (key) => {
         if (!key) return false;
         if (key === 'OWNER_ONLY') return false;
-        // Header New Booking alias: allow if user has create_booking or dashboard_create_booking
-        if (key === 'dashboard_create_booking') {
-            return userSubFeatures.includes('create_booking') || userSubFeatures.includes('dashboard_create_booking');
-        }
         return userSubFeatures.includes(key);
     };
 

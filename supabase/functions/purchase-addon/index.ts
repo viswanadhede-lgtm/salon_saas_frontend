@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyCompanyBillingAccess } from "../_shared/billing-auth.ts";
 
 // ── ENVIRONMENT VARIABLES ───────────────────────────────────────────────────
 const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID") || "";
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Valid company_id (UUID) is required" }, 400);
     }
 
-    // ── 3. VERIFY COMPANY OWNERSHIP (Owner-only billing mutation) ───────────
+    // ── 3. VERIFY COMPANY OWNERSHIP OR DELEGATED ADD-ON PERMISSION ──────────
     const { data: company, error: companyErr } = await supabaseAdmin
       .schema("shared")
       .from("companies")
@@ -119,8 +120,14 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Company not found" }, 404);
     }
 
-    if (company.owner_user_id !== authenticatedUserId) {
-      return jsonResponse({ error: "Only the company owner can purchase or manage add-ons" }, 403);
+    const hasAddonAccess = await verifyCompanyBillingAccess(
+      supabaseAdmin,
+      company,
+      authenticatedUserId,
+      "billing_manage_addons",
+    );
+    if (!hasAddonAccess) {
+      return jsonResponse({ error: "You do not have permission to purchase or manage add-ons" }, 403);
     }
 
     const userRow: { user_id: string; name?: string | null; email?: string | null; phone?: string | null } | null = null;

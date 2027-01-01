@@ -113,7 +113,8 @@ export const FEATURES = {
     SETTINGS_INVOICE_MEMBERSHIP:         'settings_invoice_membership',     // 46. settings-invoice-membership.html
 
     // ── HEADER ────────────────────────────────────────────────────────────────
-    NOTIFICATIONS:                       'notifications',                   // 47. notifications.html
+    GLOBAL_HEADER:                       'global_header',                   // Global header group (Branch Switcher, New Booking)
+    NOTIFICATIONS:                       'notifications',                   // 47. notifications.html (open to all logged-in users)
     SUPPORT:                             'support',                         // 48. support.html
     ISSUE_HISTORY:                       'issue_history',                   // 49. issue-history.html
     USER_GUIDE:                          'user_guide',                      // 50. user_guide.html
@@ -124,55 +125,60 @@ export const FEATURES = {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SECTION 2 — MODULES_META
-// Human-readable labels and icons for every key in FEATURES.
-// Used for Roles & Permissions table rendering and developer reference.
+// SECTION 2 — MODULES_META (29 Customer-Facing Roles & Permissions Rows)
+// Human-readable labels, icons, and optional group metadata for every row in
+// the Roles & Permissions matrix.
 // ─────────────────────────────────────────────────────────────────────────────
 export const MODULES_META = [
+    // 1. Global Header (composite: each child validates against its own plan feature)
+    {
+        key: FEATURES.GLOBAL_HEADER,
+        label: 'Global Header',
+        icon: 'layout',
+        isGroup: true
+    },
 
-    // GROUP A — Core System Features
-    { key: FEATURES.DASHBOARD_ACCESS,                label: 'Dashboard',                       icon: 'home'          },
-    { key: FEATURES.BOOKINGS_MANAGEMENT,             label: 'Bookings',                        icon: 'calendar'      },
-    { key: FEATURES.CUSTOMERS_MANAGEMENT,            label: 'Customers',                       icon: 'users'         },
-    { key: FEATURES.STAFF_MANAGEMENT,                label: 'Staff Providers',                 icon: 'user-check'    },
-    { key: FEATURES.STAFF_SCHEDULES,                 label: 'Staff Schedules',                 icon: 'clock'         },
-    { key: FEATURES.SERVICES_MANAGEMENT,             label: 'Services',                        icon: 'scissors'      },
-    { key: FEATURES.POS_SYSTEM,                      label: 'Point of Sale',                   icon: 'shopping-cart' },
-    { key: FEATURES.PRODUCT_MANAGEMENT,              label: 'Products',                        icon: 'box'           },
-    { key: FEATURES.SALES_HISTORY,                   label: 'Sales History',                   icon: 'clipboard'     },
-    { key: FEATURES.PENDING_PAYMENTS,                label: 'Pending Payments',                icon: 'clock'         },
-    { key: FEATURES.PAYMENTS_HISTORY,                label: 'Payments History',                icon: 'credit-card'   },
-    { key: FEATURES.MARKETING_OFFERS,                label: 'Offers',                          icon: 'tag'           },
-    { key: FEATURES.MARKETING_COUPONS,               label: 'Coupons',                         icon: 'percent'       },
-    { key: FEATURES.MARKETING_MEMBERSHIPS,           label: 'Memberships',                     icon: 'award'         },
-    { key: FEATURES.INTEGRATIONS_WEBSITE_BOOKING,    label: 'Website Integration',             icon: 'calendar'      },
-    { key: FEATURES.INTEGRATIONS_WHATSAPP,           label: 'WhatsApp Integration',            icon: 'message-circle'},
-    { key: FEATURES.ANALYTICS_OVERVIEW,              label: 'Overview',                        icon: 'pie-chart'     },
-    { key: FEATURES.REPORTS_ACCESS,                  label: 'Reports',                         icon: 'bar-chart-2'   },
-    { key: FEATURES.ANALYTICS_EXPENSES,              label: 'Expenses',                        icon: 'dollar-sign'   },
-    { key: FEATURES.COMPANY_SETTINGS,                label: 'Company Settings',                icon: 'settings'      },
-    { key: FEATURES.USER_MANAGEMENT,                 label: 'Users',                           icon: 'users'         },
-    { key: FEATURES.ROLES_PERMISSIONS,               label: 'Roles & Permissions',             icon: 'shield'        },
-    { key: FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT, label: 'Billing & Subscriptions',         icon: 'credit-card'   },
+    // 2–6. Dashboard & Dashboard Sub-Pages
+    { key: FEATURES.DASHBOARD_ACCESS,                 label: 'Dashboard',                              icon: 'home'          },
+    { key: FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS,  label: 'Dashboard - Upcoming Appointments',      icon: 'calendar'      },
+    { key: FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS, label: 'Dashboard - Completed Appointments',     icon: 'check-circle'  },
+    { key: FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS, label: 'Dashboard - No-Shows & Cancellations',   icon: 'x-circle'      },
+    { key: FEATURES.DASHBOARD_TODAYS_REVENUE,         label: 'Dashboard - Today\'s Revenue',           icon: 'dollar-sign'   },
 
-    // GROUP B — Supporting Pages & Header
+    // 7–27. Core Pages & Billing
+    { key: FEATURES.BOOKINGS_MANAGEMENT,              label: 'Bookings',                               icon: 'calendar'      },
+    { key: FEATURES.CUSTOMERS_MANAGEMENT,             label: 'Customers',                              icon: 'users'         },
+    { key: FEATURES.STAFF_MANAGEMENT,                 label: 'Staff',                                  icon: 'user-check'    },
+    { key: FEATURES.STAFF_SCHEDULES,                  label: 'Staff Schedules',                        icon: 'clock'         },
+    { key: FEATURES.SERVICES_MANAGEMENT,              label: 'Services',                               icon: 'scissors'      },
+    { key: FEATURES.POS_SYSTEM,                       label: 'Point of Sale',                          icon: 'shopping-cart' },
+    { key: FEATURES.PRODUCT_MANAGEMENT,               label: 'Products',                               icon: 'box'           },
+    { key: FEATURES.SALES_HISTORY,                    label: 'Sales History',                          icon: 'clipboard'     },
+    { key: FEATURES.PENDING_PAYMENTS,                 label: 'Pending Payments',                       icon: 'clock'         },
+    { key: FEATURES.PAYMENTS_HISTORY,                 label: 'Payments History',                       icon: 'credit-card'   },
+    { key: FEATURES.MARKETING_OFFERS,                 label: 'Offers',                                 icon: 'tag'           },
+    { key: FEATURES.MARKETING_COUPONS,                label: 'Coupons',                                icon: 'percent'       },
+    { key: FEATURES.MARKETING_MEMBERSHIPS,            label: 'Memberships',                            icon: 'award'         },
+    { key: FEATURES.INTEGRATIONS_WEBSITE_BOOKING,     label: 'Website Integration',                    icon: 'calendar'      },
+    { key: FEATURES.INTEGRATIONS_WHATSAPP,            label: 'WhatsApp Integration',                   icon: 'message-circle'},
+    { key: FEATURES.ANALYTICS_OVERVIEW,               label: 'Overview',                               icon: 'pie-chart'     },
+    { key: FEATURES.REPORTS_ACCESS,                   label: 'Reports',                                icon: 'bar-chart-2'   },
+    { key: FEATURES.ANALYTICS_EXPENSES,               label: 'Expenses',                               icon: 'dollar-sign'   },
+    { key: FEATURES.USER_MANAGEMENT,                  label: 'Users',                                  icon: 'users'         },
+    { key: FEATURES.ROLES_PERMISSIONS,                label: 'Roles & Permissions',                    icon: 'shield'        },
+    { key: FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT,  label: 'Billing & Subscriptions',                icon: 'credit-card'   },
 
-    // Dashboard Sub-Pages
-    { key: FEATURES.DASHBOARD_TODAYS_REVENUE,        label: 'Dashboard: Today\'s Revenue',          icon: 'dollar-sign'  },
-    { key: FEATURES.DASHBOARD_UPCOMING_APPOINTMENTS, label: 'Dashboard: Upcoming Appointments',     icon: 'calendar'     },
-    { key: FEATURES.DASHBOARD_COMPLETED_APPOINTMENTS,label: 'Dashboard: Completed Appointments',    icon: 'check-circle' },
-    { key: FEATURES.DASHBOARD_NO_SHOWS_CANCELLATIONS,label: 'Dashboard: No-shows & Cancellations',  icon: 'x-circle'     },
-
-    // Company & Branch Settings Sub-Pages
-    { key: FEATURES.SETTINGS_BUSINESS,              label: 'Settings: Business Profile',          icon: 'briefcase'    },
-    { key: FEATURES.SETTINGS_CONTACT,               label: 'Settings: Contact Details',           icon: 'phone'        },
-    { key: FEATURES.SETTINGS_TAX,                   label: 'Settings: Tax & Compliance',          icon: 'file-text'    },
-    { key: FEATURES.BRANCH_MANAGEMENT,              label: 'Settings: Branch Profile',            icon: 'map-pin'      },
-    { key: FEATURES.SETTINGS_HOURS,                 label: 'Settings: Branch Opening Hours',      icon: 'clock'        },
-    { key: FEATURES.SETTINGS_INVOICE,               label: 'Settings: Invoice Settings',          icon: 'file-text'    },
-    { key: FEATURES.SETTINGS_PAYMENTS,              label: 'Settings: Payment Settings',          icon: 'credit-card'  },
-    { key: FEATURES.SETTINGS_NOTIFICATIONS,         label: 'Settings: Notification Settings',     icon: 'bell'         },
-
-    // Global Header
-    { key: FEATURES.NOTIFICATIONS,                  label: 'Header: Notifications',               icon: 'bell'         },
+    // 28–29. Consolidated Settings Groups
+    {
+        key: FEATURES.COMPANY_SETTINGS,
+        label: 'Company Settings',
+        icon: 'settings',
+        isGroup: true
+    },
+    {
+        key: FEATURES.BRANCH_MANAGEMENT,
+        label: 'Branch Settings',
+        icon: 'map-pin',
+        isGroup: true
+    }
 ];

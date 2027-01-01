@@ -89,32 +89,39 @@ import { initGlobalBookingModal } from './global-booking-modal.js';
 
 // Authenticated pages accessible to every logged-in company user (no RBAC block)
 const OPEN_AUTH_ROUTES = new Set([
+    '/notifications.html',
     '/support.html',
     '/issue-history.html',
     '/user_guide.html',
     '/user-guide.html'
 ]);
 
-// Routes strictly restricted to the Company Owner
-const OWNER_ONLY_ROUTES = new Set([
-    '/manage-addons.html'
-]);
+// Routes previously restricted strictly to Owner (now permission-gated via ROUTE_MAP / SUB_ROUTE_MAP)
+const OWNER_ONLY_ROUTES = new Set([]);
 
 const COMPANY_SETTINGS_ANY_PERM = [
     FEATURES.COMPANY_SETTINGS,
-    FEATURES.BRANCH_MANAGEMENT,
     FEATURES.SETTINGS_BUSINESS,
     FEATURES.SETTINGS_CONTACT,
-    FEATURES.SETTINGS_TAX
+    FEATURES.SETTINGS_TAX,
+    SUB_FEATURES.SAVE_BUSINESS_SETTINGS,
+    SUB_FEATURES.SAVE_CONTACT_SETTINGS,
+    SUB_FEATURES.SAVE_TAX_SETTINGS
 ].join('|');
 
 const BRANCH_SETTINGS_ANY_PERM = [
-    FEATURES.COMPANY_SETTINGS,
     FEATURES.BRANCH_MANAGEMENT,
     FEATURES.SETTINGS_HOURS,
     FEATURES.SETTINGS_INVOICE,
     FEATURES.SETTINGS_PAYMENTS,
-    FEATURES.SETTINGS_NOTIFICATIONS
+    FEATURES.SETTINGS_NOTIFICATIONS,
+    SUB_FEATURES.BRANCH_CREATE,
+    SUB_FEATURES.BRANCH_UPDATE,
+    SUB_FEATURES.BRANCH_DELETE,
+    SUB_FEATURES.SAVE_HOURS_SETTINGS,
+    SUB_FEATURES.SAVE_INVOICE_COMMON,
+    SUB_FEATURES.SAVE_PAYMENTS_SETTINGS,
+    SUB_FEATURES.SAVE_NOTIFICATIONS_SETTINGS
 ].join('|');
 
 const ROUTE_MAP = {
@@ -182,7 +189,7 @@ const ROUTE_MAP = {
     '/notifications.html':                FEATURES.NOTIFICATIONS,
 
     // Billing Sub-Pages
-    '/manage-addons.html':                FEATURES.MANAGE_ADDONS
+    '/manage-addons.html':                FEATURES.BILLING_SUBSCRIPTION_MANAGEMENT
 };
 
 // Gate 3 commercial plan key overrides (when different from Gate 2 RBAC expression)
@@ -197,11 +204,13 @@ const PLAN_ROUTE_MAP = {
     '/customers-report.html':             FEATURES.REPORT_CUSTOMERS,
     '/product-sales-report.html':         FEATURES.REPORT_PRODUCT_SALES,
     '/discount-report.html':              FEATURES.REPORT_DISCOUNT_USAGES,
-    '/membership-report.html':            FEATURES.REPORT_MEMBERSHIPS
+    '/membership-report.html':            FEATURES.REPORT_MEMBERSHIPS,
+    '/manage-addons.html':                FEATURES.MANAGE_ADDONS
 };
 
 // Granular sub-route permission requirements (checked against userFeatures + userSubFeatures)
 const SUB_ROUTE_MAP = {
+    '/manage-addons.html':                SUB_FEATURES.BILLING_MANAGE_ADDONS,
     '/settings-business.html':            FEATURES.SETTINGS_BUSINESS,
     '/settings-contact.html':             FEATURES.SETTINGS_CONTACT,
     '/settings-hours.html':               FEATURES.SETTINGS_HOURS,
@@ -1120,11 +1129,10 @@ export function applyNavigationRoleGates() {
         const isOwner      = roleName === 'owner' || userFeatures.includes('ALL');
         const allPerms     = [...userFeatures, ...userSubFeats];
 
-        // 1. Global Header: Notification Bell gated by 'notifications'
+        // 1. Global Header: Notification Bell stays open to every logged-in user
         const bellBtn = document.getElementById('headerNotificationBell');
         if (bellBtn) {
-            const canSeeBell = isOwner || allPerms.includes(FEATURES.NOTIFICATIONS);
-            bellBtn.style.display = canSeeBell ? '' : 'none';
+            bellBtn.style.display = '';
         }
 
         // 2. Sidebar Navigation Items (hide restricted items for non-Owners)

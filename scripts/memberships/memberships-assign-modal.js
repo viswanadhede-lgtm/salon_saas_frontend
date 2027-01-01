@@ -17,6 +17,8 @@ import {
 } from './memberships-api.js';
 import { loadPurchases } from './memberships-purchases-table.js';
 
+let isRenewalFlow = false;
+
 // ── Customers Fetch ────────────────────────────────────────────────────────
 export async function fetchCustomers() {
     try {
@@ -166,6 +168,7 @@ export function updateAssignModalSummary() {
 
 // ── Reset Form ─────────────────────────────────────────────────────────────
 export function resetAssignMembershipForm() {
+    isRenewalFlow = false;
     setSelectedCustomer(null);
     const searchInput = document.getElementById('custSearchInput');
     const nameInput = document.getElementById('assignCustomerName');
@@ -438,7 +441,8 @@ export async function executeMembershipAssignment(payload, newPurchaseId) {
         p_final_amount: finalAmount,
         p_assigned_by_user_id: userId,
         p_assigned_by_user_name: userName,
-        p_notes: notesValue
+        p_notes: notesValue,
+        p_is_renewal: isRenewalFlow
     };
 
     try {
@@ -510,6 +514,7 @@ export function renewMembershipPurchase(purchaseId) {
     } else {
         resetAssignMembershipForm();
     }
+    isRenewalFlow = true;
 
     // Fill customer fields
     const custSearch = document.getElementById('custSearchInput');

@@ -1196,25 +1196,32 @@ export async function initPlans() {
     const currentPlanParam = params.get('current');
     const companyId = resolveCompanyIdFromContext(params);
 
-    // Owner-only enforcement when an already-onboarded non-Owner tries to change/upgrade plan
+    // RBAC enforcement when an already-onboarded user tries to change/upgrade plan
     try {
         const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
         const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
+        const userFeats = JSON.parse(localStorage.getItem('userFeatures') || '[]');
+        const userSubFeats = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
         const isExistingCompanyFlow = Boolean(currentPlanParam || flow === 'upgrade' || flow === 'renew' || ctx.user?.user_id);
-        if (isExistingCompanyFlow && roleName && roleName !== 'owner') {
+        const canChangePlan = !roleName
+            || roleName === 'owner'
+            || roleName === 'super_admin'
+            || userFeats.includes('ALL')
+            || userSubFeats.includes('billing_change_plan');
+        if (isExistingCompanyFlow && !canChangePlan) {
             hideFreeTrialBanner();
             document.querySelectorAll('.btn-plan').forEach(btn => {
                 btn.disabled = true;
                 btn.style.opacity = '0.55';
                 btn.style.cursor = 'not-allowed';
-                btn.textContent = 'Owner Only';
-                btn.title = 'Only the company owner can manage subscription plans.';
+                btn.textContent = 'Permission Required';
+                btn.title = 'Your role does not have permission to change subscription plans.';
             });
             const container = document.querySelector('.plans-grid');
             if (container && !document.getElementById('plansOwnerOnlyNotice')) {
                 container.insertAdjacentHTML('beforebegin', `
                     <div id="plansOwnerOnlyNotice" role="alert" style="max-width:780px;margin:0 auto 20px;padding:14px 18px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.9rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-                        <span>Restricted: Only the company owner can change, upgrade, or downgrade the subscription plan.</span>
+                        <span>Restricted: Your role does not have permission to change, upgrade, or downgrade the subscription plan.</span>
                         <a href="billing-subscription.html" style="padding:7px 14px;border-radius:7px;background:#991b1b;color:#fff;text-decoration:none;font-size:0.82rem;white-space:nowrap;">Back to Billing</a>
                     </div>
                 `);

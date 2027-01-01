@@ -261,7 +261,7 @@ export async function openEditBookingModal(bookingId) {
         }
 
         if (['cancelled', 'no-show', 'no_show'].includes(status)) {
-            html += `<button onclick="window.triggerRebook('${bookingId}')" data-sub-feature="create_booking" style="width:100%;padding:7px 12px;border-radius:6px;border:1px solid #ffedd5;background:#fff7ed;color:#ea580c;font-size:0.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;justify-content:center;transition:all 0.2s;" onmouseover="this.style.background='#ffedd5'" onmouseout="this.style.background='#fff7ed'">
+            html += `<button onclick="window.triggerRebook('${bookingId}')" data-sub-feature="rebook_booking" style="width:100%;padding:7px 12px;border-radius:6px;border:1px solid #ffedd5;background:#fff7ed;color:#ea580c;font-size:0.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;justify-content:center;transition:all 0.2s;" onmouseover="this.style.background='#ffedd5'" onmouseout="this.style.background='#fff7ed'">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
                 Re-Book This Customer
             </button>`;

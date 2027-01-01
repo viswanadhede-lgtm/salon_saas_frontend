@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyCompanyBillingAccess } from "../_shared/billing-auth.ts";
 
 // ── ENVIRONMENT VARIABLES ──────────────────────────────────────────────
 const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID") || "";
@@ -164,7 +165,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "company_id is required" }, 400);
     }
 
-    // 3. VERIFY COMPANY OWNERSHIP
+    // 3. VERIFY COMPANY OWNERSHIP OR DELEGATED CANCEL PERMISSION
     const { data: company, error: companyError } = await supabaseAdmin
       .schema("shared")
       .from("companies")
@@ -179,7 +180,13 @@ Deno.serve(async (req) => {
     if (!company) {
       return jsonResponse({ error: "Company not found" }, 404);
     }
-    if (company.owner_user_id !== authenticatedUserId) {
+    const hasCancelAccess = await verifyCompanyBillingAccess(
+      supabaseAdmin,
+      company,
+      authenticatedUserId,
+      "billing_cancel_subscription",
+    );
+    if (!hasCancelAccess) {
       return jsonResponse({ error: "You do not have permission to manage this company's subscription" }, 403);
     }
 

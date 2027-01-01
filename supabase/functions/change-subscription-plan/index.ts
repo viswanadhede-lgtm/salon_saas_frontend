@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyCompanyBillingAccess } from "../_shared/billing-auth.ts";
 
 // ─────────────────────────────────────────────────────────────────────
 // ENVIRONMENT
@@ -266,7 +267,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Valid company_id is required" }, 400);
     }
 
-    // 4. VERIFY COMPANY OWNERSHIP
+    // 4. VERIFY COMPANY OWNERSHIP OR DELEGATED BILLING PERMISSION
     const { data: company, error: companyError } = await supabaseAdmin
       .schema("shared")
       .from("companies")
@@ -281,8 +282,14 @@ Deno.serve(async (req) => {
     if (!company) {
       return jsonResponse({ error: "Company not found" }, 404);
     }
-    if (company.owner_user_id !== authenticatedUserId) {
-      return jsonResponse({ error: "Only the company owner can change the subscription plan" }, 403);
+    const hasBillingAccess = await verifyCompanyBillingAccess(
+      supabaseAdmin,
+      company,
+      authenticatedUserId,
+      "billing_change_plan",
+    );
+    if (!hasBillingAccess) {
+      return jsonResponse({ error: "You do not have permission to change the subscription plan" }, 403);
     }
 
     // ─────────────────────────────────────────────────────────────────

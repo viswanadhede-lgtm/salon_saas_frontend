@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifyCompanyBillingAccess } from "../_shared/billing-auth.ts";
 // ââ ENVIRONMENT ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
 const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID") || "";
 const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET") || "";
@@ -156,9 +157,10 @@ Deno.serve(async (req)=>{
         error: "Unable to verify company."
       }, 500);
     }
-    if (!company || company.owner_user_id !== authenticatedUserId) {
+    const hasSubAccess = company ? await verifyCompanyBillingAccess(supabaseAdmin, company, authenticatedUserId, "billing_change_plan") : false;
+    if (!company || !hasSubAccess) {
       return jsonResponse({
-        error: "You do not have access to this company."
+        error: "You do not have permission to change subscription plans for this company."
       }, 403);
     }
     // ââ 6. FETCH AND VALIDATE DATABASE PLAN âââââââââââââââââââââââââââââââââ

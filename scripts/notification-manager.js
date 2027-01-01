@@ -807,29 +807,11 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </a>
                 <div class="notif-footer-actions">
-                    ${unreadCount > 0 ? `<button class="notif-btn-link" id="notifBtnMarkAllRead" data-sub-feature="notifications_mark_read">Mark all read</button>` : ''}
+                    ${unreadCount > 0 ? `<button class="notif-btn-link" id="notifBtnMarkAllRead">Mark all read</button>` : ''}
                     ${history.length > 0 ? `<button class="notif-btn-link notif-btn-clear" id="notifBtnClearAll">Clear</button>` : ''}
                 </div>
             </div>
         `;
-
-        const canMarkRead = () => {
-            if (typeof window.hasSubFeature === 'function') {
-                return window.hasSubFeature('notifications_mark_read');
-            }
-            try {
-                const ctx = JSON.parse(localStorage.getItem('appContext') || '{}');
-                const rn = String(ctx.user?.role_name || '').toLowerCase().trim();
-                if (rn === 'owner' || rn === 'super_admin') return true;
-                const perms = Array.isArray(ctx.permissions) ? ctx.permissions : [];
-                if (perms.length === 0) return true;
-                return perms.includes('ALL') || perms.includes('notifications_mark_read');
-            } catch { return true; }
-        };
-
-        if (typeof window.applySubFeatureGates === 'function') {
-            window.applySubFeatureGates();
-        }
 
         // Wire: Snooze (Mute Popups)
         dropdown.querySelector('#notifBtnSnooze')?.addEventListener('click', async (e) => {
@@ -841,7 +823,6 @@
         // Wire: Mark all read
         dropdown.querySelector('#notifBtnMarkAllRead')?.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (!canMarkRead()) return;
             const curr = getHistory();
             curr.forEach(n => n.read = true);
             saveHistory(curr);
@@ -881,20 +862,18 @@
                 if (curr[idx]) {
                     const notifId = curr[idx].id;
                     const targetLink = curr[idx].link;
-                    if (canMarkRead()) {
-                        curr[idx].read = true;
-                        saveHistory(curr);
-                        updateBellBadge();
-                        renderDropdown();
+                    curr[idx].read = true;
+                    saveHistory(curr);
+                    updateBellBadge();
+                    renderDropdown();
 
-                        if (notifId && window.supabase) {
-                            window.supabase.rpc('mark_notification_read_atomic', {
-                                p_notification_id: notifId,
-                                p_company_id: getCompanyId() || null
-                            })
-                            .then(() => {})
-                            .catch(() => {});
-                        }
+                    if (notifId && window.supabase) {
+                        window.supabase.rpc('mark_notification_read_atomic', {
+                            p_notification_id: notifId,
+                            p_company_id: getCompanyId() || null
+                        })
+                        .then(() => {})
+                        .catch(() => {});
                     }
 
                     if (targetLink) {

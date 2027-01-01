@@ -253,14 +253,35 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
     const roleKeys = role ? (role.permission_key || []) : [];
 
     MODULES_META.forEach(mod => {
-        const featureKey   = mod.key;
-        const salonOwns    = subscriptionFeatures.includes(featureKey);
-        
+        const featureKey    = mod.key;
+        const childSubFeats = SUB_FEATURES_MAP[featureKey] || [];
+        const isGroup       = Boolean(mod.isGroup);
+
+        // Determine per-child and row-level subscription plan availability
+        const isChildPlanUnlocked = (subf) => {
+            const targetFeat = subf.planFeature || featureKey;
+            return subscriptionFeatures.includes(targetFeat);
+        };
+
+        const salonOwns = isGroup
+            ? childSubFeats.some(isChildPlanUnlocked)
+            : subscriptionFeatures.includes(featureKey);
+
         // Treat the 'ALL' key as having universal access (fallback scenario)
         const hasUniversal = roleKeys.includes('ALL');
-        const hasFeature   = salonOwns && (hasUniversal || roleKeys.includes(featureKey));
+        const isChildGranted = (subf) => (
+            hasUniversal || roleKeys.includes(subf.key)
+        );
+
+        const unlockedChildren = childSubFeats.filter(isChildPlanUnlocked);
+        const hasFeature = salonOwns && (
+            hasUniversal || (
+                isGroup
+                    ? unlockedChildren.some(isChildGranted)
+                    : roleKeys.includes(featureKey)
+            )
+        );
         const disabledAttr = (isOwner || !salonOwns) ? 'disabled' : '';
-        const childSubFeats = SUB_FEATURES_MAP[featureKey] || [];
 
         const tr = document.createElement('tr');
 
@@ -280,6 +301,7 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
             <td class="perm-cell" style="vertical-align:top;padding-top:14px;">
                 <input type="checkbox" class="perm-check feature-check"
                     data-feature="${featureKey}"
+                    data-group-only="${isGroup ? 'true' : 'false'}"
                     ${hasFeature ? 'checked' : ''}
                     ${disabledAttr}>
             </td>
@@ -288,19 +310,25 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
         // Column 3 — Sub-feature checkboxes (use data-perm-key so sub-feature-gate.js never locks role-editor checkboxes!)
         let subHtml = '';
         if (childSubFeats.length === 0) {
-            subHtml = `<span style="font-size:0.8rem;color:#94a3b8;font-style:italic;">No granular actions</span>`;
+            subHtml = `<span style="font-size:0.8rem;color:#94a3b8;font-style:italic;">No Granular Access</span>`;
         } else {
             childSubFeats.forEach(subf => {
-                const hasSub = salonOwns && (hasUniversal || roleKeys.includes(subf.key));
+                const childOwns  = isChildPlanUnlocked(subf);
+                const subDisabled = (isOwner || !childOwns) ? 'disabled' : '';
+                const hasSub     = childOwns && isChildGranted(subf);
+                const grantAttr  = Array.isArray(subf.grantKeys) && subf.grantKeys.length
+                    ? `data-grant-keys="${subf.grantKeys.join(',')}"`
+                    : '';
                 subHtml += `
-                    <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;color:#475569;cursor:${disabledAttr ? 'not-allowed' : 'pointer'};opacity:${!salonOwns ? '0.5' : '1'};">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;color:#475569;cursor:${subDisabled ? 'not-allowed' : 'pointer'};opacity:${!childOwns ? '0.5' : '1'};">
                         <input type="checkbox" class="perm-check sub-feature-check"
                             data-perm-key="${subf.key}"
                             data-parent="${featureKey}"
+                            ${grantAttr}
                             ${hasSub ? 'checked' : ''}
-                            ${disabledAttr}
+                            ${subDisabled}
                             style="width:16px;height:16px;">
-                        ${subf.label}
+                        ${escHtml(subf.label)}${!childOwns ? ' <span style="font-size:0.65rem;background:#fee2e2;color:#ef4444;padding:1px 5px;border-radius:8px;margin-left:4px;">Plan Locked</span>' : ''}
                     </label>
                 `;
             });
@@ -318,7 +346,7 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
         // Cascade logic: feature ↔ sub-feature toggling
         if (!isOwner && salonOwns) {
             const masterCheck = tr.querySelector('.feature-check');
-            const subChecks   = tr.querySelectorAll('.sub-feature-check');
+            const subChecks   = Array.from(tr.querySelectorAll('.sub-feature-check')).filter(cb => !cb.disabled);
 
             masterCheck.addEventListener('change', () => {
                 if (!isModal) btnSavePerms.style.display = 'flex';
@@ -328,7 +356,11 @@ function renderPermissionsMatrix(role, containerEl, isModal) {
             subChecks.forEach(cb => {
                 cb.addEventListener('change', () => {
                     if (!isModal) btnSavePerms.style.display = 'flex';
-                    if (cb.checked) masterCheck.checked = true;
+                    if (isGroup) {
+                        masterCheck.checked = subChecks.some(x => x.checked);
+                    } else if (cb.checked) {
+                        masterCheck.checked = true;
+                    }
                 });
             });
         }
@@ -559,11 +591,16 @@ async function confirmDelete() {
 function collectPermissionsFromContainer(containerEl) {
     const keys = new Set();
     containerEl.querySelectorAll('.feature-check:checked').forEach(cb => {
-        if (cb.dataset.feature) keys.add(cb.dataset.feature);
+        if (cb.dataset.groupOnly !== 'true' && cb.dataset.feature) {
+            keys.add(cb.dataset.feature);
+        }
     });
     containerEl.querySelectorAll('.sub-feature-check:checked').forEach(cb => {
         const key = cb.dataset.permKey || cb.dataset.subFeature;
         if (key) keys.add(key);
+        if (cb.dataset.grantKeys) {
+            cb.dataset.grantKeys.split(',').map(k => k.trim()).filter(Boolean).forEach(k => keys.add(k));
+        }
     });
     return [...keys];
 }

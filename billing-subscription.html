@@ -85,7 +85,7 @@
                         </div>
 
                         <div class="plan-card-actions" id="planActionsContainer">
-                            <button type="button" class="btn-plan-change" id="btnChangePlan" data-owner-only="true" onclick="window.location.href='plans.html'">
+                            <button type="button" class="btn-plan-change" id="btnChangePlan" data-sub-feature="billing_change_plan" onclick="window.location.href='plans.html'">
                                 Change Plan
                             </button>
                         </div>
@@ -112,7 +112,7 @@
                                 <span class="addons-total-label">Active Passes</span>
                                 <span class="addons-total-val" id="activeAddonsTotalVal">—</span>
                             </div>
-                            <a href="manage-addons.html" class="btn-plain btn-plain-secondary btn-plain-full" id="btnManageAddonsBottom" data-owner-only="true" style="margin-top: 0.5rem; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                            <a href="manage-addons.html" class="btn-plain btn-plain-secondary btn-plain-full" id="btnManageAddonsBottom" data-sub-feature="billing_manage_addons" style="margin-top: 0.5rem; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <i data-feather="sliders"></i>
                                 <span>Manage Add-ons</span>
                             </a>
@@ -160,7 +160,7 @@
                         <p id="subManageDesc">Manage your subscription or cancel your plan.</p>
                     </div>
                     <div class="sub-manage-actions" id="subManageActions">
-                        <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-owner-only="true">
+                        <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-sub-feature="billing_cancel_subscription">
                             Cancel Subscription
                         </button>
                     </div>
@@ -219,7 +219,7 @@
             </div>
             <div class="billing-modal-footer">
                 <button type="button" class="btn-plain btn-plain-secondary" id="btnCancelManageAddons">Cancel</button>
-                <button type="button" class="btn-plain btn-plain-primary" id="btnSaveManageAddons" data-owner-only="true">Save Changes</button>
+                <button type="button" class="btn-plain btn-plain-primary" id="btnSaveManageAddons" data-sub-feature="billing_manage_addons">Save Changes</button>
             </div>
         </div>
     </div>

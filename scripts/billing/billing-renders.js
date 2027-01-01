@@ -290,7 +290,7 @@ export function renderCurrentPlan(handleRenewSubscription) {
         const changePlanHref = currentPlanParam ? `plans.html?current=${currentPlanParam}` : 'plans.html';
         if (dom.planActionsContainer) {
             dom.planActionsContainer.innerHTML = `
-                <button type="button" class="btn-plan-change" id="btnChangePlan" data-owner-only="true" onclick="window.location.href='${changePlanHref}'">
+                <button type="button" class="btn-plan-change" id="btnChangePlan" data-sub-feature="billing_change_plan" onclick="window.location.href='${changePlanHref}'">
                     Change Plan
                 </button>
             `;
@@ -921,7 +921,7 @@ export function renderSubscriptionManagement(openCancelSubscriptionModal, handle
         }
         if (subManageActions) {
             subManageActions.innerHTML = `
-                <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-owner-only="true">
+                <button type="button" class="btn-cancel-plain" id="btnTriggerCancelModal" data-sub-feature="billing_cancel_subscription">
                     ${isTrial ? 'Cancel Free Trial' : 'Cancel Subscription'}
                 </button>
             `;

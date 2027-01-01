@@ -433,8 +433,8 @@ function renderList() {
 
 // ── Item Click Interaction ──
 async function handleItemClick(item, rowEl) {
-    // If unread and role has mark-read permission, mark it as read in UI and Supabase
-    if (!item.is_read && hasSubFeature('notifications_mark_read')) {
+    // Mark unread notifications as read freely when opened
+    if (!item.is_read) {
         item.is_read = true;
         rowEl.classList.remove('unread');
         const dot = rowEl.querySelector('.nc-unread-dot');
@@ -467,10 +467,6 @@ async function handleItemClick(item, rowEl) {
 
 // ── Mark All Notifications Read ──
 async function handleMarkAllRead() {
-    if (!hasSubFeature('notifications_mark_read')) {
-        alert('Restricted Action: Your role does not have permission to mark notifications as read.');
-        return;
-    }
     const companyId = getCompanyId();
     if (!companyId) return;
 
