@@ -1,0 +1,27 @@
+-- ============================================================================
+-- Migration: 20270101000003_add_branch_profile_view_permission.sql
+-- Purpose: Add branch_profile_view sub-feature key to ADVANCE/PRO plans and
+--          backfill active roles holding branch management/CRUD permissions.
+-- ============================================================================
+BEGIN;
+
+UPDATE platform.plan_sub_features SET sub_feature_key = '["dashboard_create_booking","create_booking","update_booking","cancel_booking","collect_payment","booking_refund","customer_create","customer_edit","customer_delete","customer_export","create_staff","update_staff","delete_staff","create_staff_schedule","edit_staff_schedule","delete_staff_schedule","create_service","update_service","delete_service","create_service_category","update_service_category","delete_service_category","create_package","update_package","delete_package","pos_checkout","pos_create_customer","create_product","update_product","delete_product","create_product_category","update_product_category","delete_product_category","pos_issue_refund","pos_export_sales","pending_payments_collect","payments_history_export","create_offer","update_offer","delete_offer","create_coupon","update_coupon","delete_coupon","create_membership","update_membership","delete_membership","assign_membership","cancel_membership","refund_membership","export_membership_usage","report_view_basic","report_financial_view","report_staff_performance_view","report_bookings_view","report_customers_view","report_product_sales_view","report_discount_usages_view","report_memberships_view","expenses_create","expenses_update","expenses_delete","user_create","user_update","user_delete","role_create","role_update","role_delete","billing_change_plan","billing_manage_addons","billing_edit_info","billing_export_history","billing_cancel_subscription","billing_renew_subscription","upcoming_collect_payment","report_detail_export","branch_create","branch_update","branch_delete","branch_switch","save_business_settings","save_contact_settings","save_hours_settings","save_tax_settings","save_payments_settings","save_notifications_settings","save_invoice_common","save_invoice_booking","save_invoice_pos","save_invoice_membership","notifications_mark_read","notifications_manage_settings","support_submit_ticket","support_submit_suggestion","support_submit_review","support_start_chat","ticket_send_reply","ticket_close","rebook_booking","renew_membership","branch_profile_view"]' WHERE plan_id = '7c2ffb6f-447e-4ebf-ab73-96d23fedbf89';
+UPDATE platform.plan_sub_features SET sub_feature_key = '["dashboard_create_booking","create_booking","update_booking","cancel_booking","collect_payment","booking_refund","customer_create","customer_edit","customer_delete","customer_export","create_staff","update_staff","delete_staff","create_staff_schedule","edit_staff_schedule","delete_staff_schedule","create_service","update_service","delete_service","create_service_category","update_service_category","delete_service_category","create_package","update_package","delete_package","pos_checkout","pos_create_customer","create_product","update_product","delete_product","create_product_category","update_product_category","delete_product_category","pos_issue_refund","pos_export_sales","pending_payments_collect","payments_history_export","create_offer","update_offer","delete_offer","create_coupon","update_coupon","delete_coupon","create_membership","update_membership","delete_membership","assign_membership","cancel_membership","refund_membership","export_membership_usage","report_view_basic","report_financial_view","report_staff_performance_view","report_bookings_view","report_customers_view","report_product_sales_view","report_discount_usages_view","report_memberships_view","expenses_create","expenses_update","expenses_delete","user_create","user_update","user_delete","role_create","role_update","role_delete","billing_change_plan","billing_manage_addons","billing_edit_info","billing_export_history","billing_cancel_subscription","billing_renew_subscription","upcoming_collect_payment","report_detail_export","branch_create","branch_update","branch_delete","branch_switch","save_business_settings","save_contact_settings","save_hours_settings","save_tax_settings","save_payments_settings","save_notifications_settings","save_invoice_common","save_invoice_booking","save_invoice_pos","save_invoice_membership","notifications_mark_read","notifications_manage_settings","support_submit_ticket","support_submit_suggestion","support_submit_review","support_start_chat","ticket_send_reply","ticket_close","rebook_booking","renew_membership","branch_profile_view"]' WHERE plan_id = '561ce84f-318b-466a-b8ec-e9342606843f';
+
+UPDATE shared.role_permissions rp
+SET permission_key = (
+    SELECT jsonb_agg(DISTINCT elem)::text
+    FROM (
+        SELECT jsonb_array_elements_text(rp.permission_key::jsonb) AS elem
+        UNION ALL
+        SELECT 'branch_profile_view'
+        WHERE rp.permission_key::jsonb ?| ARRAY['branch_management', 'branch_create', 'branch_update', 'branch_delete']
+    ) s
+),
+updated_at = NOW()
+WHERE LOWER(COALESCE(rp.status, '')) = 'active'
+  AND rp.permission_key LIKE '[%]'
+  AND rp.permission_key::jsonb ?| ARRAY['branch_management', 'branch_create', 'branch_update', 'branch_delete']
+  AND NOT (rp.permission_key::jsonb ? 'branch_profile_view');
+
+COMMIT;

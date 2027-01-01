@@ -111,6 +111,7 @@ const COMPANY_SETTINGS_ANY_PERM = [
 
 const BRANCH_SETTINGS_ANY_PERM = [
     FEATURES.BRANCH_MANAGEMENT,
+    SUB_FEATURES.BRANCH_PROFILE_VIEW,
     FEATURES.SETTINGS_HOURS,
     FEATURES.SETTINGS_INVOICE,
     FEATURES.SETTINGS_PAYMENTS,
@@ -169,7 +170,7 @@ const ROUTE_MAP = {
     '/membership-report.html':            FEATURES.REPORTS_ACCESS,
 
     // Company & Settings sub-pages
-    '/branches.html':                     FEATURES.BRANCH_MANAGEMENT,
+    '/branches.html':                     `${FEATURES.BRANCH_MANAGEMENT}|${SUB_FEATURES.BRANCH_PROFILE_VIEW}`,
     '/branch-selector.html':              BRANCH_SETTINGS_ANY_PERM,
     '/settings-branch.html':              BRANCH_SETTINGS_ANY_PERM,
     '/settings-company.html':             COMPANY_SETTINGS_ANY_PERM,
@@ -194,6 +195,7 @@ const ROUTE_MAP = {
 
 // Gate 3 commercial plan key overrides (when different from Gate 2 RBAC expression)
 const PLAN_ROUTE_MAP = {
+    '/branches.html':                     FEATURES.BRANCH_MANAGEMENT,
     '/company.html':                      FEATURES.COMPANY_SETTINGS,
     '/branch-selector.html':              FEATURES.COMPANY_SETTINGS,
     '/settings-branch.html':              FEATURES.COMPANY_SETTINGS,
@@ -1133,6 +1135,16 @@ export function applyNavigationRoleGates() {
         const bellBtn = document.getElementById('headerNotificationBell');
         if (bellBtn) {
             bellBtn.style.display = '';
+        }
+
+        // 1b. Company vs Branch hub cards on company.html
+        const cardCompanySettings = document.getElementById('card-company-settings');
+        if (cardCompanySettings) {
+            cardCompanySettings.style.display = (isOwner || hasAnyPermission(COMPANY_SETTINGS_ANY_PERM, allPerms)) ? '' : 'none';
+        }
+        const cardBranchSettings = document.getElementById('card-branch-settings');
+        if (cardBranchSettings) {
+            cardBranchSettings.style.display = (isOwner || hasAnyPermission(BRANCH_SETTINGS_ANY_PERM, allPerms)) ? '' : 'none';
         }
 
         // 2. Sidebar Navigation Items (hide restricted items for non-Owners)

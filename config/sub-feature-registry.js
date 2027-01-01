@@ -185,6 +185,7 @@ export const SUB_FEATURES = {
     REPORT_DETAIL_EXPORT:                'report_detail_export',
 
     // ── Page 29: Branches (branches.html) ────────────────────────────────────
+    BRANCH_PROFILE_VIEW:                 'branch_profile_view',
     BRANCH_CREATE:                       'branch_create',
     BRANCH_UPDATE:                       'branch_update',
     BRANCH_DELETE:                       'branch_delete',
@@ -438,11 +439,12 @@ export const SUB_FEATURES_MAP = {
         { key: SUB_FEATURES.SAVE_TAX_SETTINGS,      label: 'Tax Settings',      planFeature: FEATURES.SETTINGS_TAX,      grantKeys: [FEATURES.SETTINGS_TAX,      SUB_FEATURES.SAVE_TAX_SETTINGS]      }
     ],
 
-    // 29. Branch Settings (composite: Branch Profile CRUD on Advance/Pro + Settings tabs on all plans)
+    // 29. Branch Settings (composite: Branch Profile CRUD & View on Advance/Pro + Settings tabs on all plans)
     [FEATURES.BRANCH_MANAGEMENT]: [
         { key: SUB_FEATURES.BRANCH_CREATE,               label: 'Add Branch',            planFeature: FEATURES.BRANCH_MANAGEMENT,      grantKeys: [FEATURES.BRANCH_MANAGEMENT,      SUB_FEATURES.BRANCH_CREATE]               },
         { key: SUB_FEATURES.BRANCH_UPDATE,               label: 'Update Branch',         planFeature: FEATURES.BRANCH_MANAGEMENT,      grantKeys: [FEATURES.BRANCH_MANAGEMENT,      SUB_FEATURES.BRANCH_UPDATE]               },
         { key: SUB_FEATURES.BRANCH_DELETE,               label: 'Delete Branch',         planFeature: FEATURES.BRANCH_MANAGEMENT,      grantKeys: [FEATURES.BRANCH_MANAGEMENT,      SUB_FEATURES.BRANCH_DELETE]               },
+        { key: SUB_FEATURES.BRANCH_PROFILE_VIEW,         label: 'View Branch Profile',   planFeature: FEATURES.BRANCH_MANAGEMENT,      grantKeys: [FEATURES.BRANCH_MANAGEMENT,      SUB_FEATURES.BRANCH_PROFILE_VIEW]         },
         { key: SUB_FEATURES.SAVE_HOURS_SETTINGS,         label: 'Opening Hours',         planFeature: FEATURES.SETTINGS_HOURS,         grantKeys: [FEATURES.SETTINGS_HOURS,         SUB_FEATURES.SAVE_HOURS_SETTINGS]         },
         { key: SUB_FEATURES.SAVE_INVOICE_COMMON,         label: 'Invoice Settings',      planFeature: FEATURES.SETTINGS_INVOICE,       grantKeys: [FEATURES.SETTINGS_INVOICE,       FEATURES.SETTINGS_INVOICE_COMMON, SUB_FEATURES.SAVE_INVOICE_COMMON] },
         { key: SUB_FEATURES.SAVE_PAYMENTS_SETTINGS,      label: 'Payment Settings',      planFeature: FEATURES.SETTINGS_PAYMENTS,      grantKeys: [FEATURES.SETTINGS_PAYMENTS,      SUB_FEATURES.SAVE_PAYMENTS_SETTINGS]      },

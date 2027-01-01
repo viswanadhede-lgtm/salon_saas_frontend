@@ -500,7 +500,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const roleName = (ctx.user?.role_name || localStorage.getItem('role_name') || '').toLowerCase();
             const userFeats = JSON.parse(localStorage.getItem('userFeatures') || '[]');
             const userSubs  = JSON.parse(localStorage.getItem('userSubFeatures') || '[]');
-            if (roleName === 'owner' || userFeats.includes('ALL')) return true;
+            if (roleName === 'owner' || roleName === 'super_admin' || userFeats.includes('ALL')) return true;
+            if (tabId === 'branches') {
+                return userFeats.includes('branch_management')
+                    || userSubs.includes('branch_profile_view')
+                    || userSubs.includes('branch_create')
+                    || userSubs.includes('branch_update')
+                    || userSubs.includes('branch_delete');
+            }
             const viewKey = TAB_VIEW_PERM[tabId];
             const saveKey = TAB_SAVE_PERM[tabId] || (tabId === 'invoice' ? 'save_invoice_common' : null);
             return userFeats.includes(viewKey) || (saveKey && userSubs.includes(saveKey));
