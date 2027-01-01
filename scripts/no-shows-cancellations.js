@@ -66,17 +66,34 @@ export async function initPage() {
             let normStatus = (b.booking_status || 'no-show').toLowerCase().trim();
             if (normStatus === 'noshow' || normStatus === 'no_show') normStatus = 'no-show';
 
+            const normPaymentStatus = (b.payment_status || 'unpaid').toLowerCase().trim();
+            const numericAmount = Number(b.final_amount ?? b.total_price ?? 0) || 0;
+
             return {
                 id: displayId,
                 raw_id: b.booking_id,
+                booking_id: b.booking_id,
                 customer: b.customer_name || 'Walk-in Customer',
+                customer_name: b.customer_name || 'Walk-in Customer',
                 customer_id: b.customer_id || '',
+                customer_phone: b.customer_phone || '',
+                booking_date: b.booking_date || localISOTime,
+                start_time: b.start_time || '',
                 time: formattedTime,
                 service: b.service_name || 'N/A',
+                service_name: b.service_name || 'N/A',
                 staff: b.staff_name || 'Unassigned',
+                staff_name: b.staff_name || 'Unassigned',
                 status: normStatus,
-                amount: '₹' + (b.total_price || 0).toLocaleString('en-IN'),
-                payment: (b.payment_status || 'pending').toLowerCase()
+                booking_status: normStatus,
+                total_price: b.total_price,
+                discount_amount: b.discount_amount,
+                final_amount: b.final_amount,
+                amount: '₹' + numericAmount.toLocaleString('en-IN'),
+                payment: normPaymentStatus,
+                payment_status: normPaymentStatus,
+                payment_method: b.payment_method || null,
+                refund_method: b.refund_method || null
             };
         });
         window.todaysBookingsData = todaysBookingsData;
@@ -152,6 +169,15 @@ export function switchTab(tab) {
     renderTable();
 }
 
+function escapeHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 export function renderTable() {
     const tbody = document.getElementById('noscTableBody');
     if (!tbody) return;
@@ -169,12 +195,13 @@ export function renderTable() {
         let serviceHtml = '-';
         const rawServices = (b.service || '').split(',').map(s => s.trim()).filter(Boolean);
         if (rawServices.length === 1) {
-            serviceHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:0.72rem;font-weight:500;background:#f1f5f9;color:#334155;white-space:nowrap;" title="${rawServices[0]}">${rawServices[0]}</span>`;
+            const safeSvc = escapeHtml(rawServices[0]);
+            serviceHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:0.72rem;font-weight:500;background:#f1f5f9;color:#334155;white-space:nowrap;" title="${safeSvc}">${safeSvc}</span>`;
         } else if (rawServices.length > 1) {
             const chipStyle = `display:inline-block;padding:2px 8px;border-radius:20px;font-size:0.72rem;font-weight:500;background:#f1f5f9;color:#334155;margin:1px 2px 1px 0;white-space:nowrap;`;
-            const first = rawServices[0];
+            const first = escapeHtml(rawServices[0]);
             const rest = rawServices.slice(1);
-            const extraPills = rest.map(s => `<span style="${chipStyle}">${s}</span>`).join('');
+            const extraPills = rest.map(s => `<span style="${chipStyle}">${escapeHtml(s)}</span>`).join('');
             const uid = 'nosc_svc_' + idx;
             serviceHtml = `<div style="display:flex;flex-direction:column;gap:4px;"><div style="display:flex;align-items:center;gap:2px;flex-wrap:wrap;"><span style="${chipStyle}">${first}</span><span id="pill_${uid}" style="display:inline-block;padding:2px 7px;border-radius:20px;font-size:0.7rem;font-weight:600;background:#e0e7ff;color:#4f46e5;cursor:pointer;white-space:nowrap;user-select:none;" onclick="const x=document.getElementById('extra_${uid}'); const shown=x.style.display!=='none'; x.style.display=shown?'none':'flex'; this.textContent=shown?'+${rest.length}':'– less'">+${rest.length}</span></div><div id="extra_${uid}" style="display:none;flex-wrap:wrap;gap:4px;padding-top:2px;">${extraPills}</div></div>`;
         }
@@ -183,11 +210,11 @@ export function renderTable() {
         let staffHtml = '-';
         const rawStaff = (b.staff || '').split(',').map(s => s.trim()).filter(Boolean);
         if (rawStaff.length === 1) {
-            staffHtml = `<span style="background:#f8fafc; color:#475569; border:1px solid #e2e8f0; padding:2px 10px; border-radius:12px; font-size:0.75rem; font-weight:600;">${rawStaff[0]}</span>`;
+            staffHtml = `<span style="background:#f8fafc; color:#475569; border:1px solid #e2e8f0; padding:2px 10px; border-radius:12px; font-size:0.75rem; font-weight:600;">${escapeHtml(rawStaff[0])}</span>`;
         } else if (rawStaff.length > 1) {
-            const firstS = rawStaff[0];
+            const firstS = escapeHtml(rawStaff[0]);
             const restS = rawStaff.length - 1;
-            const fullListS = rawStaff.join(', ');
+            const fullListS = escapeHtml(rawStaff.join(', '));
             staffHtml = `
                 <div style="display:flex; flex-direction:column; gap:4px;">
                     <div style="display:flex; align-items:center; gap:6px; cursor:pointer;" onclick="const e=this.nextElementSibling; e.style.display=e.style.display==='none'?'block':'none'">
@@ -201,26 +228,37 @@ export function renderTable() {
             `;
         }
 
-        // Payment
-        let payStyle = 'color:#dc2626; opacity:0.75; font-weight:700;';
-        let payLabel = 'Not Paid';
-        if (b.payment_status === 'paid') { payStyle = 'color:#059669; font-weight:700;'; payLabel = 'Paid'; }
-        else if (b.payment_status === 'partial') { payStyle = 'color:#9f1239; font-weight:600;'; payLabel = 'Partial'; }
+        // Payment status (supports paid, refunded, partially_refunded, partial, unpaid/pending)
+        const payKey = (b.payment_status || b.payment || '').toLowerCase().trim();
+        let payHtml = `<span style="font-size:0.85rem; color:#dc2626; opacity:0.85; font-weight:700;">Not Paid</span>`;
+        if (payKey === 'paid') {
+            payHtml = `<span style="font-size:0.85rem; color:#059669; font-weight:700;">Paid</span>`;
+        } else if (payKey === 'refunded') {
+            payHtml = `<span style="display:inline-block; padding:3px 10px; border-radius:20px; font-size:0.75rem; font-weight:600; color:#b45309; background:#fef3c7;">Refunded</span>`;
+        } else if (payKey === 'partially_refunded') {
+            payHtml = `<span style="display:inline-block; padding:3px 10px; border-radius:20px; font-size:0.75rem; font-weight:600; color:#b45309; background:#fef3c7;">Partially Refunded</span>`;
+        } else if (payKey === 'partial') {
+            payHtml = `<span style="font-size:0.85rem; color:#9f1239; font-weight:600;">Partial</span>`;
+        }
+
+        const safeCustomerAttr = escapeHtml(b.customer).replace(/'/g, "\\'");
+        const safeCustomerIdAttr = escapeHtml(b.customer_id).replace(/'/g, "\\'");
+        const safeRawIdAttr = escapeHtml(b.raw_id).replace(/'/g, "\\'");
 
         const tr = document.createElement('tr');
         tr.className = 'tb-row';
         tr.id = `row-${b.raw_id}`;
         tr.innerHTML = `
-            <td style="padding:14px 16px; color:#64748b; font-weight:600; font-size:0.78rem; font-family:monospace;">${b.id}</td>
-            <td style="padding:14px 16px;"><span class="customer-link" onclick="if(window.viewCustomerProfile) window.viewCustomerProfile('${b.customer_id}', '${b.customer.replace(/'/g, "\\'")}')"> ${b.customer}</span></td>
-            <td style="padding:14px 16px; color:#1e293b; font-weight:600; font-size:0.85rem;">${b.time}</td>
+            <td style="padding:14px 16px; color:#64748b; font-weight:600; font-size:0.78rem; font-family:monospace;">${escapeHtml(b.id)}</td>
+            <td style="padding:14px 16px;"><span class="customer-link" onclick="if(window.viewCustomerProfile) window.viewCustomerProfile('${safeCustomerIdAttr}', '${safeCustomerAttr}')"> ${escapeHtml(b.customer)}</span></td>
+            <td style="padding:14px 16px; color:#1e293b; font-weight:600; font-size:0.85rem;">${escapeHtml(b.time)}</td>
             <td style="padding:14px 16px; color:#475569; font-size:0.85rem;">${serviceHtml}</td>
             <td style="padding:14px 16px; color:#475569; font-size:0.85rem;">${staffHtml}</td>
-            <td style="padding:14px 16px;"><span style="display:inline-block;padding:4px 12px;background:#dcfce7;color:#166534;border-radius:9999px;font-size:0.75rem;font-weight:700;">${b.amount}</span></td>
-            <td style="padding:14px 16px;"><span style="font-size:0.85rem; ${payStyle}">${payLabel}</span></td>
+            <td style="padding:14px 16px;"><span style="display:inline-block;padding:4px 12px;background:#dcfce7;color:#166534;border-radius:9999px;font-size:0.75rem;font-weight:700;">${escapeHtml(b.amount)}</span></td>
+            <td style="padding:14px 16px;">${payHtml}</td>
             <td style="padding:14px 16px;"><span class="tb-status-pill ${statusClass}">${statusLabel}</span></td>
             <td style="padding:14px 16px; text-align:center;">
-                <button onclick="window.openCancelledBookingModal('${b.raw_id}')"
+                <button onclick="window.openCancelledBookingModal('${safeRawIdAttr}')"
                     style="width:90px;padding:5px 8px;border-radius:6px;border:1px solid #e2e8f0;background:#ffffff;color:#1e293b;font-size:0.78rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:all 0.2s;box-shadow:0 1px 2px rgba(0,0,0,0.04);display:inline-flex;align-items:center;justify-content:center;gap:6px;"
                     onmouseover="this.style.background='#f8fafc';this.style.borderColor='#cbd5e1'" 
                     onmouseout="this.style.background='#ffffff';this.style.borderColor='#e2e8f0'">
